@@ -8,7 +8,7 @@ npm install
 cp .env.example .env.local   # fill in Firebase, TBA and FIRST credentials
 npm run dev
 ```
-`docs/ENVIRONMENT.md` explains every variable. Never point a development environment at the production Firebase project: use the emulators (below) or a copy.
+`.env.example` lists every variable with a comment (`lib/server/env.ts` is the code's list). Never point a development environment at the production Firebase project: use the emulators (below) or a copy.
 
 ## Check it
 ```bash
@@ -21,13 +21,7 @@ npm run test:e2e         # Playwright (needs `npx playwright install chromium we
 `test:rules` needs Java and the Firebase CLI. It uses the demo project id in `.firebaserc`, which cannot reach a real project.
 
 ## Docs
-- `docs/CS-REFERENCE.md`: what the CompSocrates app does and how it stores data (collections, the three games and their scoring, routes, data-compatibility notes).
-- `docs/ROUTES.md`: the route map (old URL to new URL) and the decision log.
-- `docs/REMAINING.md`: what is not done, and known gaps.
-- `docs/ENVIRONMENT.md`: every environment variable and every outside service the code calls.
-- `docs/DEPLOYMENT.md`: Vercel and Firebase setup, rules deploy, optional services, emulator tests.
-- `docs/MOBILE.md`: the mobile audit and what still needs a real device.
-- `docs/SECURITY-NOTES.md`: open-access findings about the production Firestore rules and the old app. Sensitive and **local only**: do not publish it to a public repository.
+Project documentation (architecture, features, data, operations, decisions, task tracking) lives outside this repository. See `docs/README.md`.
 - `config/README.md`: where brand, event, game and API settings live.
 - `CLAUDE.md`: conventions and rules for working in this repo.
 
