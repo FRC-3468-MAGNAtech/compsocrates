@@ -79,9 +79,6 @@ const FTC_ALLOWED: Record<string, string> = {
 /** path -> why this file may name CE terms (its name, brand, domain, project ids). Docs and the migration only. */
 const CE_ALLOWED: Record<string, string> = {
   "CLAUDE.md": "names the sibling read-only reference folder and the pre-removal tag",
-  "docs/MERGE_PLAN.md": "the merge plan names both apps",
-  "docs/ENVIRONMENT.md": "lists the migration script's source variables",
-  "docs/FTC_COMPLETION_PLAN.md": "the FTC audit names the sister app it was ported from",
 };
 
 /** The one-time migration from the old app's data (the script and its pure rules) may name it without being listed. */
@@ -313,7 +310,7 @@ describe("brand guard: the guard itself", () => {
     expect(violations("lib/ftc/example.ts", plantedCe).length).toBeGreaterThan(0);
     expect(violations("docs/EXAMPLE_RESULTS.md", plantedCe).length).toBeGreaterThan(0);
     expect(violations("lib/frc/example.ts", plantedCe).length).toBeGreaterThan(0);
-    expect(violations("docs/MERGE_PLAN.md", plantedCe)).toEqual([]);
+    expect(violations("CLAUDE.md", plantedCe)).toEqual([]);
     expect(violations("scripts/migrate-ce-to-ftc.ts", plantedCe)).toEqual([]);
   });
 
