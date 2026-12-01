@@ -5,6 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { AnalyticsLink } from "@/components/analytics/analytics-link";
 import { cn } from "@/lib/utils";
+import { fitColumnWidth } from "@/lib/analytics/table-text";
 
 export type TeamTableSort = { key: string; direction: "asc" | "desc" };
 
@@ -32,7 +33,7 @@ const ROW_HEIGHT = 56;
  */
 export function TeamTable<T>({
   rows,
-  columns,
+  columns: baseColumns,
   getKey,
   getHref,
   sort,
@@ -51,6 +52,8 @@ export function TeamTable<T>({
   empty?: React.ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // T-053: every column is at least as wide as its header label needs (widths feed the sticky offsets, so they are fitted once, here).
+  const columns = useMemo(() => baseColumns.map((c) => ({ ...c, width: fitColumnWidth(c.width, c.label, !!c.sortValue) })), [baseColumns]);
 
   const sorted = useMemo(() => {
     const col = columns.find((c) => c.key === sort.key);
@@ -104,7 +107,7 @@ export function TeamTable<T>({
   return (
     <div ref={scrollRef} className="table-shell relative max-h-[70vh] overflow-auto rounded-2xl" style={{ scrollbarGutter: "stable" }}>
       <div style={{ minWidth: totalWidth, width: "100%", position: "relative" }}>
-        <div role="row" className="table-head-shadow sticky top-0 z-30 flex" style={{ height: HEADER_HEIGHT }}>
+        <div role="row" className="table-head-shadow sticky top-0 z-30 flex" style={{ minHeight: HEADER_HEIGHT }}>
           {columns.map((col, i) => {
             const active = sort.key === col.key;
             const Icon = !col.sortValue ? null : active ? (sort.direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
@@ -114,7 +117,8 @@ export function TeamTable<T>({
                 role="columnheader"
                 aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : col.sortValue ? "none" : undefined}
                 className={cn(
-                  "table-head-cell flex shrink-0 items-center border-b border-[var(--glass-border)] px-3 text-xs font-semibold uppercase tracking-wide",
+                  // The cell stretches to the row, and the row to the tallest wrapped label: no fixed height, so a label never spills out (T-003, T-053).
+                  "table-head-cell flex shrink-0 items-center border-b border-[var(--glass-border)] px-3 py-1.5 text-xs font-semibold uppercase leading-tight tracking-wide [overflow-wrap:anywhere]",
                   col.sticky && "sticky z-40",
                   col.align === "right" ? "justify-end" : "justify-start"
                 )}
@@ -124,13 +128,13 @@ export function TeamTable<T>({
                   <button
                     type="button"
                     onClick={() => clickSort(col)}
-                    className={cn("flex min-h-9 items-center gap-1.5 whitespace-nowrap outline-none transition-colors hover:text-[var(--foreground)] focus-visible:text-[var(--foreground)]", !active && "text-[var(--muted-foreground)]")}
+                    className={cn("flex min-h-9 items-center gap-1.5 text-left outline-none transition-colors hover:text-[var(--foreground)] focus-visible:text-[var(--foreground)]", !active && "text-[var(--muted-foreground)]")}
                   >
                     {col.label}
                     {Icon && <Icon className={cn("h-3 w-3", !active && "opacity-50")} />}
                   </button>
                 ) : (
-                  <span className="whitespace-nowrap text-[var(--muted-foreground)]">{col.label}</span>
+                  <span className="text-[var(--muted-foreground)]">{col.label}</span>
                 )}
               </div>
             );

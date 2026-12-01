@@ -11,7 +11,7 @@ import { AccuracyCell } from "@/components/analytics/accuracy-cell";
 import { Badge } from "@/components/ui/badge";
 import { OUR_TEAM_ROW_CLASS, OurTeamTag } from "@/components/analytics/team-bits";
 import { useIsOurTeam } from "@/lib/our-team";
-import { columnCanGrow } from "@/lib/analytics/table-text";
+import { columnCanGrow, fitColumnWidth } from "@/lib/analytics/table-text";
 import { SessionIdCell } from "@/components/analytics/session-id-cell";
 
 export type SortState = { key: string; direction: "asc" | "desc" };
@@ -66,7 +66,8 @@ export function AnalyticsDataTable({
   onDelete?: (entry: ScoutEntry) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const columns = schema.columns;
+  // T-053: every column is at least as wide as its header label needs (widths feed the sticky offsets, so they are fitted once, here).
+  const columns = useMemo(() => schema.columns.map((c) => ({ ...c, width: fitColumnWidth(c.width, c.label, !!c.sortable) })), [schema.columns]);
   const isOurs = useIsOurTeam();
 
   const { leftOffsets, totalWidth } = useMemo(() => {
@@ -118,38 +119,39 @@ export function AnalyticsDataTable({
       <div style={{ minWidth: totalWidth, width: "100%", position: "relative" }}>
         {/* 3-tier sticky header */}
         <div className="table-head-shadow sticky top-0 z-30">
-          <div className="flex" style={{ height: HEADER_ROW_HEIGHT }}>
+          <div className="flex" style={{ minHeight: HEADER_ROW_HEIGHT }}>
             {phaseGroups.map((g) => {
               const box = groupBox(g);
               return (
-                <HeaderCell key={`phase-${g.startIndex}`} {...box} top={0}>
+                <HeaderCell key={`phase-${g.startIndex}`} {...box}>
                   {g.key}
                 </HeaderCell>
               );
             })}
           </div>
-          <div className="flex" style={{ height: HEADER_ROW_HEIGHT }}>
+          <div className="flex" style={{ minHeight: HEADER_ROW_HEIGHT }}>
             {categoryGroups.map((g) => {
               const box = groupBox(g);
               return (
-                <HeaderCell key={`cat-${g.startIndex}`} {...box} top={HEADER_ROW_HEIGHT} muted>
+                <HeaderCell key={`cat-${g.startIndex}`} {...box} muted>
                   {columns[g.startIndex].category}
                 </HeaderCell>
               );
             })}
           </div>
-          <div className="flex" style={{ height: HEADER_ROW_HEIGHT }}>
+          <div className="flex" style={{ minHeight: HEADER_ROW_HEIGHT }}>
             {columns.map((col, i) => (
               <div
                 key={col.key}
                 className={cn(
-                  "table-head-cell flex shrink-0 items-center border-b border-r border-[var(--glass-border)] px-3",
+                  // The cell stretches to the row, and the row to the tallest wrapped label: no fixed height, so text never spills out (T-003, T-053).
+                  "table-head-cell flex shrink-0 items-center border-b border-r border-[var(--glass-border)] px-3 py-1.5 [overflow-wrap:anywhere]",
                   col.sticky && "sticky"
                 )}
+                // A pinned header cell only needs its left offset: the three header rows sit in one sticky block, so a per-cell `top` is not needed (and would leave a gap once a row grows).
                 style={{
                   ...cellSize(col.width, columnCanGrow(col.type, col.sticky)),
                   left: col.sticky ? leftOffsets[i] : undefined,
-                  top: col.sticky ? HEADER_ROW_HEIGHT * 2 : undefined,
                   zIndex: col.sticky ? 40 : 30,
                   position: col.sticky ? "sticky" : "relative",
                 }}
@@ -163,7 +165,7 @@ export function AnalyticsDataTable({
                         direction: sort.key === col.key && sort.direction === "asc" ? "desc" : "asc",
                       })
                     }
-                    className="flex items-center gap-1 text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    className="flex items-center gap-1 text-left text-xs font-medium leading-tight text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   >
                     {col.label}
                     {sort.key === col.key ? (
@@ -177,7 +179,7 @@ export function AnalyticsDataTable({
                     )}
                   </button>
                 ) : (
-                  <span className="text-xs font-medium text-[var(--muted-foreground)]">{col.label}</span>
+                  <span className="text-xs font-medium leading-tight text-[var(--muted-foreground)]">{col.label}</span>
                 )}
               </div>
             ))}
@@ -242,7 +244,6 @@ function HeaderCell({
   width,
   grow,
   sticky,
-  top,
   muted,
   children,
 }: {
@@ -250,17 +251,16 @@ function HeaderCell({
   width: number;
   grow: number;
   sticky: boolean;
-  top: number;
   muted?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div
       className={cn(
-        "table-head-cell flex shrink-0 items-center border-b border-r border-[var(--glass-border)] px-3 text-xs font-semibold uppercase tracking-wide",
+        "table-head-cell flex shrink-0 items-center border-b border-r border-[var(--glass-border)] px-3 py-1.5 text-xs font-semibold uppercase leading-tight tracking-wide [overflow-wrap:anywhere]",
         muted && "font-medium normal-case tracking-normal text-[var(--muted-foreground)]"
       )}
-      style={{ flex: `${grow} 0 ${width}px`, minWidth: width, left: sticky ? left : undefined, top: sticky ? top : undefined, zIndex: sticky ? 40 : 30, position: sticky ? "sticky" : "relative" }}
+      style={{ flex: `${grow} 0 ${width}px`, minWidth: width, left: sticky ? left : undefined, zIndex: sticky ? 40 : 30, position: sticky ? "sticky" : "relative" }}
     >
       {children}
     </div>
