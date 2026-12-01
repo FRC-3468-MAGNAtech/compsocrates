@@ -730,6 +730,16 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     </div>
   );
 
+  // T-063: the role note is not part of the Team Number field (that sits in one half-width column of the Scout Name / Team Number row): it is shown under the
+  // whole row, across the full width of the form (see `renderBlocks`).
+  const roleNote = role ? (
+    <p role="status" data-testid="alliance-role" className="text-sm font-semibold">
+      You are scouting: {allianceRoleLabel(schema, role)}
+      <span className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">The other scout on your alliance records the rest.</span>
+    </p>
+  ) : null;
+  const isTeamField = (f: FormField) => f.type === "teamPicker" && isSystemField(f);
+
   const renderSystemField = (field: FormField) => {
     if (field.type === "matchPicker") return renderMatchPicker(field);
     if (field.type === "scoutName") {
@@ -761,12 +771,6 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
         {alreadyScouted && (
           <p role="status" data-testid="already-scouted-note" className="mt-2 text-xs font-medium text-amber-300">
             Team {teamNumber} is already scouted for this match.
-          </p>
-        )}
-        {role && (
-          <p role="status" data-testid="alliance-role" className="mt-2 text-sm font-semibold">
-            You are scouting: {allianceRoleLabel(schema, role)}
-            <span className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">The other scout on your alliance records the rest.</span>
           </p>
         )}
         {pit && teamNumber !== null && (
@@ -802,9 +806,11 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     layoutBlocks(fields).map((block, i) => {
       if (block.kind === "field") return renderField(block.field);
       if (block.kind === "half") {
+        // the team picker is always a half-width field, so the role note only ever follows a half row
         return (
-          <div key={`half-${i}`} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {block.fields.map(renderField)}
+          <div key={`half-${i}`} className="flex flex-col gap-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{block.fields.map(renderField)}</div>
+            {roleNote && block.fields.some(isTeamField) && roleNote}
           </div>
         );
       }

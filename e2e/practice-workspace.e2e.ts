@@ -399,3 +399,52 @@ test.describe("phone", () => {
     expect((await submitted(page))[0]).toMatchObject({ team: 1234, comments: "Phone comment" });
   });
 });
+
+// T-064: with the sidebar collapsed to its thinnest state (84px) the "Next Robot" button reached past the right edge of the screen. Run inside the real shell (?shell=1).
+test.describe("inside the app shell (T-064)", () => {
+  test.beforeEach(({ isMobile }) => {
+    test.skip(!!isMobile, "the collapsible sidebar is a desktop feature");
+  });
+
+  for (const collapsed of [false, true]) {
+    test(`the action bar and "Next Robot" stay on screen at every desktop width (sidebar ${collapsed ? "collapsed" : "expanded"})`, async ({ page }) => {
+      for (const width of [1040, 1100, 1180, 1280, 1440, 1700]) {
+        await page.setViewportSize({ width, height: 800 });
+        await open(page, "?shell=1");
+        const arrow = page.getByTestId("sidebar-collapse");
+        const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+        if ((await arrow.getAttribute("aria-label")) !== label) await arrow.click();
+        await expect(arrow).toHaveAttribute("aria-label", label);
+        await expect.poll(async () => Math.round((await page.locator("aside:visible").first().boundingBox())!.width)).toBe(collapsed ? 84 : 272);
+        await expect(page.getByTestId("workspace-actions")).toBeVisible();
+        // let the form column settle after the sidebar's width spring
+        await expect
+          .poll(async () => {
+            const bar = await box(page, "workspace-actions");
+            const next = await box(page, "next-robot");
+            const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+            return { width, insideBar: next.x + next.width <= bar.x + bar.width + 0.5, onScreen: next.x + next.width <= viewport, pageScrollsSideways: await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth) };
+          })
+          .toEqual({ width, insideBar: true, onScreen: true, pageScrollsSideways: false });
+      }
+    });
+  }
+});
+
+// T-063: the Pre-Match role note ("You are scouting: ...") runs across the full width under both Scout Name and Team Number, not compressed under Team Number.
+test.describe("Pre-Match role note (T-063)", () => {
+  test("is as wide as the Scout Name and Team Number row together and sits below both", async ({ page, isMobile }) => {
+    test.skip(!!isMobile, "the two-column row is tablet and desktop");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, "?role=1");
+    const note = page.getByTestId("alliance-role");
+    await expect(note).toBeVisible();
+    const name = (await page.locator("#scout-name").boundingBox())!;
+    const team = (await page.locator("#team-number-picker").boundingBox())!;
+    const n = (await note.boundingBox())!;
+    expect(team.x).toBeGreaterThan(name.x + name.width - 1); // the two fields really are side by side
+    expect(Math.abs(n.x - name.x)).toBeLessThan(2); // starts at the left edge of the row
+    expect(n.x + n.width).toBeGreaterThanOrEqual(team.x + team.width - 2); // reaches the right edge of the row
+    expect(n.y).toBeGreaterThanOrEqual(Math.max(name.y + name.height, team.y + team.height) - 1);
+  });
+});
