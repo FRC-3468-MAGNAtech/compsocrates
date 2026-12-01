@@ -11,7 +11,7 @@ CompSocrates (CS): scouting app for two FIRST programs, FRC and FTC. Next.js 16.
 - Git identity is local config (Pandaiyun). No Co-Authored-By line in commits.
 
 ## Safety
-- Usage is limited. Do NOT spawn subagents unless the owner asks for one in that session (never several at once); read and draft directly. Keep reads targeted (Glob/Grep, no re-reads) and chat output short.
+- Usage is limited. Use subagents sparingly (only when the work is clearly too large to do directly, one at a time), always with model haiku, never for repo edits, builds or tests. Keep reads targeted (Glob/Grep, no re-reads) and chat output short.
 - Never read, print or open `.env*`, service-account JSON, `ce-users.json` or exported JSON. Use `lib/server/env.ts` for variable names.
 - No Firebase calls, deploys or scripts against a real project from a session. Tests and dev use the emulator (`npm run dev:emu`, `npm run test:rules`).
 - Never commit secrets or `docs/SECURITY-NOTES.md` (git-ignored; sensitive notes live in the vault). The repository is public.
