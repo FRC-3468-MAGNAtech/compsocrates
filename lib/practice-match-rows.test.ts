@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buildMatchRows, pickRandomMatchRow, sortMatchRows, type MatchRow } from "@/lib/practice-match-rows";
+import {
+  ALL_EVENTS,
+  buildMatchRows,
+  offersAllEvents,
+  pickRandomMatchRow,
+  resolveEventChoice,
+  rowsForEventChoice,
+  sortMatchRows,
+  type MatchRow,
+} from "@/lib/practice-match-rows";
 import type { LibraryMatch } from "@/lib/match-library";
 import type { PracticeSession } from "@/lib/practice-sessions";
 
@@ -159,5 +168,42 @@ describe("buildMatchRows with a CS-imported match", () => {
     const imported = makeMatch({ id: "cs:2026arli_Q12", matchNumber: 12, alliances: { red: { teams: [1, 2, 3], score: 88, penaltyPoints: 0, difficulty: "medium" }, blue: { teams: [], score: 0, penaltyPoints: 0, difficulty: "medium" } } });
     const session = makeSession({ libraryMatchId: "cs:2026arli_Q12", alliance: "red", status: "completed", uid: "uid-9" });
     expect(buildMatchRows([imported], [session], "uid-1", "medium")[0]).toMatchObject({ status: "scouted", byYou: false });
+  });
+});
+
+// T-037: the match picker's Event select also offers "All events".
+describe("event choice (All events)", () => {
+  const events = [{ code: "AAA" }, { code: "BBB" }];
+
+  it("offers All events only when there is more than one event to combine", () => {
+    expect(offersAllEvents([])).toBe(false);
+    expect(offersAllEvents([{ code: "AAA" }])).toBe(false);
+    expect(offersAllEvents(events)).toBe(true);
+  });
+
+  it("defaults to the first event and keeps a picked event", () => {
+    expect(resolveEventChoice(events, null)).toBe("AAA");
+    expect(resolveEventChoice(events, "BBB")).toBe("BBB");
+    expect(resolveEventChoice(events, "GONE")).toBe("AAA");
+    expect(resolveEventChoice([], null)).toBeNull();
+  });
+
+  it("keeps All events when picked, and falls back when it is not offered", () => {
+    expect(resolveEventChoice(events, ALL_EVENTS)).toBe(ALL_EVENTS);
+    expect(resolveEventChoice([{ code: "AAA" }], ALL_EVENTS)).toBe("AAA");
+    expect(resolveEventChoice([], ALL_EVENTS)).toBeNull();
+  });
+
+  it("lists one event's rows, every event's rows for All events, and nothing without a choice", () => {
+    const matches = [
+      makeMatch({ id: "A_Q1", matchNumber: 1, eventCode: "AAA" }),
+      makeMatch({ id: "B_Q1", matchNumber: 1, eventCode: "BBB" }),
+    ];
+    const rows = buildMatchRows(matches, [], "uid-1", null);
+    expect(rows).toHaveLength(4);
+    expect(rowsForEventChoice(rows, "AAA").map((r) => r.eventCode)).toEqual(["AAA", "AAA"]);
+    expect(rowsForEventChoice(rows, ALL_EVENTS)).toHaveLength(4);
+    expect(new Set(rowsForEventChoice(rows, ALL_EVENTS).map((r) => r.eventCode))).toEqual(new Set(["AAA", "BBB"]));
+    expect(rowsForEventChoice(rows, null)).toEqual([]);
   });
 });

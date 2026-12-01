@@ -91,6 +91,29 @@ export function buildMatchRows(
   return sortMatchRows(rows);
 }
 
+/** The Event select's "All events" value: no event code can equal it (codes are alphanumeric). */
+export const ALL_EVENTS = "__all__";
+
+/** The select only offers "All events" where there is more than one event to combine. */
+export function offersAllEvents(events: ReadonlyArray<unknown>): boolean {
+  return events.length > 1;
+}
+
+/**
+ * The event the Event select shows: the picked event, or "All events" when that was picked and is offered, falling back to the first event
+ * (the default) when the pick is missing or no longer in the list. Null when there are no events.
+ */
+export function resolveEventChoice(events: ReadonlyArray<{ code: string }>, chosen: string | null): string | null {
+  if (chosen === ALL_EVENTS && offersAllEvents(events)) return ALL_EVENTS;
+  return events.find((e) => e.code === chosen)?.code ?? events[0]?.code ?? null;
+}
+
+/** The rows of the chosen event, or every row for "All events". No choice (no events) shows nothing. */
+export function rowsForEventChoice<T extends { eventCode: string }>(rows: readonly T[], choice: string | null): T[] {
+  if (choice === null) return [];
+  return choice === ALL_EVENTS ? [...rows] : rows.filter((r) => r.eventCode === choice);
+}
+
 /** Fresh first, then Opened, then Scouted; within each group, by match number. */
 export function sortMatchRows(rows: MatchRow[]): MatchRow[] {
   return [...rows].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.matchNumber - b.matchNumber);

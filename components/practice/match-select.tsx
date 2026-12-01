@@ -16,7 +16,7 @@ import { useProgramData } from "@/lib/program/data";
 import { usePersonalMode } from "@/lib/personal/context";
 import { useLibraryMatchesBySeason } from "@/lib/match-library";
 import { useTeamPracticeSessions } from "@/lib/practice-sessions";
-import { buildMatchRows, pickRandomMatchRow, type MatchRow } from "@/lib/practice-match-rows";
+import { ALL_EVENTS, buildMatchRows, offersAllEvents, pickRandomMatchRow, resolveEventChoice, rowsForEventChoice, type MatchRow } from "@/lib/practice-match-rows";
 import { DIFFICULTY_CLASSNAMES, DIFFICULTY_LABELS, type Difficulty } from "@/lib/difficulty";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import { cn } from "@/lib/utils";
@@ -60,12 +60,12 @@ export function MatchSelect({
     return [...byCode].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [matches]);
   const [chosenEvent, setChosenEvent] = useState<string | null>(null);
-  const eventCode = events.find((e) => e.code === chosenEvent)?.code ?? events[0]?.code ?? null;
+  const eventCode = resolveEventChoice(events, chosenEvent);
+  const allEvents = eventCode === ALL_EVENTS;
 
   const rows = useMemo(() => {
     if (!user) return [];
-    const all = buildMatchRows(matches, sessions, user.uid, difficulty);
-    return all.filter((r) => r.eventCode === eventCode);
+    return rowsForEventChoice(buildMatchRows(matches, sessions, user.uid, difficulty), eventCode);
   }, [matches, sessions, user, difficulty, eventCode]);
   const startable = useMemo(() => rows.filter((r) => r.hasVideo || usePlaceholder), [rows, usePlaceholder]);
 
@@ -94,9 +94,10 @@ export function MatchSelect({
               <Label htmlFor="practice-event">Event</Label>
               <Select value={eventCode ?? ""} onValueChange={setChosenEvent}>
                 <SelectTrigger id="practice-event" className="w-64" data-testid="practice-event-select">
-                  <SelectValue>{(() => { const picked = events.find((e) => e.code === eventCode); return picked ? eventTitle(picked) : eventCode; })()}</SelectValue>
+                  <SelectValue>{allEvents ? "All events" : (() => { const picked = events.find((e) => e.code === eventCode); return picked ? eventTitle(picked) : eventCode; })()}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
+                  {offersAllEvents(events) && <SelectItem value={ALL_EVENTS}>All events</SelectItem>}
                   {events.map((e) => (
                     <SelectItem key={e.code} value={e.code}>
                       {eventTitle(e)}
@@ -128,7 +129,7 @@ export function MatchSelect({
         </GlassPanel>
       ) : rows.length === 0 ? (
         <GlassPanel className="py-10 text-center text-sm text-[var(--muted-foreground)]">
-          {difficulty === null ? "No matches to scout in this event yet" : `No ${DIFFICULTY_LABELS[difficulty].toLowerCase()} matches in this event yet`}. Try another event or difficulty, or ask an admin to publish more matches.
+          {difficulty === null ? "No matches to scout" : `No ${DIFFICULTY_LABELS[difficulty].toLowerCase()} matches`} {allEvents ? "in any event" : "in this event"} yet. Try another {allEvents ? "difficulty" : "event or difficulty"}, or ask an admin to publish more matches.
         </GlassPanel>
       ) : (
         <div className="flex flex-col gap-2">
@@ -154,6 +155,11 @@ export function MatchSelect({
                 >
                   {row.alliance}
                 </span>
+                {allEvents && (
+                  <Badge variant="outline" className="max-w-[40%] shrink-0 truncate text-[10px]" title={row.eventName || row.eventCode}>
+                    {row.eventName || row.eventCode}
+                  </Badge>
+                )}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{row.teams.join(" & ")}</span>
                 {row.manual && (
                   <Badge variant="outline" className="shrink-0 text-[10px]" title="Entered by hand — this event's scores aren't in the FIRST API">
