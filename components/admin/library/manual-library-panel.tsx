@@ -7,15 +7,17 @@ import { FastEntry } from "@/components/admin/library/fast-entry";
 import { ManualEventDialog } from "@/components/admin/library/manual-event-dialog";
 import { ManualMatchDialog, type MatchDialogMode } from "@/components/admin/library/manual-match-dialog";
 import { AllianceCell } from "@/components/admin/library/alliance-cell";
-import { FieldError, ReadError, selectClass } from "@/components/admin/library/shared";
+import { FieldError, ReadError } from "@/components/admin/library/shared";
 import { ConfirmDeleteDialog } from "@/components/credits/credit-dialogs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input, Label } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth";
+import { eventOptions, fromEventSelectValue, selectedEventLabel, toEventSelectValue } from "@/lib/library/event-options";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import { formatTime, showScheduledTime } from "@/lib/library/time";
 import { useLibraryAdapter, useLibrarySeasons } from "@/lib/library/adapter";
@@ -79,6 +81,7 @@ export function ManualLibraryPanel({ onOpenRescore }: { onOpenRescore: () => voi
   const manualEvents = useMemo(() => events.filter((e) => e.origin === "manual"), [events]);
   const [chosenCode, setChosenCode] = useState<string | null>(null);
   const event: LibraryEvent | null = manualEvents.find((e) => e.eventCode === chosenCode) ?? manualEvents[0] ?? null;
+  const manualEventChoices = eventOptions(manualEvents, null);
 
   const { matches, loaded: matchesLoaded, error: matchesError, retry: retryMatches, unreadable } = useLibraryMatches(event?.eventCode ?? null, { includeUnpublished: true });
 
@@ -201,14 +204,27 @@ export function ManualLibraryPanel({ onOpenRescore }: { onOpenRescore: () => voi
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[220px] flex-1">
           <Label htmlFor="manual-event">Manual event</Label>
-          <select id="manual-event" className={cn(selectClass, "w-full")} value={event?.eventCode ?? ""} onChange={(e) => { setChosenCode(e.target.value); setSelected(new Set()); }} disabled={manualEvents.length === 0}>
-            {manualEvents.length === 0 && <option value="">No manual events yet</option>}
-            {manualEvents.map((e) => (
-              <option key={e.eventCode} value={e.eventCode}>
-                {withEventYear(e.eventName, e.eventCode)} ({e.eventCode})
-              </option>
-            ))}
-          </select>
+          <Select
+            value={toEventSelectValue(event?.eventCode)}
+            onValueChange={(v) => {
+              const code = fromEventSelectValue(v);
+              if (!code) return;
+              setChosenCode(code);
+              setSelected(new Set());
+            }}
+            disabled={manualEvents.length === 0}
+          >
+            <SelectTrigger id="manual-event">
+              <SelectValue>{selectedEventLabel(manualEventChoices, event?.eventCode ?? null, "No manual events yet")}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {manualEventChoices.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <Button className="gap-2" onClick={() => openEventDialog(false)} disabled={!actor}>
           <CalendarPlus className="h-4 w-4" /> Add manual event
