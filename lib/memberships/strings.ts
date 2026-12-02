@@ -70,6 +70,9 @@ export const MEMBERSHIP_TEXT = {
     verifyLink: "Open Verify admins",
     leftBySelf: "Left",
     removedByAdmin: "Removed",
+    viewProfile: "View profile",
+    formerBanner: (removed: boolean, date: string | null) =>
+      `Former team member${date ? ` · ${removed ? "removed" : "left"} ${date}` : ""}. Their profile and scouting data stay with the team; the name and role shown are from when they left.`,
   },
   verify: {
     heading: "Verify admins",

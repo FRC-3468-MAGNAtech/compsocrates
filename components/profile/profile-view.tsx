@@ -6,6 +6,9 @@ import { ProfileBody } from "@/components/profile/profile-body";
 import { BackLink, ProfileScreen } from "@/components/profile/profile-screen";
 import { ProfileActivitySkeleton, ProfileHeaderSkeleton } from "@/components/profile/profile-sections";
 import { useAchievementConfig, useAchievementItems } from "@/lib/achievements/use-achievements";
+import { withPerson, type FormerMemberNote } from "@/lib/memberships/past-member";
+import { useFormerMember } from "@/lib/memberships/use-former-member";
+import { MEMBERSHIP_TEXT } from "@/lib/memberships/strings";
 import { useActiveEvents } from "@/lib/active-event";
 import { useAuth } from "@/lib/auth";
 import { eventLabel, withEventYear } from "@/lib/events/names";
@@ -37,10 +40,13 @@ export function ProfileView({ uid }: { uid: string }) {
   const teamId = me?.teamId ?? null;
   const { members, loaded: membersLoaded } = useTeamMembers(teamId);
   const state = useProfile(uid, teamId);
-  const member = members.find((m) => m.uid === uid) ?? null;
+  const rosterMember = members.find((m) => m.uid === uid) ?? null;
+  // T-055: someone who left or was removed is not on the roster but keeps their profile. A verified admin opens it from the membership snapshot.
+  const former = useFormerMember(uid, teamId, membersLoaded && !rosterMember);
+  const member = rosterMember ?? (former.status === "found" ? former.member : null);
   const { isPlatformOwner } = usePermissions();
   const adminsSeeAll = useAdminsSeeAllProfiles();
-  if (!membersLoaded || state.status === "loading") {
+  if (!membersLoaded || state.status === "loading" || former.status === "loading") {
     return (
       <div className="flex flex-col gap-6" data-testid="profile-loading">
         <ProfileHeaderSkeleton />
@@ -82,8 +88,23 @@ export function ProfileView({ uid }: { uid: string }) {
       denied={state.status === "denied"}
       viewer={{ uid: user?.uid ?? "", isAdmin: !!me?.isAdmin, isPlatformOwner: isPlatformOwner }}
       adminsSeeAll={adminsSeeAll}
-      renderFull={({ canModerate, isSelf }) => <ProfileFull key={uid} member={member} profile={profile} teamId={teamId} isSelf={isSelf} canModerate={canModerate} />}
+      renderFull={({ canModerate, isSelf }) => (
+        <>
+          {former.status === "found" && !rosterMember && <FormerMemberBanner note={former.note} />}
+          <ProfileFull key={uid} member={member} profile={profile} teamId={teamId} isSelf={isSelf} canModerate={canModerate} />
+        </>
+      )}
     />
+  );
+}
+
+/** A profile kept after the person left the team: said once at the top, with when and how. Their scouting data is still the team's, so nothing else changes. */
+function FormerMemberBanner({ note }: { note: FormerMemberNote }) {
+  const when = note.leftAt ? new Date(note.leftAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null;
+  return (
+    <p data-testid="former-member-banner" role="status" className="glass-card px-4 py-3 text-sm text-[var(--muted-foreground)]">
+      {MEMBERSHIP_TEXT.past.formerBanner(note.how === "removed", when)}
+    </p>
   );
 }
 
@@ -108,7 +129,8 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
       sources.loaded && slotsLoaded && teamDocsLoaded
         ? computeProfileStats({
             uid: member.uid,
-            members: sources.members,
+            // A former member is not on the roster: the stats engine needs a row for them (their entries and sessions stay on the team).
+            members: withPerson(sources.members, member),
             sessions: sources.sessions,
             entries: sources.entries,
             libraryMatchesById: sources.libraryMatchesById,
@@ -119,7 +141,7 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
             eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape },
           })
         : null,
-    [sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, member.uid, nowMs, eventRules.seasonKind, eventRules.keyShape]
+    [sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, member, nowMs, eventRules.seasonKind, eventRules.keyShape]
   );
 
   // Events outside the active list (older data) are named through the shared chain too, never shown as a bare key.

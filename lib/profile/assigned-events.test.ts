@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TeamAssignmentsDoc, TeamAssignVersion } from "@/lib/team-assignments/model";
-import { assignedEventCodes } from "./assigned-events";
+import { assignedEventCodes, assignedEventKeys } from "./assigned-events";
 
 const slot = (scoutUid: string | null) => ({ scoutUid });
 const version = (teams: { teamNumber: number; scoutUids: string[] }[]): TeamAssignVersion => ({
@@ -19,6 +19,32 @@ const doc = (eventCode: string, kind: "pit" | "teamStrategy", current: TeamAssig
   kind,
   current,
   previous,
+});
+
+describe("assignedEventKeys (Past Team Members)", () => {
+  const input = (slotsByEvent: Map<string, { scoutUid: string | null }[]>) => ({ uid: "me", slotsByEvent, teamDocs: [] });
+
+  it("merges an alias and a case difference into one key, newest first", () => {
+    const slotsByEvent = new Map([
+      ["2026labr", [slot("me")]],
+      ["2026lake", [slot("me")]],
+      ["2025arli", [slot("me")]],
+    ]);
+    expect(assignedEventKeys(input(slotsByEvent), "tba")).toEqual(["2026lake", "2025arli"]);
+  });
+
+  it("uses the season-code spelling for the other key shape", () => {
+    const slotsByEvent = new Map([
+      ["2025-uscalab", [slot("me")]],
+      ["2025-USCALAB", [slot("me")]],
+      ["2024-USTXHOU", [slot("me")]],
+    ]);
+    expect(assignedEventKeys(input(slotsByEvent), "season-code")).toEqual(["2025-USCALAB", "2024-USTXHOU"]);
+  });
+
+  it("is empty when the person has no assignment", () => {
+    expect(assignedEventKeys(input(new Map([["2026lake", [slot("peer")]]])), "tba")).toEqual([]);
+  });
 });
 
 describe("assignedEventCodes", () => {

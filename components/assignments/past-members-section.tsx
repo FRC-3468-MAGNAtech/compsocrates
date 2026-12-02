@@ -13,12 +13,14 @@ import { programCollection } from "@/lib/firebase/paths";
 import { describeFirestoreError, reportFirestoreError, type FirestoreFailure } from "@/lib/firestore-errors";
 import { useAccountState } from "@/lib/account-state";
 import { useEventName } from "@/lib/events/use-event-names";
-import { useTeamEventAttendance } from "@/lib/event-attendance";
+import { assignedEventKeys } from "@/lib/profile/assigned-events";
+import { useTeamAssignmentSlots } from "@/lib/scout-status/use-assignments";
+import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 import { useMembershipsEnabled } from "@/lib/memberships/client";
 import { readMembership, type MembershipDoc } from "@/lib/memberships/model";
 import { MEMBERSHIP_TEXT } from "@/lib/memberships/strings";
 import { usePermissions } from "@/lib/permissions";
-import { useProgram } from "@/lib/program/context";
+import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { getRole, normalizeLegacyRole } from "@/lib/roles";
 
 /** The Admin Panel's Verify admins tab (`/admin?tab=verify-admins`, read by the admin page). */
@@ -28,7 +30,7 @@ const fmt = (ms: number | null) => (ms && ms > 0 ? new Date(ms).toLocaleDateStri
 
 /**
  * Assignments > Past Team Members: people who left this team or were removed, with the role they had, when they joined and left, and the events they attended
- * (from the attendance lists, which are keyed by uid and never pruned). Collapsed by default, for ACTIVE ADMINS of the team only, and read lazily (the memberships
+ * (from their published assignments, which are keyed by uid and stay after a person leaves; T-055) and a link to their kept profile. Collapsed by default, for ACTIVE ADMINS of the team only, and read lazily (the memberships
  * with `teamId ==` and `status == "past"` are fetched the first time the section is opened, once).
  *
  * The read is open only to an admin whose OWN membership of the team is VERIFIED (the rules look at that membership, never at the pointer). An admin whose
@@ -127,13 +129,16 @@ function EventLabel({ code }: { code: string }) {
 }
 
 function PastList({ teamId, rows }: { teamId: string; rows: MembershipDoc[] }) {
-  // The attendance lists are read only once the section has data to show.
-  const { attendance } = useTeamEventAttendance(teamId);
+  // T-055: the events a former member worked are the ones their published assignments name them at, the same rule as the profile's "events attended" (T-054).
+  // The assignments are read only once the section has data to show (the profile and Scout Status share the same team-wide subscriptions).
+  const { event: eventRules } = useProgramConfig();
+  const { slotsByEvent } = useTeamAssignmentSlots(teamId);
+  const { docs: teamDocs } = useTeamAssignmentDocs(teamId);
   const eventsOf = useMemo(() => {
     const out = new Map<string, string[]>();
-    for (const m of rows) out.set(m.uid, attendance.filter((a) => a.uids.includes(m.uid)).map((a) => a.eventCode));
+    for (const m of rows) out.set(m.uid, assignedEventKeys({ uid: m.uid, slotsByEvent, teamDocs }, eventRules.keyShape));
     return out;
-  }, [rows, attendance]);
+  }, [rows, slotsByEvent, teamDocs, eventRules.keyShape]);
 
   return (
     <ul className="flex flex-col gap-2">
@@ -149,8 +154,13 @@ function PastList({ teamId, rows }: { teamId: string; rows: MembershipDoc[] }) {
                 {m.endedBy === "admin" ? MEMBERSHIP_TEXT.past.removedByAdmin : MEMBERSHIP_TEXT.past.leftBySelf}
               </Badge>
             </div>
-            <div className="text-xs text-[var(--muted-foreground)]">
-              {MEMBERSHIP_TEXT.past.joined} {fmt(m.joinedAt)} · {MEMBERSHIP_TEXT.past.left} {fmt(m.leftAt)}
+            <div className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--muted-foreground)]">
+              <span>
+                {MEMBERSHIP_TEXT.past.joined} {fmt(m.joinedAt)} · {MEMBERSHIP_TEXT.past.left} {fmt(m.leftAt)}
+              </span>
+              <Link href={`/people/${encodeURIComponent(m.uid)}`} className="underline underline-offset-2" data-testid={`past-member-profile-${m.uid}`}>
+                {MEMBERSHIP_TEXT.past.viewProfile}
+              </Link>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <span className="text-[var(--muted-foreground)]">{MEMBERSHIP_TEXT.past.events}:</span>

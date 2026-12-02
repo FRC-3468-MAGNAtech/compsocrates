@@ -1,3 +1,4 @@
+import { canonicalEventKey, type EventKeyShape } from "@/lib/events/event-key";
 import type { ScheduleSlot } from "@/lib/scheduler/types";
 import type { TeamAssignmentsDoc } from "@/lib/team-assignments/model";
 
@@ -12,6 +13,15 @@ export type AssignedEventsInput = {
   /** Published pit scouting and team strategy docs of the team, every event (`useTeamAssignmentDocs`). */
   teamDocs: readonly TeamAssignmentsDoc[];
 };
+
+/**
+ * The same events as `assignedEventCodes`, in one spelling per event (`canonicalEventKey`, so an alias or a letter-case difference cannot list an event twice),
+ * newest key first: what the Assignments > Past Team Members cards show (T-055). Keys with no season are kept (they are still events the person worked).
+ */
+export function assignedEventKeys(input: AssignedEventsInput, keyShape: EventKeyShape): string[] {
+  const keys = new Set(assignedEventCodes(input).map((code) => canonicalEventKey(keyShape, code)));
+  return [...keys].sort((a, b) => b.localeCompare(a));
+}
 
 /**
  * The event codes (as stored; the caller canonicalizes) where the person has a published assignment. An empty slot (`scoutUid: null`), a draft or
