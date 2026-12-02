@@ -20,6 +20,7 @@ vi.mock("@/data/ftc/write", () => ({
   updateMemberAccess: (...args: unknown[]) => h.other(...args),
   setActiveEvents: (...args: unknown[]) => h.events(...args),
   setArchivedEvents: (...args: unknown[]) => h.events(...args),
+  setManualEventTeams: (...args: unknown[]) => h.events(...args),
   setFormSubmissionSettings: (...args: unknown[]) => h.other(...args),
   setAllowMemberRoleChoice: (...args: unknown[]) => h.other(...args),
   setAccountName: (...args: unknown[]) => h.other(...args),
@@ -33,7 +34,7 @@ vi.mock("@/data/ftc/write", () => ({
 }));
 
 import { deleteEntry, saveEntry, updateEntry, type SaveEntryInput } from "@/lib/scout-entries";
-import { setActiveEvent, setActiveEvents, setArchivedEvents } from "@/lib/team";
+import { setActiveEvent, setActiveEvents, setArchivedEvents, setManualEventTeams } from "@/lib/team";
 import { setEventAttendance } from "@/lib/event-attendance";
 import { updateMemberAccess } from "@/lib/team-members";
 import { editPickList } from "@/lib/pick-list/store";
@@ -116,6 +117,12 @@ describe("setActiveEvents and the program", () => {
     h.events.mockResolvedValue(undefined);
     await setArchivedEvents("team-a", ["E1", "E1", "E2"], "ftc");
     expect(h.events).toHaveBeenCalledWith("team-a", ["E1", "E2"]);
+  });
+
+  it("the typed-in team list for one event goes through the program's port", async () => {
+    h.events.mockResolvedValue(undefined);
+    await setManualEventTeams("team-a", "USWABON1", [254, 971], "ftc");
+    expect(h.events).toHaveBeenCalledWith("team-a", "USWABON1", [254, 971]);
   });
 
   it("the default program never touches the program port", async () => {

@@ -20,6 +20,7 @@ vi.mock("@/data/ftc/write", () => ({
   updateMemberAccess: (...args: unknown[]) => h.other(...args),
   setActiveEvents: (...args: unknown[]) => h.other(...args),
   setArchivedEvents: (...args: unknown[]) => h.other(...args),
+  setManualEventTeams: (...args: unknown[]) => h.other(...args),
   setFormSubmissionSettings: (...args: unknown[]) => h.other(...args),
   setAllowMemberRoleChoice: (...args: unknown[]) => h.other(...args),
   setAccountName: (...args: unknown[]) => h.other(...args),

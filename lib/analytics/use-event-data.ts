@@ -5,6 +5,8 @@ import { getMatchesForEvent, getRankingsForEvent, getTeamsForEvent } from "@/lib
 import type { ProgramId } from "@/config/programs/types";
 import { useProgram } from "@/lib/program/context";
 import { scopedKey } from "@/lib/program/paths";
+import { useManualEventTeams } from "@/lib/use-manual-event-teams";
+import { withManualTeams } from "@/lib/manual-event-teams";
 import { matchToOfficial, type OfficialMatch } from "@/lib/analytics/match-breakdown";
 import type { EventRanking, EventTeam, MatchType } from "@/lib/events/types";
 
@@ -99,11 +101,13 @@ export function useTeamNames(requests: EventRequest[]): ReadonlyMap<number, stri
 /** Every team registered at the requested events (P12: the Pick List's field). `loading` until each event has answered; a failure reads as an empty list. */
 export function useEventTeams(requests: EventRequest[]): { teams: EventTeam[]; loading: boolean; error: boolean } {
   const { byEvent, loading, error } = useTeamLists(requests);
+  // T-041: numbers an admin typed in for an event the events API has not published (or has not finished publishing) fill in beside the official teams.
+  const { forEvent } = useManualEventTeams();
   return useMemo(() => {
     const byNumber = new Map<number, EventTeam>();
-    for (const teams of byEvent.values()) for (const t of teams) byNumber.set(t.teamNumber, t);
+    for (const [code, teams] of byEvent) for (const t of withManualTeams(teams, forEvent(code))) if (!byNumber.has(t.teamNumber) || !t.manual) byNumber.set(t.teamNumber, t);
     return { teams: [...byNumber.values()].sort((a, b) => a.teamNumber - b.teamNumber), loading, error };
-  }, [byEvent, loading, error]);
+  }, [byEvent, forEvent, loading, error]);
 }
 
 const MATCH_TYPES: MatchType[] = ["Practice", "Qualification", "Playoff"];

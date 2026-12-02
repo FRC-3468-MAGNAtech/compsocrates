@@ -6,7 +6,7 @@
  * So far: saving, editing and deleting a Match Scout entry, and setting the active events. (Form entries and form publishing are not ported yet.) Editing and deleting are admin-only in the
  * rules; a refusal is reported and rethrown like any other failure.
  */
-import { addDoc, deleteDoc, deleteField, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { FieldPath, addDoc, deleteDoc, deleteField, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { programCollection, programDoc, programPath } from "@/lib/firebase/paths";
 import { reportFirestoreError } from "@/lib/firestore-errors";
@@ -118,6 +118,16 @@ export async function setArchivedEvents(teamId: string, codes: string[]): Promis
     await updateDoc(programDoc(db, PROGRAM, TEAMS, teamId), { archivedEvents: codes });
   } catch (err) {
     reportFirestoreError("Couldn't save the archived events", err, `${programPath(PROGRAM, TEAMS)}/${teamId}`);
+    throw err;
+  }
+}
+
+/** Sets the team numbers entered for one event (ADDITIVE map `manualTeamListsByEvent`; admins and the owner, by the rules). Writes that event's entry and nothing else (a field path, so a code with a dot cannot split). */
+export async function setManualEventTeams(teamId: string, eventCode: string, numbers: number[]): Promise<void> {
+  try {
+    await updateDoc(programDoc(db, PROGRAM, TEAMS, teamId), new FieldPath("manualTeamListsByEvent", eventCode), numbers);
+  } catch (err) {
+    reportFirestoreError("Couldn't save the team list", err, `${programPath(PROGRAM, TEAMS)}/${teamId}`);
     throw err;
   }
 }

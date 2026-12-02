@@ -23,6 +23,8 @@ export type EventTeam = {
   stateProv: string | null;
   country: string | null;
   rookieYear: number | null;
+  /** Set only on a placeholder an admin typed in before the events API listed the team (lib/manual-event-teams.ts). */
+  manual?: boolean;
 };
 
 /** One row of an event's official qualification rankings (FIRST API `/rankings/{eventCode}`). */

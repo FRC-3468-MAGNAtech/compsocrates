@@ -157,6 +157,17 @@ export async function setArchivedEvents(teamId: string, codes: string[], program
 }
 
 /**
+ * T-041: writes the numbers an admin entered for ONE event into `manualTeamListsByEvent[eventCode]` (the field the old CS app used; additive for
+ * the other program), a merge write that leaves the other events' lists and every other team field alone. An empty list clears the event's entry. Admin-gated
+ * at the call site and by the rules. A namespaced program writes it through its data port (its own path).
+ */
+export async function setManualEventTeams(teamId: string, eventCode: string, numbers: readonly number[], program: ProgramId = DEFAULT_PROGRAM) {
+  const data = programData(program);
+  if (data) return data.team.setManualEventTeams(teamId, eventCode, [...numbers]);
+  await setDoc(doc(db, "teams", teamId), { manualTeamListsByEvent: { [eventCode]: [...numbers] } }, { merge: true });
+}
+
+/**
  * Session E: writes the team's form-submission switches, ADDITIVE field `formSubmissionSettings`, with a merge write (nothing else on the team doc is
  * touched). Team admins and owners only, by the rules and at the call site. A namespaced program writes it through its data port (its own path).
  */

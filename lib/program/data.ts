@@ -77,6 +77,8 @@ export type ProgramData = {
     setActiveEvents(teamId: string, state: ActiveEventsState): Promise<void>;
     /** Writes the team's archived event codes (admins and the owner). Writes that one field and nothing else. */
     setArchivedEvents(teamId: string, codes: string[]): Promise<void>;
+    /** T-041: writes the team numbers an admin entered for one event (`manualTeamListsByEvent.{eventCode}`; admins and the owner). Writes that one entry and nothing else. */
+    setManualEventTeams(teamId: string, eventCode: string, numbers: number[]): Promise<void>;
     /** Writes the team's form-submission switches (ADDITIVE `formSubmissionSettings`; admins and the owner). Writes that one field and nothing else. */
     setFormSubmissionSettings(teamId: string, settings: FormSubmissionSettings): Promise<void>;
     /** Memberships build 2: the team's "joiners may choose their role" switch (ADDITIVE `allowMemberRoleChoice`; admins and the owner). Writes that one field and nothing else. */

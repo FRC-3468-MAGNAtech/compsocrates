@@ -32,6 +32,7 @@ import {
   importScoutEntries,
   setActiveEvents,
   setArchivedEvents,
+  setManualEventTeams,
   setFormSubmissionSettings,
   setAllowMemberRoleChoice,
   setAccountName,
@@ -55,7 +56,7 @@ export const FTC_SEASONS: readonly ProgramSeason[] = FTC_GAME_ID_LIST.map((id) =
 
 export const ftcProgramData: ProgramData = {
   profile: { subscribe: subscribeUserProfile, update: updateUserProfile, updateFields: updateUserFields },
-  team: { subscribe: subscribeTeamDoc, setActiveEvents, setArchivedEvents, setFormSubmissionSettings, setAllowMemberRoleChoice, setAccountName, saveAccountTeams, lookupTeamName, setActiveForm },
+  team: { subscribe: subscribeTeamDoc, setActiveEvents, setArchivedEvents, setManualEventTeams, setFormSubmissionSettings, setAllowMemberRoleChoice, setAccountName, saveAccountTeams, lookupTeamName, setActiveForm },
   scoutEntries: { subscribeTeam: subscribeTeamScoutEntries, save: saveScoutEntry, update: updateScoutEntry, delete: deleteScoutEntry, getForEvent: getScoutEntriesForEvent, importBatch: importScoutEntries },
   formEntries: {
     subscribe: (teamId, query, onData, onError) => subscribeFormEntries(teamId, query, onData, onError),

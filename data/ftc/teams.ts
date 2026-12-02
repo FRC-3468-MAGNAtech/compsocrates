@@ -152,6 +152,7 @@ export function ftcTeamToTeamDoc(id: string, doc: FtcTeamDoc): TeamDoc {
     activeEventCodes: codes,
     activeEvents: events,
     ...(archivedEvents.length > 0 ? { archivedEvents } : {}),
+    ...(isRecord(doc.manualTeamListsByEvent) ? { manualTeamListsByEvent: doc.manualTeamListsByEvent } : {}),
     ...(isRecord(doc.formSubmissionSettings) ? { formSubmissionSettings: readFormSubmissionSettings(doc.formSubmissionSettings) } : {}),
     ...(doc.allowMemberRoleChoice === true ? { allowMemberRoleChoice: true } : {}),
     ...(typeof doc.usePlaceholderVideo === "boolean" ? { usePlaceholderVideo: doc.usePlaceholderVideo } : {}),
