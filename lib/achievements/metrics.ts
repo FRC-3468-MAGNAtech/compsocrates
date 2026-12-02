@@ -33,7 +33,7 @@ export type MetricDef = {
 export const METRICS: Record<MetricId, MetricDef> = {
   "practice-sessions": { id: "practice-sessions", label: "Practice sessions completed", unit: "sessions", help: "Solo practice sessions you finished (Trial and Competitive).", category: "Practice", seasonScope: false, usesSamples: false },
   "longest-streak": { id: "longest-streak", label: "Longest practice streak", unit: "days", help: "Your longest run of days with a practice session.", category: "Practice", seasonScope: false, usesSamples: false },
-  "events-attended": { id: "events-attended", label: "Events attended", unit: "events", help: "Events whose attendance list includes you.", category: "Events and scouting", seasonScope: true, usesSamples: false },
+  "events-attended": { id: "events-attended", label: "Events attended", unit: "events", help: "Events where a published assignment (matches, pit scouting or team strategy) names you.", category: "Events and scouting", seasonScope: true, usesSamples: false },
   "scout-entries": { id: "scout-entries", label: "Matches scouted", unit: "matches", help: "Event and live scouting entries you submitted (practice and excluded entries do not count).", category: "Events and scouting", seasonScope: true, usesSamples: false },
   "best-accuracy": { id: "best-accuracy", label: "Best practice accuracy", unit: "%", help: "Your best single practice session, rounded to a whole percent.", category: "Accuracy", seasonScope: false, usesSamples: false },
   "average-accuracy": { id: "average-accuracy", label: "Average practice accuracy", unit: "%", help: "Your average over practice sessions that have an accuracy (a session with none is skipped, never counted as 0).", category: "Accuracy", seasonScope: false, usesSamples: true },

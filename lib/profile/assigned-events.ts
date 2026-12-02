@@ -1,0 +1,29 @@
+import type { ScheduleSlot } from "@/lib/scheduler/types";
+import type { TeamAssignmentsDoc } from "@/lib/team-assignments/model";
+
+// T-054: a profile's "events attended" is derived from Assignments. A person attended an event when a published scouting assignment names them
+// there: a match slot, a pit scouting team or a team strategy team. Pure functions over data the app already loads; no Firebase here.
+// The attendance checklist on the Assignments page stays what it was (the scout pool of that page), it just no longer feeds the profile.
+
+export type AssignedEventsInput = {
+  uid: string;
+  /** Published match slots by event code (`useTeamAssignmentSlots`). Practice-library sources are not event slots and never appear here. */
+  slotsByEvent: ReadonlyMap<string, readonly Pick<ScheduleSlot, "scoutUid">[]>;
+  /** Published pit scouting and team strategy docs of the team, every event (`useTeamAssignmentDocs`). */
+  teamDocs: readonly TeamAssignmentsDoc[];
+};
+
+/**
+ * The event codes (as stored; the caller canonicalizes) where the person has a published assignment. An empty slot (`scoutUid: null`), a draft or
+ * an old `previous` version never counts, and neither does an event whose published version holds nobody by that uid.
+ */
+export function assignedEventCodes({ uid, slotsByEvent, teamDocs }: AssignedEventsInput): string[] {
+  const codes = new Set<string>();
+  for (const [eventCode, slots] of slotsByEvent) {
+    if (eventCode && slots.some((s) => s.scoutUid === uid)) codes.add(eventCode);
+  }
+  for (const doc of teamDocs) {
+    if (doc.eventCode && doc.current?.teams.some((row) => row.scoutUids.includes(uid))) codes.add(doc.eventCode);
+  }
+  return [...codes];
+}

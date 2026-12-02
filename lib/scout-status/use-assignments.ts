@@ -8,7 +8,9 @@ import { teamRowsQuery } from "@/lib/assignment-io";
 import { isFirebaseConfigured } from "@/lib/firebase/client";
 import { reportFirestoreError } from "@/lib/firestore-errors";
 import { useProgramConfig } from "@/lib/program/context";
+import { useProgramData } from "@/lib/program/data";
 import type { ScheduleSlot } from "@/lib/scheduler/types";
+import { slotsByEventFromDocs } from "@/lib/scout-status/team-slots";
 
 /**
  * Every event's published schedule slots for the team, by event code (TBA key) — one team-scoped query of CS's `matchAssignments`
@@ -17,12 +19,42 @@ import type { ScheduleSlot } from "@/lib/scheduler/types";
  * scout's matches, it does not read the slot id.
  */
 export function useTeamAssignmentSlots(teamId: string | null): { slotsByEvent: Map<string, ScheduleSlot[]>; loaded: boolean } {
-  // A program that has not connected assignments has none: this hook reads the default program's collection only (never another program's).
+  // A program that has not connected assignments has none.
   const { assignments: connected } = useProgramConfig().connection.features;
+  // A namespaced program keeps one match doc per team and event: read once through its data port (a few documents, no listener) instead of the root collection below.
+  const data = useProgramData();
   const [slotsByEvent, setSlotsByEvent] = useState<Map<string, ScheduleSlot[]>>(new Map());
   const [loaded, setLoaded] = useState(() => !isFirebaseConfigured());
 
   useEffect(() => {
+    if (!data) return;
+    if (!connected || !teamId || !isFirebaseConfigured()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSlotsByEvent(new Map());
+      setLoaded(true);
+      return;
+    }
+    let cancelled = false;
+    data.assignments.getTeam(teamId).then(
+      (docs) => {
+        if (cancelled) return;
+        setSlotsByEvent(slotsByEventFromDocs(docs));
+        setLoaded(true);
+      },
+      () => {
+        // already reported by the port
+        if (cancelled) return;
+        setSlotsByEvent(new Map());
+        setLoaded(true);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [data, connected, teamId]);
+
+  useEffect(() => {
+    if (data) return;
     if (!connected || !teamId || !isFirebaseConfigured()) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSlotsByEvent(new Map());
@@ -50,7 +82,7 @@ export function useTeamAssignmentSlots(teamId: string | null): { slotsByEvent: M
       }
     );
     return unsubscribe;
-  }, [connected, teamId]);
+  }, [data, connected, teamId]);
 
   return { slotsByEvent, loaded };
 }

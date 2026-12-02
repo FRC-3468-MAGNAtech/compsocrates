@@ -15,7 +15,7 @@ import { fetchFtcSchedule } from "@/lib/ftc/library-import";
 import { ftcDocsToLibraryMatches } from "@/lib/ftc/library";
 import { lookupTeamName } from "@/lib/ftc/team-lookup-client";
 import { approveJoinRequest, denyJoinRequest, subscribePendingJoinRequests } from "@/data/ftc/join-requests";
-import { getFormVersion, getScoutEntriesForEvent, getScoutEntriesForSession, subscribeAssignments, subscribeFormDocs, subscribeFormEntries, subscribePickList, subscribeTeamAssignments, subscribeTeamAttendance, subscribeTeamDoc, subscribeTeamMembers, subscribeTeamScoutEntries, subscribeUserProfile } from "@/data/ftc/read";
+import { getFormVersion, getScoutEntriesForEvent, getScoutEntriesForSession, getTeamMatchAssignments, subscribeAssignments, subscribeFormDocs, subscribeFormEntries, subscribePickList, subscribeTeamAssignments, subscribeTeamAttendance, subscribeTeamDoc, subscribeTeamMembers, subscribeTeamScoutEntries, subscribeUserProfile } from "@/data/ftc/read";
 import {
   adminUpdateFormEntry,
   deleteFormEntry,
@@ -66,7 +66,7 @@ export const ftcProgramData: ProgramData = {
     adminUpdate: adminUpdateFormEntry,
     delete: deleteFormEntry,
   },
-  assignments: { subscribe: subscribeAssignments, publish: publishAssignments, undo: undoAssignments, swapSlot: swapAssignmentSlot },
+  assignments: { subscribe: subscribeAssignments, getTeam: getTeamMatchAssignments, publish: publishAssignments, undo: undoAssignments, swapSlot: swapAssignmentSlot },
   teamAssignments: { subscribeTeam: subscribeTeamAssignments, publish: publishTeamAssignments, undo: undoTeamAssignments },
   pickList: { subscribe: subscribePickList, edit: editPickList },
   members: { subscribe: subscribeTeamMembers, updateAccess: updateMemberAccess },

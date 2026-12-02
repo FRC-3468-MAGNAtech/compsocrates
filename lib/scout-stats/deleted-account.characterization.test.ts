@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { TeamMember } from "@/lib/team-members";
+import { assignedEventCodes } from "@/lib/profile/assigned-events";
 import { computeProfileStats } from "@/lib/profile/stats";
 import { computeScoutStats, type ScoutStatsInput } from "./engine";
 
@@ -61,11 +62,13 @@ describe("scout stats with a Deleted Account and an unresolved uid", () => {
   });
 });
 
-describe("profile events and attendance with a deleted uid in the lists", () => {
-  it("only the person's own attended events and entries count, whoever else is on the list", () => {
-    const attendance = [{ id: "t1_2026wabon", teamId: "t1", eventCode: "2026wabon", uids: ["a", OPAQUE, GONE] }];
+describe("profile events and assignments with a deleted uid in the lists", () => {
+  it("only the person's own assigned events and entries count, whoever else is on the list", () => {
+    // T-054: "attended" follows Assignments; a deleted account's slots at the same event change nothing for another person.
+    const slotsByEvent = new Map([["2026wabon", [{ scoutUid: "a" }, { scoutUid: OPAQUE }, { scoutUid: GONE }]], ["2026other", [{ scoutUid: OPAQUE }]]]);
     const stats = computeProfileStats({
-      uid: "a", members: [member("a")], sessions: [], entries: [entry("e1", "a", "a"), entry("e2", OPAQUE, "Deleted Account")], libraryMatchesById: new Map(), attendance,
+      uid: "a", members: [member("a")], sessions: [], entries: [entry("e1", "a", "a"), entry("e2", OPAQUE, "Deleted Account")], libraryMatchesById: new Map(), attendance: [],
+      assignedEventCodes: assignedEventCodes({ uid: "a", slotsByEvent, teamDocs: [] }),
     } as never);
     expect(stats.events).toEqual([{ eventCode: "2026wabon", entries: 1 }]);
   });

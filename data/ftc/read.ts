@@ -49,7 +49,7 @@ import { ftcTeamToTeamDoc } from "@/data/ftc/teams";
 import { ftcUserToMember, ftcUserToProfile } from "@/data/ftc/users";
 import { ftcDocsToAttendance } from "@/data/ftc/attendance";
 import { ftcDocToPickList, ftcPickListId } from "@/data/ftc/pick-list";
-import { ftcDocsToTeamAssignments, pickMatchAssignments } from "@/data/ftc/assignments";
+import { ftcDocsToTeamAssignments, pickAllMatchAssignments, pickMatchAssignments } from "@/data/ftc/assignments";
 import { isRecord } from "@/data/ftc/util";
 
 const PROGRAM = "ftc" as const;
@@ -324,6 +324,11 @@ export function subscribeAssignments(teamId: string, eventCode: string, onData: 
 /** Realtime pit scouting and team strategy assignments of the team, every event. */
 export function subscribeTeamAssignments(teamId: string, onData: (docs: TeamAssignmentsDoc[]) => void, onError: Failure): Unsubscribe {
   return watchRows("Couldn't load the team assignments", teamQuery(ASSIGNMENTS, teamId), (rows) => onData(ftcDocsToTeamAssignments(rows)), onError);
+}
+
+/** One read of the team's match assignments, every event (the profile derives "events attended" from them; one read of a handful of documents, no listener). */
+export function getTeamMatchAssignments(teamId: string): Promise<AssignmentsDoc[]> {
+  return readRows("Couldn't load the assignments", teamQuery(ASSIGNMENTS, teamId), pickAllMatchAssignments);
 }
 
 /** One read of an event's match assignments (the writers need the stored version before changing it). */

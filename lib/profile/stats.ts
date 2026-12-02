@@ -31,7 +31,7 @@ export type ProfileStats = {
   sessionCount: number;
   streak: number;
   longestStreak: number;
-  /** Events of the shown season this member is on the attendance list of, with the event and live entries they scouted there (practice excluded). */
+  /** Events of the shown season where this member has a published assignment, with the event and live entries they scouted there (practice excluded). */
   events: EventEntries[];
   /** The latest session or entry activity (ms), or null when there's none. */
   lastActiveMs: number | null;
@@ -46,7 +46,10 @@ export type ProfileStatsInput = {
   sessions: PracticeSession[];
   entries: ScoutEntry[];
   libraryMatchesById: Map<string, LibraryMatch>;
+  /** The attendance lists: still the input of the scout stats engine (Event filter); the Events card and the event achievements do NOT read it (T-054). */
   attendance: EventAttendance[];
+  /** The event codes where the member has a published assignment (`assignedEventCodes()`): what "attended" means on a profile (T-054). Not canonical yet. */
+  assignedEventCodes: readonly string[];
   now?: Date;
   /**
    * The season the Events card shows and the program's event-key shape (both from `ProgramConfig`: `event.keyShape`, and the season from
@@ -102,8 +105,8 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
   const canon = (key: string) => (scope ? canonicalEventKey(scope.keyShape, key) : key);
   const entriesByEvent = new Map<string, number>();
   for (const e of ownEntries) entriesByEvent.set(canon(e.eventCode), (entriesByEvent.get(canon(e.eventCode)) ?? 0) + 1);
-  // Attended = the member is on that event's attendance list. Entries never add an event the member is not listed for.
-  const attendedKeys = [...new Set(attendance.filter((a) => a.uids.includes(uid)).map((a) => canon(a.eventCode)))];
+  // Attended = the member has a published assignment at that event (match slot, pit or team strategy). Entries never add an event without one.
+  const attendedKeys = [...new Set(input.assignedEventCodes.map(canon))];
   const events: EventEntries[] = attendedKeys
     .filter((key) => !scope || seasonOfEventKey(scope.keyShape, key) === scope.season)
     .map((key) => ({ eventCode: key, entries: entriesByEvent.get(key) ?? 0 }))

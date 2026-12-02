@@ -122,6 +122,8 @@ export type ProgramData = {
   assignments: {
     /** One event's published match assignments (null while there are none). */
     subscribe(teamId: string, eventCode: string, onData: (doc: AssignmentsDoc | null) => void, onError: DataError): Unsubscribe;
+    /** One read of the team's published match assignments, every event (no listener): what the profile's "events attended" is derived from. */
+    getTeam(teamId: string): Promise<AssignmentsDoc[]>;
     publish(teamId: string, eventCode: string, version: AssignmentVersion): Promise<void>;
     undo(teamId: string, eventCode: string): Promise<void>;
     swapSlot(teamId: string, eventCode: string, matchType: MatchType, matchNumber: number, slot: ScheduleSlot["slot"], newScoutUid: string | null): Promise<void>;

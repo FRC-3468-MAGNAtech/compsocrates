@@ -5,8 +5,11 @@ import { EVENT_CONFIG } from "@/config/event";
 import { authedApi } from "@/lib/api-client";
 import { currentSeasonFor } from "@/lib/events/event-status";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
+import { assignedEventCodes } from "@/lib/profile/assigned-events";
 import { computeProfileStats } from "@/lib/profile/stats";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
+import { useTeamAssignmentSlots } from "@/lib/scout-status/use-assignments";
+import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 import { EMPTY_ACHIEVEMENT_CONFIG, parseAchievementConfig, type AchievementConfig } from "./config";
 import type { AchievementFacts } from "./metrics";
 import { buildItems, type AchievementItem } from "./view";
@@ -65,13 +68,17 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
   const settings = useAchievementConfig(true);
   const [nowMs] = useState(() => Date.now());
   const hasTeam = !!teamId;
+  // "Events attended" follows Assignments here exactly as it does on the profile (T-054), so the two pages never disagree.
+  const { slotsByEvent, loaded: slotsLoaded } = useTeamAssignmentSlots(teamId);
+  const { docs: teamAssignmentDocs, loaded: teamDocsLoaded } = useTeamAssignmentDocs(teamId);
+  const assigned = useMemo(() => (uid ? assignedEventCodes({ uid, slotsByEvent, teamDocs: teamAssignmentDocs }) : []), [uid, slotsByEvent, teamAssignmentDocs]);
 
   const facts = useMemo<AchievementFacts | null>(() => {
     if (!uid) return null;
     if (!hasTeam) {
-      return computeProfileStats({ uid, members: [], sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], now: new Date(nowMs), eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape } }).achievementFacts;
+      return computeProfileStats({ uid, members: [], sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], assignedEventCodes: [], now: new Date(nowMs), eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape } }).achievementFacts;
     }
-    if (!sources.loaded) return null;
+    if (!sources.loaded || !slotsLoaded || !teamDocsLoaded) return null;
     return computeProfileStats({
       uid,
       members: sources.members,
@@ -79,10 +86,11 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
       entries: sources.entries,
       libraryMatchesById: sources.libraryMatchesById,
       attendance: sources.attendance,
+      assignedEventCodes: assigned,
       now: new Date(nowMs),
       eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape },
     }).achievementFacts;
-  }, [uid, hasTeam, sources.loaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, nowMs, eventRules.seasonKind, eventRules.keyShape]);
+  }, [uid, hasTeam, sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, nowMs, eventRules.seasonKind, eventRules.keyShape]);
 
   const items = useAchievementItems(facts, settings.config);
   const sourceError = hasTeam ? (sources.sourceErrors[0] ?? null) : null;

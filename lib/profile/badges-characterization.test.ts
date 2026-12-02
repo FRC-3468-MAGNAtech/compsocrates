@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { EventAttendance } from "@/lib/event-attendance";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { TeamMember } from "@/lib/team-members";
@@ -30,14 +29,14 @@ function entry(id: string, uid: string, o: Partial<ScoutEntry> = {}): ScoutEntry
 }
 
 const complete = (value: number) => ({ status: "complete" as const, value, scoutedTotal: 50, penaltyPoints: 0, officialScore: 50 });
-const attended = (n: number): EventAttendance[] => Array.from({ length: n }, (_, i) => ({ id: `E${i}`, teamId: "t", eventCode: `E${i}`, uids: ["me"], updatedAt: null }));
+const attended = (n: number): string[] => Array.from({ length: n }, (_, i) => `E${i}`);
 /** n sessions on days two apart, so no streak forms. */
 const spread = (n: number, o: Partial<PracticeSession> = {}) => Array.from({ length: n }, (_, i) => session(`s${i}`, "me", { finishedAt: new Date(2026, 0, 1 + 2 * i, 12).toISOString(), ...o }));
 /** n sessions on consecutive days. */
 const consecutive = (n: number) => Array.from({ length: n }, (_, i) => session(`c${i}`, "me", { finishedAt: new Date(2026, 1, 1 + i, 12).toISOString() }));
 
-const earnedFor = (o: { sessions?: PracticeSession[]; entries?: ScoutEntry[]; attendance?: EventAttendance[] }): string[] =>
-  computeProfileStats({ uid: "me", members: [member("me")], sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], now: new Date(2026, 5, 1, 12), ...o })
+const earnedFor = (o: { sessions?: PracticeSession[]; entries?: ScoutEntry[]; assignedEventCodes?: string[] }): string[] =>
+  computeProfileStats({ uid: "me", members: [member("me")], sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], assignedEventCodes: [], now: new Date(2026, 5, 1, 12), ...o })
     .badges.filter((b) => b.earned)
     .map((b) => b.badge.id);
 
@@ -64,13 +63,13 @@ describe("built-in achievements: earned states for fixed fixtures", () => {
   });
 
   it("a veteran (3 events attended) earns only Event Veteran; 2 events earn nothing", () => {
-    expect(earnedFor({ attendance: attended(3) })).toEqual(["event-veteran"]);
-    expect(earnedFor({ attendance: attended(2) })).toEqual([]);
+    expect(earnedFor({ assignedEventCodes: attended(3) })).toEqual(["event-veteran"]);
+    expect(earnedFor({ assignedEventCodes: attended(2) })).toEqual([]);
   });
 
-  it("attendance only: attendance of other members does not count", () => {
-    const others = attended(5).map((a) => ({ ...a, uids: ["peer"] }));
-    expect(earnedFor({ attendance: others })).toEqual([]);
+  it("the attendance lists no longer count: only assignments do (T-054)", () => {
+    const lists = attended(5).map((id) => ({ id, teamId: "t", eventCode: id, uids: ["me"], updatedAt: null }));
+    expect(earnedFor({ attendance: lists } as never)).toEqual([]);
   });
 
   it("practice only: 1, 10 and 50 sessions at the boundaries (80% so no accuracy badge)", () => {
@@ -118,7 +117,7 @@ describe("built-in achievements: earned states for fixed fixtures", () => {
 
   it("a person with everything earns all eight", () => {
     const sessions = [...consecutive(5), ...spread(50, { accuracy: 100 })].map((s, i) => ({ ...s, id: `x${i}` }));
-    expect(earnedFor({ sessions, entries: [entry("a", "me", { accuracy: complete(1) })], attendance: attended(3) })).toEqual(BADGES.map((b) => b.id));
+    expect(earnedFor({ sessions, entries: [entry("a", "me", { accuracy: complete(1) })], assignedEventCodes: attended(3) })).toEqual(BADGES.map((b) => b.id));
   });
 
   it("other members' sessions never count for this person", () => {

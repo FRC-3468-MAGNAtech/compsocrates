@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySlotSwap, ftcAssignmentDocId, ftcAssignmentsDoc, ftcDocsToTeamAssignments, ftcDocToAssignments, ftcTeamAssignmentDocId, pickMatchAssignments, readAssignmentVersion } from "@/data/ftc/assignments";
+import { applySlotSwap, ftcAssignmentDocId, ftcAssignmentsDoc, ftcDocsToTeamAssignments, ftcDocToAssignments, ftcTeamAssignmentDocId, pickAllMatchAssignments, pickMatchAssignments, readAssignmentVersion } from "@/data/ftc/assignments";
 
 const slots = [
   { matchType: "Qualification", matchNumber: 1, slot: "red1", teamNumber: 100, scoutUid: "a" },
@@ -57,6 +57,20 @@ describe("match assignments documents", () => {
     expect(pickMatchAssignments("t", "EV", rows)?.id).toBe("t_EV");
     expect(pickMatchAssignments("t", "EV", [rows[0]])).toBeNull();
     expect(pickMatchAssignments("t", "EV", [])).toBeNull();
+  });
+
+  it("lists the match docs of every event of a team and skips pit and team-strategy docs", () => {
+    const rows = [
+      { id: "t_EV_pit", data: { teamId: "t", eventCode: "EV", kind: "pit" } },
+      { id: "t_EV", data: { teamId: "t", eventCode: "EV", current: stored() } },
+      { id: "t_EV2", data: { teamId: "t", eventCode: "EV2" } },
+      { id: "bad", data: null },
+    ];
+    expect(pickAllMatchAssignments(rows).map((d) => [d.id, d.eventCode, d.current?.slots.length ?? null])).toEqual([
+      ["t_EV", "EV", 4],
+      ["t_EV2", "EV2", null],
+    ]);
+    expect(pickAllMatchAssignments([])).toEqual([]);
   });
 
   it("lists only the pit and team-strategy docs of a team", () => {

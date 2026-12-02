@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { EventAttendance } from "@/lib/event-attendance";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import { computeProfileStats } from "@/lib/profile/stats";
 import type { ScoutEntry } from "@/lib/scout-entries";
@@ -233,8 +232,7 @@ describe("facts from profile data (both programs' shapes)", () => {
     completedRobots: [1, 2], entryIds: [], accuracy, scoutedTotal: 0, penaltyPoints: 0, officialScore: 0, platform: "pc", flags: [], excluded: false, lobbyId: null, pairId: null,
     startedAt: "2026-03-01T10:00:00.000Z", finishedAt: "2026-03-01T10:10:00.000Z", matchType: null, matchNumber: null, allianceTeams: null, streamUrl: null, streamStartSec: null, streamEndSec: null, ...o,
   });
-  const run = (o: Parameters<typeof computeProfileStats>[0] extends infer T ? Partial<T> : never) => computeProfileStats({ uid: "me", members: [me], sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], now: new Date(2026, 5, 1), ...o }).achievementFacts;
-  const att = (code: string): EventAttendance => ({ id: code, teamId: "t", eventCode: code, uids: ["me"], updatedAt: null });
+  const run = (o: Parameters<typeof computeProfileStats>[0] extends infer T ? Partial<T> : never) => computeProfileStats({ uid: "me", members: [me], sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], assignedEventCodes: [], now: new Date(2026, 5, 1), ...o }).achievementFacts;
 
   it("matches scouted counts event and live entries only, never practice or excluded; season scope follows the event key", () => {
     const f = run({
@@ -247,7 +245,7 @@ describe("facts from profile data (both programs' shapes)", () => {
   it("season-code event keys (season start year): events attended and entries in the current season", () => {
     const f = run({
       entries: [entry("a", { eventCode: "2025-USCALAB" }), entry("b", { eventCode: "2024-USCALAB" })],
-      attendance: [att("2025-USCALAB"), att("2024-USCALAB")],
+      assignedEventCodes: ["2025-USCALAB", "2024-USCALAB"],
       eventScope: { season: 2025, keyShape: "season-code" } as never,
     });
     expect(f["events-attended"]?.all.value).toBe(2);

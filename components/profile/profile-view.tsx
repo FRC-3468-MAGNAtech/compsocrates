@@ -17,7 +17,9 @@ import { clearProfileText, useProfile } from "@/lib/profile/service";
 import { EVENT_CONFIG } from "@/config/event";
 import { currentSeasonFor } from "@/lib/events/event-status";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
+import { assignedEventCodes } from "@/lib/profile/assigned-events";
 import { computeProfileStats, eventTargetProgress } from "@/lib/profile/stats";
+import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
 import { useScoutTargets } from "@/lib/scout-status/store";
 import { useTeamAssignmentSlots } from "@/lib/scout-status/use-assignments";
@@ -95,12 +97,15 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
   const { allEvents: activeEvents, storedPrimaryCode: primaryCode } = useActiveEvents();
   const targets = useScoutTargets(teamId);
   const { slotsByEvent, loaded: slotsLoaded } = useTeamAssignmentSlots(teamId);
+  const { docs: teamAssignmentDocs, loaded: teamDocsLoaded } = useTeamAssignmentDocs(teamId);
   // Fixed once per visit: "5 minutes ago" doesn't need to tick, and a render shouldn't read the clock.
   const [nowMs] = useState(() => Date.now());
+  // "Events attended" comes from Assignments (T-054): the events where a published match, pit or team strategy assignment names this member.
+  const assigned = useMemo(() => assignedEventCodes({ uid: member.uid, slotsByEvent, teamDocs: teamAssignmentDocs }), [member.uid, slotsByEvent, teamAssignmentDocs]);
 
   const stats = useMemo(
     () =>
-      sources.loaded
+      sources.loaded && slotsLoaded && teamDocsLoaded
         ? computeProfileStats({
             uid: member.uid,
             members: sources.members,
@@ -108,12 +113,13 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
             entries: sources.entries,
             libraryMatchesById: sources.libraryMatchesById,
             attendance: sources.attendance,
+            assignedEventCodes: assigned,
             now: new Date(nowMs),
             // The Events card shows the program's current season (calendar year or start year, from its config), keys compared in one spelling.
             eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape },
           })
         : null,
-    [sources.loaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, member.uid, nowMs, eventRules.seasonKind, eventRules.keyShape]
+    [sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, member.uid, nowMs, eventRules.seasonKind, eventRules.keyShape]
   );
 
   // Events outside the active list (older data) are named through the shared chain too, never shown as a bare key.
