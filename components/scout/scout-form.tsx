@@ -39,6 +39,8 @@ import { browserDraftStorage, clearDraft, DRAFT_DEBOUNCE_MS, draftAge, hasProgre
 import { settleSubmit } from "@/lib/forms/submit-state";
 import { fieldWithRole } from "@/lib/forms/meta";
 import { visibleFieldKeys } from "@/lib/forms/visibility";
+import { AlliancePointersPanel } from "@/components/scout/alliance-pointers-panel";
+import { allianceOfTeam, pointerField, readPointersPreference, withoutPointerDetail, withPointerTotal, writePointersPreference } from "@/lib/forms/alliance-pointers";
 import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleLabel, applyAllianceRole, hasAllianceRoles } from "@/lib/forms/alliance-role";
 import { isSystemField, type FormValue, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
@@ -400,6 +402,25 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     if (splitsRoles && storedRole !== role) setValues((v) => applyAllianceRole(schema, v, role));
   }, [splitsRoles, storedRole, role, schema]);
 
+  // T-043 "pointers" mode of an alliance-owned counter (per-item counters with an owner): a device preference; offered once the scouted alliance is known (a picked match and robot).
+  // While on, the counted total (flowers owned by the scouted alliance) is written to the counter's own key, so nothing else about the entry changes.
+  const pointersField = useMemo(() => pointerField(schema), [schema]);
+  const scoutedAlliance = useMemo(() => (assignedMatch ? allianceOfTeam(assignedMatch.match, teamNumber) : null), [assignedMatch, teamNumber]);
+  const [pointersPref, setPointersPref] = useState(false);
+  useEffect(() => {
+    if (!pointersField) return;
+    // Deliberate: reads a device preference (localStorage, an external system) after mount so server and client render the same first frame.
+    setPointersPref(readPointersPreference(browserDraftStorage()));
+  }, [pointersField]);
+  const togglePointers = (next: boolean) => {
+    setPointersPref(next);
+    writePointersPreference(browserDraftStorage(), next);
+  };
+  const pointersOn = pointersPref && scoutedAlliance !== null;
+  useEffect(() => {
+    if (pointersField) setValues((v) => withPointerTotal(v, pointersField, scoutedAlliance, pointersOn));
+  }, [pointersField, scoutedAlliance, pointersOn, rawValues]);
+
   const [matchDialogOpen, setMatchDialogOpen] = useState(false);
   const [teamDialogOpen, setTeamDialogOpen] = useState(false);
   /** Which "Submit anyway?" question is open (CS asked them with window.confirm, one after the other). */
@@ -459,7 +480,8 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   const score = useMemo(() => calculateScore(schema, values), [schema, values]);
   const visible = useMemo(() => visibleFieldKeys(schema, values), [schema, values]);
   // what is submitted never carries the other role's fields (absent, not 0), even if a draft or a late render left them in
-  const currentValues = (): ScoutFormValues => ({ values: splitsRoles ? applyAllianceRole(schema, values, role) : values, teamNumber, match: assignedMatch, scoutName });
+  // (nor the private per-flower detail of pointers mode: only its counted total is part of an entry)
+  const currentValues = (): ScoutFormValues => ({ values: withoutPointerDetail(splitsRoles ? applyAllianceRole(schema, values, role) : values), teamNumber, match: assignedMatch, scoutName });
 
   useEffect(() => {
     onChange?.(currentValues(), score);
@@ -795,12 +817,27 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     );
   };
 
-  const renderField = (field: FormField) =>
-    isSystemField(field) ? (
-      renderSystemField(field)
-    ) : (
-      <RenderedField key={field.id} form={schema} field={field} value={values[field.key]} locked={isLocked(field.key)} error={fieldErrors[field.key]} onChange={setFieldValue} />
+  const renderField = (field: FormField) => {
+    if (isSystemField(field)) return renderSystemField(field);
+    const plain = <RenderedField key={field.id} form={schema} field={field} value={values[field.key]} locked={isLocked(field.key)} error={fieldErrors[field.key]} onChange={setFieldValue} />;
+    if (!field.alliancePointers || field.key !== pointersField?.key) return plain;
+    return (
+      <AlliancePointersPanel
+        key={field.id}
+        fieldKey={field.key}
+        config={field.alliancePointers}
+        pointsPer={tilePoints(schema, field)}
+        values={values}
+        scouted={scoutedAlliance}
+        on={pointersOn}
+        onToggle={togglePointers}
+        disabled={isLocked(field.key)}
+        onChange={setFieldValue}
+      >
+        {plain}
+      </AlliancePointersPanel>
     );
+  };
 
   const renderBlocks = (fields: FormField[]): ReactNode[] =>
     layoutBlocks(fields).map((block, i) => {

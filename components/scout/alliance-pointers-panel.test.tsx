@@ -1,0 +1,50 @@
+import { renderToString } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { AlliancePointersPanel } from "./alliance-pointers-panel";
+import { pointerCountKey, pointerOwnerKey } from "@/lib/forms/alliance-pointers";
+import type { FormValues } from "@/lib/forms/types";
+
+const KEY = "flowerPollenNectar";
+const config = { items: 4, itemLabel: "Flower", label: "Flower scoring pointers" };
+const render = (over: { scouted?: "red" | "blue" | null; on?: boolean; values?: FormValues } = {}) =>
+  renderToString(
+    <AlliancePointersPanel fieldKey={KEY} config={config} pointsPer={2} values={over.values ?? {}} scouted={over.scouted === undefined ? "red" : over.scouted} on={over.on ?? false} onToggle={() => {}} onChange={() => {}}>
+      <div data-testid="plain-counter">plain counter</div>
+    </AlliancePointersPanel>
+  );
+
+describe("AlliancePointersPanel", () => {
+  it("shows only the ordinary counter until the scouted alliance is known", () => {
+    const html = render({ scouted: null });
+    expect(html).toContain("plain counter");
+    expect(html).not.toContain("Flower scoring pointers");
+  });
+
+  it("offers the switch with the ordinary counter while the switch is off", () => {
+    const html = render({ on: false });
+    expect(html).toContain("Flower scoring pointers");
+    expect(html).toContain("plain counter");
+    expect(html).not.toContain("Flower 1");
+  });
+
+  it("replaces the counter with four flowers, each with a counter and a red / blue owner choice, while on", () => {
+    const html = render({ on: true });
+    expect(html).not.toContain("plain counter");
+    for (const n of [1, 2, 3, 4]) {
+      expect(html).toContain(`Flower ${n}`);
+      expect(html).toContain(`Flower ${n} owner`);
+    }
+    expect(html).not.toContain("Flower 5");
+    expect(html.match(/>Red</g)).toHaveLength(4);
+    expect(html.match(/>Blue</g)).toHaveLength(4);
+    expect(html).toContain("Choose the owner to count this one.");
+  });
+
+  it("says which flowers count: owned by the scouted alliance, or the opposing alliance", () => {
+    const values: FormValues = { [pointerCountKey(KEY, 1)]: 2, [pointerOwnerKey(KEY, 1)]: "red", [pointerCountKey(KEY, 2)]: 3, [pointerOwnerKey(KEY, 2)]: "blue" };
+    const html = render({ on: true, scouted: "red", values });
+    expect(html).toContain("Counts for the alliance you are scouting.");
+    expect(html).toContain("Opposing alliance: no points.");
+    expect(html).toContain('aria-pressed="true"');
+  });
+});

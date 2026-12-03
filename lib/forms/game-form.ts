@@ -74,6 +74,7 @@ function toFormField(def: PointTableGameDefinition<string>, f: GameField): FormF
     ...(f.statRoles && f.statRoles.length > 0 ? { statRoles: [...f.statRoles] } : {}),
     ...(f.unrealisticAbove !== undefined ? { unrealisticAbove: f.unrealisticAbove } : {}),
     ...(role ? { allianceRole: role.id } : {}),
+    ...(f.kind === "counter" && f.alliancePointers ? { alliancePointers: { ...f.alliancePointers } } : {}),
     ...(role && otherRole ? { visibleWhen: { fieldKey: ALLIANCE_ROLE_KEY, op: "notEquals" as const, value: otherRole.id } } : {}),
   };
 }

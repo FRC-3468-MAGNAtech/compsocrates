@@ -1,5 +1,5 @@
 import type { GameField, GameFieldPoints, PointTableGameDefinition } from "@/config/games/definition";
-import type { StatRole } from "@/lib/forms/types";
+import type { AlliancePointers, StatRole } from "@/lib/forms/types";
 
 /**
  * BIOBUZZ (FTC 2026), a pure point table: the plugin (`lib/games/point-table.ts`) and the match form (`lib/forms/game-form.ts`) are generated from this
@@ -25,7 +25,7 @@ const field = (f: Omit<GameField, "path">): GameField => ({ path: f.key, ...f })
 const toggle = (key: string, label: string, points: number, section: string, category: string, group?: string): GameField =>
   field({ key, kind: "toggle", label, section, category, points: whenOn(points), ...(group ? { group } : {}) });
 
-const counter = (key: string, label: string, points: number, section: string, category: string, extra: { group?: string; unrealisticAbove: number; statRoles?: readonly StatRole[] }): GameField =>
+const counter = (key: string, label: string, points: number, section: string, category: string, extra: { group?: string; unrealisticAbove: number; statRoles?: readonly StatRole[]; alliancePointers?: AlliancePointers }): GameField =>
   field({ key, kind: "counter", label, section, category, points: perTally(points), ...extra });
 
 const incident = (key: string, label: string, statRoles: readonly StatRole[] = []): GameField =>
@@ -67,7 +67,12 @@ export const BIOBUZZ_CONFIG = {
     // --- teleop ---
     counter("teleTipHive", "Tip Hive", 20, "teleop", "Hive", { group: "hive", unrealisticAbove: BIOBUZZ_UNREALISTIC.teleTipHive, statRoles: ["primaryScoring"] }),
     toggle("flowerBottomNectar", "Bottom Nectar", 5, "teleop", "Flower", "flower"),
-    counter("flowerPollenNectar", "Pollen and Nectar", 2, "teleop", "Flower", { group: "flower", unrealisticAbove: BIOBUZZ_UNREALISTIC.flowerPollenNectar }),
+    counter("flowerPollenNectar", "Pollen and Nectar", 2, "teleop", "Flower", {
+      group: "flower",
+      unrealisticAbove: BIOBUZZ_UNREALISTIC.flowerPollenNectar,
+      // T-043: the scout may record it per flower (1 to 4) with the owning alliance; only flowers owned by the scouted alliance add to the total
+      alliancePointers: { items: 4, itemLabel: "Flower", label: "Flower scoring pointers" },
+    }),
     counter("gardenPollenNectar", "Pollen and Nectar", 1, "teleop", "Garden", { group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
 
     // --- endgame ---

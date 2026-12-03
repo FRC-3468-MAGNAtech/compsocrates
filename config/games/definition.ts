@@ -11,7 +11,7 @@
  * KEY CONVENTION (shared with the adapter in `data/cs/`): a CS doc field at path `phase.field` is the form value key `phase_field`;
  * a top-level CS field keeps its name. A field spells out both (`key` and `path`) so nothing is guessed.
  */
-import type { StatRole } from "@/lib/forms/types";
+import type { AlliancePointers, StatRole } from "@/lib/forms/types";
 import type { RadarSource } from "@/config/games/radar";
 import type { RescoutFieldSpec } from "@/config/games/shared";
 
@@ -71,6 +71,8 @@ export type GameField = {
   unrealisticAbove?: number;
   /** `textarea`/`text` that mirrors to the entry's summary comment (CS `notes`). */
   statRoles?: readonly StatRole[];
+  /** `counter` only: also offer recording it per item, each item owned by an alliance (a game's "pointers" mode; see `lib/forms/alliance-pointers.ts`). Scoring is unchanged. */
+  alliancePointers?: AlliancePointers;
 };
 
 export type GameIncident = { value: string; label: string; statRoles?: readonly StatRole[] };
