@@ -79,7 +79,7 @@ export function ProfileBody({
           ) : null
         }
       />
-      {stats ? <ProfileActivity stats={stats} eventName={eventName} target={target} targetEventName={targetEventName} achievements={achievements} isSelf={isSelf} /> : <ProfileActivitySkeleton />}
+      {stats ? <ProfileActivity stats={stats} eventName={eventName} target={target} targetEventName={targetEventName} achievements={achievements} isSelf={isSelf} personUid={member.uid} /> : <ProfileActivitySkeleton />}
 
       <Dialog open={confirming} onOpenChange={(v) => !busy && setConfirming(v)}>
         <DialogContent className="w-[min(94vw,460px)]">

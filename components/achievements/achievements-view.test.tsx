@@ -62,6 +62,15 @@ describe("profile section", () => {
     expect(html).not.toContain("See all");
     expect(html).not.toMatch(/\d+ of \d+/);
   });
+  it("another viewer sees only the best tier of a measure and a View all link to that person's list (T-079)", () => {
+    const many = buildItems(EMPTY_ACHIEVEMENT_CONFIG, { "practice-sessions": { all: { value: 12, samples: 12 }, season: null } }, BASE_METRIC_IDS);
+    const html = renderToString(<AchievementsCompact items={many} isSelf={false} personUid="u 1" />);
+    expect(html).toContain("10 Sessions");
+    expect(html).not.toContain("First Session");
+    expect(html).toContain('href="/people/u%201/achievements"');
+    expect(html).toContain("View all");
+    expect(renderToString(<AchievementsCompact items={many} isSelf personUid="u 1" />)).not.toContain("View all");
+  });
   it("another viewer of someone with none earned sees a plain line", () => {
     const html = renderToString(<AchievementsCompact items={buildItems(EMPTY_ACHIEVEMENT_CONFIG, {}, BASE_METRIC_IDS)} isSelf={false} />);
     expect(html).toContain("No achievements earned yet");

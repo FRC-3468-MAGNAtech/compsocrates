@@ -261,6 +261,7 @@ export function ProfileActivity({
   targetEventName,
   achievements,
   isSelf = true,
+  personUid,
 }: {
   stats: ProfileStats;
   eventName: (code: string) => string;
@@ -270,6 +271,8 @@ export function ProfileActivity({
   achievements?: AchievementItem[] | null;
   /** Whose profile this is: only its owner sees progress and the unearned ones. */
   isSelf?: boolean;
+  /** Whose profile this is: another person's best achievements link to their full list ("View all"). */
+  personUid?: string;
 }) {
   return (
     <div className="flex flex-col gap-6" data-testid="profile-activity">
@@ -278,7 +281,7 @@ export function ProfileActivity({
         <PracticeSection stats={stats} />
         <EventsSection events={stats.events} eventName={eventName} target={target} targetEventName={targetEventName} />
       </div>
-      <AchievementsCompact items={achievements ?? buildItems(EMPTY_ACHIEVEMENT_CONFIG, stats.achievementFacts, "all")} isSelf={isSelf} />
+      <AchievementsCompact items={achievements ?? buildItems(EMPTY_ACHIEVEMENT_CONFIG, stats.achievementFacts, "all")} isSelf={isSelf} personUid={personUid} />
     </div>
   );
 }

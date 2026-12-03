@@ -11,6 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { AchievementIcon } from "@/components/achievements/achievement-icon";
 import { dayWord, type StreakCard } from "@/lib/achievements/streaks";
+import { bestEarned } from "@/lib/achievements/compare";
 import { earnedOnly, filterAndSort, groupByCategory, summarize, type AchievementFilter, type AchievementItem } from "@/lib/achievements/view";
 import { progressText } from "@/components/achievements/achievement-card";
 
@@ -135,11 +136,12 @@ export function AchievementsError({ message, onRetry }: { message: string; onRet
 
 /**
  * The profile's compact section. The person it belongs to sees how many they earned, the closest next one with its bar, and "See all". Anyone else
- * sees only what is EARNED (no counts of the rest, no bars). The caller decides whether the viewer may see the profile at all.
+ * sees only the person's BEST earned achievements (T-079: no counts of the rest, no bars) and, when `personUid` is given, "View all", which opens that
+ * person's full list beside the viewer's own. The caller decides whether the viewer may see the profile at all.
  */
-export function AchievementsCompact({ items, isSelf }: { items: AchievementItem[]; isSelf: boolean }) {
+export function AchievementsCompact({ items, isSelf, personUid }: { items: AchievementItem[]; isSelf: boolean; personUid?: string }) {
   if (!isSelf) {
-    const earned = earnedOnly(items);
+    const earned = bestEarned(items);
     return (
       <section aria-label="Achievements" className="flex flex-col gap-3" data-testid="profile-achievements">
         <h2 className="text-sm font-semibold">Achievements</h2>
@@ -154,6 +156,11 @@ export function AchievementsCompact({ items, isSelf }: { items: AchievementItem[
                 <AchievementTile key={i.id} item={i} />
               ))}
             </ul>
+          )}
+          {personUid && (
+            <Link href={`/people/${encodeURIComponent(personUid)}/achievements`} data-testid="profile-view-all-achievements" className="glass-pill mt-3 inline-flex min-h-11 items-center px-4 text-sm font-medium">
+              View all
+            </Link>
           )}
         </GlassPanel>
       </section>
