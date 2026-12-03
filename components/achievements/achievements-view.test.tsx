@@ -7,6 +7,7 @@ import { EMPTY_ACHIEVEMENT_CONFIG } from "@/lib/achievements/config";
 import { BASE_METRIC_IDS, type AchievementFacts } from "@/lib/achievements/metrics";
 import { buildItems } from "@/lib/achievements/view";
 import { Progress } from "@/components/ui/progress";
+import { buildStreakCards } from "@/lib/achievements/streaks";
 import { AchievementsCompact, AchievementsView } from "./achievements-view";
 
 const facts: AchievementFacts = { "practice-sessions": { all: { value: 3, samples: 3 }, season: null }, "longest-streak": { all: { value: 4, samples: 3 }, season: null } };
@@ -64,5 +65,22 @@ describe("profile section", () => {
   it("another viewer of someone with none earned sees a plain line", () => {
     const html = renderToString(<AchievementsCompact items={buildItems(EMPTY_ACHIEVEMENT_CONFIG, {}, BASE_METRIC_IDS)} isSelf={false} />);
     expect(html).toContain("No achievements earned yet");
+  });
+});
+
+describe("streaks on the page (T-047)", () => {
+  const streaks = buildStreakCards({ practice: { current: 3, longest: 6 }, perfectTrial: { current: 0, longest: 0 } });
+  it("shows both streaks with the current run, the best run and what is left", () => {
+    const html = renderToString(<AchievementsView items={items} noTeam={false} streaks={streaks} />);
+    expect(html).toContain('data-testid="achievements-streaks"');
+    expect(html).toContain("Practice streak");
+    expect(html).toContain("100% Trial streak");
+    expect(html).toContain("2 more days in a row for 5-Day Streak");
+    expect(html).toContain("Best: 6 days");
+    expect(html).toContain("5 days in a row earns King of the Hill.");
+    expect(html).toContain('aria-valuenow="3"');
+  });
+  it("without streaks the page has no streaks section", () => {
+    expect(renderToString(<AchievementsView items={items} noTeam={false} />)).not.toContain("achievements-streaks");
   });
 });

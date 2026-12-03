@@ -6,12 +6,13 @@ import { authedApi } from "@/lib/api-client";
 import { currentSeasonFor } from "@/lib/events/event-status";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { assignedEventCodes } from "@/lib/profile/assigned-events";
-import { computeProfileStats } from "@/lib/profile/stats";
+import { computeProfileStats, type ProfileStats } from "@/lib/profile/stats";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
 import { useTeamAssignmentSlots } from "@/lib/scout-status/use-assignments";
 import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 import { EMPTY_ACHIEVEMENT_CONFIG, parseAchievementConfig, type AchievementConfig } from "./config";
 import type { AchievementFacts } from "./metrics";
+import { buildStreakCards, type StreakCard } from "./streaks";
 import { buildItems, type AchievementItem } from "./view";
 
 // Session 8: the browser side of achievements. The team's settings come from the server route (the Admin SDK reads the document; no client rule),
@@ -56,7 +57,7 @@ export function useAchievementItems(facts: AchievementFacts | null, config: Achi
 export type MyAchievements =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; items: AchievementItem[]; settingsError: string | null; noTeam: boolean };
+  | { status: "ready"; items: AchievementItem[]; streaks: StreakCard[]; settingsError: string | null; noTeam: boolean };
 
 /**
  * The signed-in person's own achievements, with progress. No team: nothing is read from a team and every achievement shows at zero
@@ -73,10 +74,10 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
   const { docs: teamAssignmentDocs, loaded: teamDocsLoaded } = useTeamAssignmentDocs(teamId);
   const assigned = useMemo(() => (uid ? assignedEventCodes({ uid, slotsByEvent, teamDocs: teamAssignmentDocs }) : []), [uid, slotsByEvent, teamAssignmentDocs]);
 
-  const facts = useMemo<AchievementFacts | null>(() => {
+  const stats = useMemo<ProfileStats | null>(() => {
     if (!uid) return null;
     if (!hasTeam) {
-      return computeProfileStats({ uid, members: [], sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], assignedEventCodes: [], now: new Date(nowMs), eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape } }).achievementFacts;
+      return computeProfileStats({ uid, members: [], sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], assignedEventCodes: [], now: new Date(nowMs), eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape } });
     }
     if (!sources.loaded || !slotsLoaded || !teamDocsLoaded) return null;
     return computeProfileStats({
@@ -89,12 +90,14 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
       assignedEventCodes: assigned,
       now: new Date(nowMs),
       eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape },
-    }).achievementFacts;
+    });
   }, [uid, hasTeam, sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, nowMs, eventRules.seasonKind, eventRules.keyShape]);
 
+  const facts: AchievementFacts | null = stats?.achievementFacts ?? null;
+  const streaks = useMemo(() => (stats ? buildStreakCards({ practice: { current: stats.streak, longest: stats.longestStreak }, perfectTrial: stats.perfectTrialStreak }) : null), [stats]);
   const items = useAchievementItems(facts, settings.config);
   const sourceError = hasTeam ? (sources.sourceErrors[0] ?? null) : null;
   if (sourceError) return { status: "error", message: `${sourceError.title}. Check your connection and reload the page.` };
-  if (!items || settings.status === "loading") return { status: "loading" };
-  return { status: "ready", items, settingsError: settings.status === "error" ? settings.error : null, noTeam: !hasTeam };
+  if (!items || !streaks || settings.status === "loading") return { status: "loading" };
+  return { status: "ready", items, streaks, settingsError: settings.status === "error" ? settings.error : null, noTeam: !hasTeam };
 }

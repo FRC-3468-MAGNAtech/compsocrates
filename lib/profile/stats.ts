@@ -3,7 +3,7 @@ import { canonicalEventKey, seasonOfEventKey, type EventKeyShape } from "@/lib/e
 import type { LibraryMatch } from "@/lib/match-library";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { AchievementFacts, MetricValue } from "@/lib/achievements/metrics";
-import { perfectTrialStreakFact } from "@/lib/achievements/perfect-trial-streak";
+import { perfectTrialStreak, perfectTrialStreakFact } from "@/lib/achievements/perfect-trial-streak";
 import { practiceMetricFacts } from "@/lib/achievements/practice-game-metrics";
 import { computeBadges, type BadgeResult } from "@/lib/profile/badges";
 import { RECENT_SESSIONS_SHOWN } from "@/lib/profile/config";
@@ -33,6 +33,8 @@ export type ProfileStats = {
   sessionCount: number;
   streak: number;
   longestStreak: number;
+  /** T-045 / T-047: days in a row with a 100% Trial session (any game): the run still alive and the longest ever. */
+  perfectTrialStreak: { current: number; longest: number };
   /** Events of the shown season where this member has a published assignment, with the event and live entries they scouted there (practice excluded). */
   events: EventEntries[];
   /** The latest session or entry activity (ms), or null when there's none. */
@@ -153,7 +155,8 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
     ...practiceMetricFacts(ownCompleted),
   };
 
-  return { categories, recentSessions, sessionCount: ownCompleted.length, streak, longestStreak: longest, events, lastActiveMs, badges, achievementFacts };
+  const perfect = perfectTrialStreak(perfectSessions, input.now);
+  return { categories, recentSessions, sessionCount: ownCompleted.length, streak, longestStreak: longest, perfectTrialStreak: { current: perfect.current, longest: perfect.longest }, events, lastActiveMs, badges, achievementFacts };
 }
 
 export type EventTargetProgress = {

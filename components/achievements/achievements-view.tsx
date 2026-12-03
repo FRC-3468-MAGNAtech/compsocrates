@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Award } from "lucide-react";
+import { AlertTriangle, Award, Flame } from "lucide-react";
 import Link from "@/components/program/link";
 import { AchievementCard } from "@/components/achievements/achievement-card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { GlassSkeletonGrid } from "@/components/ui/glass-skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { AchievementIcon } from "@/components/achievements/achievement-icon";
+import { dayWord, type StreakCard } from "@/lib/achievements/streaks";
 import { earnedOnly, filterAndSort, groupByCategory, summarize, type AchievementFilter, type AchievementItem } from "@/lib/achievements/view";
 import { progressText } from "@/components/achievements/achievement-card";
 
@@ -23,7 +24,7 @@ const FILTERS: { id: AchievementFilter; label: string }[] = [
  * The Achievements page body, as plain props (the connected page fetches; the browser-test fixture can render this). Grouped by category, a filter, "Next up"
  * order (the closest unearned first). `noTeam` adds the note that explains what unlocks them.
  */
-export function AchievementsView({ items, noTeam }: { items: AchievementItem[]; noTeam: boolean }) {
+export function AchievementsView({ items, noTeam, streaks }: { items: AchievementItem[]; noTeam: boolean; streaks?: StreakCard[] }) {
   const [filter, setFilter] = useState<AchievementFilter>("all");
   const shown = filterAndSort(items, filter);
   const { earned, total } = summarize(items);
@@ -45,6 +46,8 @@ export function AchievementsView({ items, noTeam }: { items: AchievementItem[]; 
           </TabsList>
         </Tabs>
       </div>
+
+      {streaks && streaks.length > 0 && <StreaksPanel streaks={streaks} />}
 
       {noTeam && (
         <GlassPanel data-testid="achievements-no-team" className="flex items-start gap-3 text-sm">
@@ -72,6 +75,39 @@ export function AchievementsView({ items, noTeam }: { items: AchievementItem[]; 
         </section>
       ))}
     </div>
+  );
+}
+
+/** T-047: the scout's own streaks (several achievements need one): the run in progress, the best run, and what is left for the achievement. */
+export function StreaksPanel({ streaks }: { streaks: StreakCard[] }) {
+  return (
+    <section aria-label="Your streaks" className="flex flex-col gap-3" data-testid="achievements-streaks">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Your streaks</h2>
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {streaks.map((s) => (
+          <li key={s.id} data-testid={`streak-${s.id}`}>
+            <GlassPanel className="flex h-full flex-col gap-2">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-col">
+                  <span className="text-sm font-medium">{s.title}</span>
+                  <span className="text-xs text-[var(--muted-foreground)]">{s.help}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5 text-2xl font-semibold tabular-nums" data-testid={`streak-${s.id}-current`}>
+                  {s.current > 0 && <Flame className="h-5 w-5 text-orange-400" aria-hidden />}
+                  {s.current}
+                  <span className="sr-only">{dayWord(s.current)} current streak</span>
+                </div>
+              </div>
+              <Progress value={Math.min(s.current, s.goal)} max={s.goal} label={`${s.title}: ${s.current} of ${s.goal} ${dayWord(s.goal)}`} valueText={`${s.current} of ${s.goal} ${dayWord(s.goal)}`} />
+              <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-[var(--muted-foreground)]">
+                <span data-testid={`streak-${s.id}-status`}>{s.status}</span>
+                <span data-testid={`streak-${s.id}-best`}>Best: {s.best} {dayWord(s.best)}</span>
+              </div>
+            </GlassPanel>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
