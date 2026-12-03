@@ -54,6 +54,8 @@ export const ENV_VARS: readonly EnvVarInfo[] = [
   { name: "BLOB_READ_WRITE_TOKEN", group: "optional", purpose: "Legacy PRIVATE Vercel Blob store (the app no longer writes to it)", whenMissing: "Nothing new: it is only used to delete older files that were stored there." },
   { name: "NEXT_PUBLIC_FIREBASE_VAPID_KEY", group: "optional", purpose: "Web push key", whenMissing: "Push notifications." },
   { name: "APPLICATION_SECRET", group: "optional", purpose: "Signs team-application tokens", whenMissing: "Falls back to a key derived from the Admin credentials." },
+  { name: "NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID", group: "optional", purpose: "Firebase web app config: the Google Analytics measurement id (read in the browser by lib/firebase/client.ts)", whenMissing: "Nothing: the app does not use Google Analytics events." },
+  { name: "NEXT_PUBLIC_USE_FIREBASE_EMULATOR", group: "optional", purpose: "Set to 1 by `npm run dev:emu` and the emulator tests so the browser client talks to the local emulators (never set it in production)", whenMissing: "Nothing: the app talks to the real Firebase project." },
   { name: "NEXT_PUBLIC_RELEASE_OWNER_UIDS", group: "optional", purpose: "Optional browser copy of RELEASE_OWNER_UIDS", whenMissing: "Nothing: the server reads RELEASE_OWNER_UIDS; this only lets the UI know who the owner is." },
 ] as const;
 
