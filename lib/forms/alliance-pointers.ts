@@ -21,11 +21,23 @@ const count = (v: FormValue | undefined): number => {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 };
 
-export const ownerOf = (v: FormValue | undefined): PointerAlliance | null => (v === "red" || v === "blue" ? v : null);
+export const pointerToggleKey = (fieldKey: string, item: number): string => `${POINTER_KEY_PREFIX}${fieldKey}.toggle${item}`;
+
+export const ownerOf =(v: FormValue | undefined): PointerAlliance | null => (v === "red" || v === "blue" ? v : null);
 
 /** One item's counter and owner, read from the form values (1-based item numbers). */
-export function pointerItems(values: FormValues, fieldKey: string, items: number): { item: number; count: number; owner: PointerAlliance | null }[] {
-  return Array.from({ length: items }, (_, i) => ({ item: i + 1, count: count(values[pointerCountKey(fieldKey, i + 1)]), owner: ownerOf(values[pointerOwnerKey(fieldKey, i + 1)]) }));
+export function pointerItems(values: FormValues, fieldKey: string, items: number): { item: number; count: number; owner: PointerAlliance | null; toggle: boolean }[] {
+  return Array.from({ length: items }, (_, i) => ({
+    item: i + 1,
+    count: count(values[pointerCountKey(fieldKey, i + 1)]),
+    owner: ownerOf(values[pointerOwnerKey(fieldKey, i + 1)]),
+    toggle: values[pointerToggleKey(fieldKey, i + 1)] === true,
+  }));
+}
+
+/** Is the following toggle on for the scouted alliance: some item it owns has the toggle on. An unowned item, or one owned by the other alliance, does not count. */
+export function pointerToggleOn(values: FormValues, fieldKey: string, items: number, scouted: PointerAlliance | null): boolean {
+  return scouted !== null && pointerItems(values, fieldKey, items).some((p) => p.owner === scouted && p.toggle);
 }
 
 /** The tally the scouted alliance earns: the sum of the counters of the items it owns. An item with no owner chosen, or owned by the other alliance, adds nothing. */
@@ -53,8 +65,16 @@ export function pointerField(form: { sections: readonly { fields: readonly FormF
 export function withPointerTotal(values: FormValues, field: Pick<FormField, "key" | "alliancePointers">, scouted: PointerAlliance | null, on: boolean): FormValues {
   const config = field.alliancePointers;
   if (!on || !config || scouted === null) return values;
+  // a field the entry does not hold (the other alliance role's) stays absent
+  if (values[field.key] === undefined) return values;
   const total = pointerTotal(values, field.key, config.items, scouted);
-  return values[field.key] === total ? values : { ...values, [field.key]: total };
+  let next = values[field.key] === total ? values : { ...values, [field.key]: total };
+  const toggleKey = config.toggleKey;
+  if (toggleKey && next[toggleKey] !== undefined) {
+    const on = pointerToggleOn(values, field.key, config.items, scouted);
+    if (next[toggleKey] !== on) next = { ...next, [toggleKey]: on };
+  }
+  return next;
 }
 
 /** The values without the private per-item keys: what an entry is submitted with. Returns the same object when there are none. */

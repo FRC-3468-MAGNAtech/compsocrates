@@ -4,6 +4,8 @@ import {
   pointerCountKey,
   pointerItems,
   pointerOwnerKey,
+  pointerToggleKey,
+  pointerToggleOn,
   pointerTotal,
   readPointersPreference,
   withoutPointerDetail,
@@ -67,8 +69,56 @@ describe("withPointerTotal", () => {
   });
 
   it("follows the scouted alliance when the scout switches robot", () => {
-    const v = detail([3, 2, 0, 0], ["red", "blue", "", ""]);
+    const v = { ...detail([3, 2, 0, 0], ["red", "blue", "", ""]), [KEY]: 0 };
     expect(withPointerTotal(v, field, "blue", true)[KEY]).toBe(2);
+  });
+});
+
+describe("a toggle that follows the flower's owner (Bottom Nectar)", () => {
+  const TOGGLE = "flowerBottomNectar";
+  const field = { key: KEY, alliancePointers: { items: 4, itemLabel: "Flower", label: "Flower scoring pointers", toggleKey: TOGGLE } };
+  const withToggles = (owners: string[], toggles: boolean[]): FormValues => {
+    const v: FormValues = { [KEY]: 0, [TOGGLE]: false, ...detail([0, 0, 0, 0], owners) };
+    toggles.forEach((t, i) => (v[pointerToggleKey(KEY, i + 1)] = t));
+    return v;
+  };
+
+  it("is on when a flower owned by the scouted alliance has it on", () => {
+    const v = withToggles(["red", "blue", "", ""], [true, false, false, false]);
+    expect(pointerToggleOn(v, KEY, 4, "red")).toBe(true);
+    expect(withPointerTotal(v, field, "red", true)[TOGGLE]).toBe(true);
+  });
+
+  it("is off when only a flower owned by the opposing alliance, or by nobody, has it on", () => {
+    const v = withToggles(["blue", "", "red", "red"], [true, true, false, false]);
+    expect(pointerToggleOn(v, KEY, 4, "red")).toBe(false);
+    expect(withPointerTotal({ ...v, [TOGGLE]: true }, field, "red", true)[TOGGLE]).toBe(false);
+  });
+
+  it("follows the scouted alliance when the scout switches robot", () => {
+    const v = withToggles(["red", "blue", "", ""], [false, true, false, false]);
+    expect(withPointerTotal(v, field, "red", true)[TOGGLE]).toBe(false);
+    expect(withPointerTotal(v, field, "blue", true)[TOGGLE]).toBe(true);
+  });
+
+  it("is still one on / off value: two owned flowers with it on do not add anything", () => {
+    const v = withToggles(["red", "red", "", ""], [true, true, false, false]);
+    expect(withPointerTotal(v, field, "red", true)[TOGGLE]).toBe(true);
+  });
+
+  it("leaves the plain toggle alone while pointers mode is off or the alliance is unknown", () => {
+    const v = { ...withToggles(["red", "", "", ""], [false, false, false, false]), [TOGGLE]: true };
+    expect(withPointerTotal(v, field, "red", false)).toBe(v);
+    expect(withPointerTotal(v, field, null, true)).toBe(v);
+  });
+
+  it("writes nothing for a role that does not record the fields (they stay absent)", () => {
+    const v: FormValues = { ...detail([3], ["red"]), [pointerToggleKey(KEY, 1)]: true };
+    expect(withPointerTotal(v, field, "red", true)).toBe(v);
+  });
+
+  it("removes the per-flower toggle keys before submit", () => {
+    expect(withoutPointerDetail({ [TOGGLE]: true, [pointerToggleKey(KEY, 1)]: true })).toEqual({ [TOGGLE]: true });
   });
 });
 

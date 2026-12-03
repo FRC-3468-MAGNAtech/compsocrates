@@ -71,7 +71,8 @@ export const BIOBUZZ_CONFIG = {
       group: "flower",
       unrealisticAbove: BIOBUZZ_UNREALISTIC.flowerPollenNectar,
       // T-043: the scout may record it per flower (1 to 4) with the owning alliance; only flowers owned by the scouted alliance add to the total
-      alliancePointers: { items: 4, itemLabel: "Flower", label: "Flower scoring pointers" },
+      // Bottom Nectar follows the flower's owner: each flower has its own Bottom Nectar toggle, and the stored toggle is on when a flower the scouted alliance owns has it
+      alliancePointers: { items: 4, itemLabel: "Flower", label: "Flower scoring pointers", toggleKey: "flowerBottomNectar" },
     }),
     counter("gardenPollenNectar", "Pollen and Nectar", 1, "teleop", "Garden", { group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
 

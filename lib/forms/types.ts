@@ -99,8 +99,11 @@ export type FieldValue = boolean | number | string;
  * What one field stores. Most are plain (boolean, number, string); P27 adds a list of step ids (`sequence`), one boolean per cell keyed
  * `${rowKey}_${colKey}` (`matrix`) and a list of photos (`image`). A `timerList` stores its recorded durations in seconds (`number[]`).
  */
-/** Config of a counter's per-item "pointers" mode: how many items there are, what one is called, and the switch's label. */
-export type AlliancePointers = { items: number; itemLabel: string; label: string };
+/**
+ * Config of a counter's per-item "pointers" mode: how many items there are, what one is called, and the switch's label. `toggleKey` names a toggle field
+ * of the same form that follows the item's owner: each item then also has that toggle, and the field is on when any item OWNED BY THE SCOUTED ALLIANCE has it on.
+ */
+export type AlliancePointers = { items: number; itemLabel: string; label: string; toggleKey?: string };
 
 export type FormValue = FieldValue | string[] | number[] | Record<string, boolean> | ImageValue[];
 /** Values keyed by field `key`: what an entry stores, what the form edits, what scoring reads. */

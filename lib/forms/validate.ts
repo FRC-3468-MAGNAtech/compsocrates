@@ -113,7 +113,7 @@ const fieldSchema = z
     statRoles: z.array(z.enum(STAT_ROLES)).max(STAT_ROLES.length).optional(),
     unrealisticAbove: finite.optional(),
     allianceRole: z.string().regex(KEY).optional(),
-    alliancePointers: z.object({ items: z.number().int().min(1).max(8), itemLabel: text(FORM_LIMITS.label), label: text(FORM_LIMITS.label) }).strict().optional(),
+    alliancePointers: z.object({ items: z.number().int().min(1).max(8), itemLabel: text(FORM_LIMITS.label), label: text(FORM_LIMITS.label), toggleKey: z.string().regex(KEY).optional() }).strict().optional(),
     optionalAnswer: z.boolean().optional(),
     tip: text(FORM_LIMITS.tip).optional(),
     endLabels: z.object({ min: text(40).optional(), max: text(40).optional() }).strict().optional(),

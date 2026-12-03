@@ -405,6 +405,10 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   // T-043 "pointers" mode of an alliance-owned counter (per-item counters with an owner): a device preference; offered once the scouted alliance is known (a picked match and robot).
   // While on, the counted total (flowers owned by the scouted alliance) is written to the counter's own key, so nothing else about the entry changes.
   const pointersField = useMemo(() => pointerField(schema), [schema]);
+  const pointerToggle = useMemo(() => {
+    const key = pointersField?.alliancePointers?.toggleKey;
+    return key ? (schema.sections.flatMap((s) => s.fields).find((f) => f.key === key) ?? null) : null;
+  }, [schema, pointersField]);
   const scoutedAlliance = useMemo(() => (assignedMatch ? allianceOfTeam(assignedMatch.match, teamNumber) : null), [assignedMatch, teamNumber]);
   const [pointersPref, setPointersPref] = useState(false);
   useEffect(() => {
@@ -819,6 +823,8 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
 
   const renderField = (field: FormField) => {
     if (isSystemField(field)) return renderSystemField(field);
+    // the toggle that follows each flower's owner is recorded per flower while pointers mode is on, so its own tile is hidden then
+    if (pointersOn && pointerToggle && field.key === pointerToggle.key) return null;
     const plain = <RenderedField key={field.id} form={schema} field={field} value={values[field.key]} locked={isLocked(field.key)} error={fieldErrors[field.key]} onChange={setFieldValue} />;
     if (!field.alliancePointers || field.key !== pointersField?.key) return plain;
     return (
@@ -827,6 +833,8 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
         fieldKey={field.key}
         config={field.alliancePointers}
         pointsPer={tilePoints(schema, field)}
+        toggleLabel={pointerToggle?.label}
+        togglePoints={pointerToggle ? tilePoints(schema, pointerToggle) : undefined}
         values={values}
         scouted={scoutedAlliance}
         on={pointersOn}

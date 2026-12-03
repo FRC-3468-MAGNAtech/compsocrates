@@ -14,7 +14,14 @@ describe("BIOBUZZ flower pointers config", () => {
     const f = pointerField(form);
     expect(f?.key).toBe(KEY);
     expect(f?.groupId).toBe("flower");
-    expect(f?.alliancePointers).toEqual({ items: 4, itemLabel: "Flower", label: "Flower scoring pointers" });
+    expect(f?.alliancePointers).toEqual({ items: 4, itemLabel: "Flower", label: "Flower scoring pointers", toggleKey: "flowerBottomNectar" });
+  });
+
+  it("names Bottom Nectar, a toggle of the same group, as the toggle that follows each flower's owner", () => {
+    const toggle = form.sections.flatMap((s) => s.fields).find((f) => f.key === "flowerBottomNectar");
+    expect(toggle?.type).toBe("toggle");
+    expect(toggle?.groupId).toBe("flower");
+    expect(toggle?.scoring).toEqual({ mode: "whenOn", value: 5 });
   });
 
   it("keeps the stored value, the field and its scoring unchanged", () => {

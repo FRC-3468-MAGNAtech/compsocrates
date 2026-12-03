@@ -4,7 +4,8 @@ import { useId, type ReactNode } from "react";
 import { CounterControl } from "@/components/scout/counter-control";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { pointerCountKey, pointerItems, pointerOwnerKey, type PointerAlliance } from "@/lib/forms/alliance-pointers";
+import { FieldToggle } from "@/components/scout/field-toggle";
+import { pointerCountKey, pointerItems, pointerOwnerKey, pointerToggleKey, type PointerAlliance } from "@/lib/forms/alliance-pointers";
 import type { AlliancePointers, FormValue, FormValues } from "@/lib/forms/types";
 
 const ALLIANCES: { id: PointerAlliance; label: string; on: string }[] = [
@@ -21,6 +22,8 @@ export function AlliancePointersPanel({
   fieldKey,
   config,
   pointsPer,
+  toggleLabel,
+  togglePoints,
   values,
   scouted,
   on,
@@ -32,6 +35,9 @@ export function AlliancePointersPanel({
   fieldKey: string;
   config: AlliancePointers;
   pointsPer?: number;
+  /** The label and points of the toggle that follows each item's owner (`config.toggleKey`), when the config names one. */
+  toggleLabel?: string;
+  togglePoints?: number;
   values: FormValues;
   scouted: PointerAlliance | null;
   on: boolean;
@@ -62,6 +68,9 @@ export function AlliancePointersPanel({
             return (
               <div key={p.item} data-field-key={pointerCountKey(fieldKey, p.item)} className="flex flex-col gap-2">
                 <CounterControl label={`${config.itemLabel} ${p.item}`} pointsPer={pointsPer} value={p.count} disabled={disabled} onChange={(v) => onChange(pointerCountKey(fieldKey, p.item), v)} />
+                {config.toggleKey && toggleLabel && (
+                  <FieldToggle label={`${config.itemLabel} ${p.item}: ${toggleLabel}`} pointsWhenOn={togglePoints} checked={p.toggle} disabled={disabled} onChange={(v) => onChange(pointerToggleKey(fieldKey, p.item), v)} />
+                )}
                 <div role="group" aria-label={`${config.itemLabel} ${p.item} owner`} className="grid grid-cols-2 gap-2">
                   {ALLIANCES.map((a) => (
                     <button
