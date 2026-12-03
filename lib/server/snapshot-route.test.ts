@@ -177,7 +177,8 @@ describe("the active team is read fresh on EVERY request and never cached", () =
     const second = await call("roster", "a1");
     expect(second.body.teamId).toBe("TB");
     expect(second.body.rows.map((m: { uid: string }) => m.uid).sort()).toEqual(["a1", "b1"]);
-    expect(JSON.stringify(second.body)).not.toContain("a2");
+    // Check the row uids, not the whole body: the body carries a random hex `buildId` that can contain "a2" (T-083).
+    expect(second.body.rows.map((m: { uid: string }) => m.uid)).not.toContain("a2");
     expect(JSON.stringify(second.body)).not.toContain("al@example.org");
   });
 });
