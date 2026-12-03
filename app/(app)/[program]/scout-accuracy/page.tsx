@@ -12,6 +12,7 @@ import { UnassignedRow } from "@/components/scout-stats/unassigned-row";
 import { useAuth } from "@/lib/auth";
 import { usePermissions } from "@/lib/permissions";
 import type { RoleId } from "@/lib/roles";
+import { teamRoleOptions } from "@/lib/scout-stats/team-roles";
 import { useRealEventOptions, useScoutStats } from "@/lib/scout-stats/use-scout-stats";
 import { useActiveEvents } from "@/lib/active-event";
 import { GameSelect } from "@/components/scout-stats/game-select";
@@ -64,6 +65,9 @@ export default function ScoutAccuracyPage() {
   const orderedActiveEvents = useMemo(() => orderPrimaryFirst({ events: activeEvents, primaryCode }), [activeEvents, primaryCode]);
   const eventOptions = useRealEventOptions(sources.entries, orderedActiveEvents);
 
+  // The Role filter offers only roles some member holds (T-059).
+  const roleOptions = useMemo(() => teamRoleOptions(sources.members), [sources.members]);
+
   const sessionsById = useMemo(() => new Map(sources.sessions.map((s) => [s.id, s])), [sources.sessions]);
 
   const selectedDetail = selectedUid ? (result?.detailsByUid.get(selectedUid) ?? null) : null;
@@ -113,6 +117,7 @@ export default function ScoutAccuracyPage() {
             category={category}
             roleFilter={roleFilter}
             onRoleFilterChange={setRoleFilter}
+            roleOptions={roleOptions}
             eventOptions={eventOptions}
             eventFilter={eventFilter}
             onEventFilterChange={setEventFilter}

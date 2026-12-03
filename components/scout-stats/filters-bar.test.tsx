@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FiltersBar } from "./filters-bar";
+import type { RoleId } from "@/lib/roles";
 import { deriveMyScoutingFilterOptions } from "@/lib/scout-stats/my-scouting-filters";
 
 // Two people on the SAME team see different, personal filter options (Session 5).
@@ -98,5 +99,43 @@ describe("My Scouting filters for two people on one team", () => {
       })
     );
     for (const label of ["Team Coach", "Drive Team", "Judge Awards"]) expect(html).toContain(label);
+  });
+});
+
+describe("Scout Accuracy role filter from the roster (T-059)", () => {
+  const render = (roleOptions: { id: RoleId; label: string }[], roleFilter: RoleId[] = []) =>
+    renderToStaticMarkup(
+      createElement(FiltersBar, {
+        category: "real-event",
+        roleOptions,
+        roleFilter,
+        onRoleFilterChange: () => {},
+        eventOptions: [],
+        eventFilter: [],
+        onEventFilterChange: () => {},
+        rankingBasis: "preserve",
+        onRankingBasisChange: () => {},
+        realEventScope: { eventCode: null, variant: "plain" },
+        onRealEventScopeChange: () => {},
+      })
+    );
+  const opt = (id: RoleId, label: string) => ({ id, label });
+
+  it("offers only the roles the roster holds", () => {
+    const html = render([opt("match-scout", "Match Scout"), opt("pit-scout", "Pit Scout")]);
+    expect(html).toContain("Role filter");
+    expect(html).toContain("Match Scout");
+    expect(html).toContain("Pit Scout");
+    for (const label of ["Team Coach", "Drive Team", "Judge Awards"]) expect(html).not.toContain(label);
+  });
+
+  it("hides the filter when the roster holds fewer than two roles and nothing is selected", () => {
+    expect(render([opt("match-scout", "Match Scout")])).not.toContain("Role filter");
+  });
+
+  it("keeps a selected role that dropped out visible so it can be switched off", () => {
+    const html = render([opt("match-scout", "Match Scout")], ["pit-scout"]);
+    expect(html).toContain("Role filter");
+    expect(html).toContain("Pit Scout");
   });
 });

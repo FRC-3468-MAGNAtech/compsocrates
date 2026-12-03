@@ -34,6 +34,13 @@ function ChipToggle({ active, onClick, children }: { active: boolean; onClick: (
   );
 }
 
+/** The chips of the roster-wide role filter: the offered roles, plus any selected role that dropped out (a member left), so it can be switched off. */
+function roleOptionsShown(options: readonly { id: RoleId; label: string }[] | undefined, selected: readonly RoleId[]): readonly { id: RoleId; label: string }[] {
+  if (!options) return ROLES;
+  const missing = ROLES.filter((r) => selected.includes(r.id) && !options.some((o) => o.id === r.id));
+  return missing.length === 0 ? options : [...options, ...missing];
+}
+
 function toggle<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
@@ -50,7 +57,13 @@ export function FiltersBar({
   realEventScope,
   onRealEventScopeChange,
   personal,
+  roleOptions,
 }: {
+  /**
+   * Scout Accuracy: the roles the team's members hold (a role nobody holds would only give an empty leaderboard). Fewer than two hides the
+   * Role filter. Absent (and not `personal`), every role shows. Ignored when `personal` is set.
+   */
+  roleOptions?: readonly { id: RoleId; label: string }[];
   /**
    * "Only what applies to me" (My Scouting): the roles to offer, and whether the role and event filters show at all (a filter with fewer than two
    * real options is hidden). The ranking basis select hides while it has only "Preserve original ranks". Absent, every role shows (Scout Accuracy).
@@ -78,11 +91,11 @@ export function FiltersBar({
 
   return (
     <GlassPanel className="flex flex-col gap-4">
-      {(!personal || personal.showRole) && (
+      {(personal ? personal.showRole : !roleOptions || roleOptions.length > 1 || roleFilter.length > 0) && (
         <div className="flex flex-col gap-2">
           <Label>Role filter</Label>
           <div className="flex flex-wrap gap-2">
-            {(personal ? personal.roles : ROLES).map((r) => (
+            {(personal ? personal.roles : roleOptionsShown(roleOptions, roleFilter)).map((r) => (
               <ChipToggle key={r.id} active={roleFilter.includes(r.id)} onClick={() => onRoleFilterChange(toggle(roleFilter, r.id))}>
                 {r.label}
               </ChipToggle>
