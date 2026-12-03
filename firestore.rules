@@ -191,7 +191,7 @@ service cloud.firestore {
     // The restricted pages that can be requested (the ids in lib/page-access/pages.ts; keep in sync).
     function requestablePageIds() {
       return ['lead-scout-form', 'pit-scout-form', 'team-strategy-form', 'match-strategy-form', 'drive-reflection-form',
-              'helper-form', 'scout-status', 'scout-accuracy', 'assignments', 'event-selection', 'team-management'];
+              'helper-form', 'scout-status', 'accuracy-verification', 'scout-accuracy', 'assignments', 'event-selection', 'team-management'];
     }
 
     // Session 6: the optional `openRestrictions` map (role id -> list of OPEN page ids that role is closed out of). Rules never gated open pages, so this is a
@@ -1252,7 +1252,7 @@ service cloud.firestore {
       // P26: the restricted pages that can be requested (the ids in lib/page-access/pages.ts; keep in sync).
       function ftc_requestablePageIds() {
         return ['lead-scout-form', 'pit-scout-form', 'team-strategy-form', 'match-strategy-form', 'drive-reflection-form',
-                'helper-form', 'scout-status', 'scout-accuracy', 'assignments', 'event-selection', 'team-management'];
+                'helper-form', 'scout-status', 'accuracy-verification', 'scout-accuracy', 'assignments', 'event-selection', 'team-management'];
       }
 
       // Session 6: the same optional `openRestrictions` check as the root `validOpenRestrictions` (client-side control; the rules keep the doc well-formed).

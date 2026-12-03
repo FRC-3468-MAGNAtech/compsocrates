@@ -146,7 +146,7 @@ export type ProgramConfig = {
   firestorePrefix: string;
   /** The program's collection names (relative to `firestorePrefix`) the read estimate counts before a heavy admin tool runs (lib/read-meter/estimate.ts). */
   readEstimate: { entries: string; sessions: string; library: string; auditLog: string; members: string };
-  /** App paths (without the program segment) that exist only for another program and are shown greyed out here. */
+  /** App paths (without the program segment) that exist only for another program and are hidden here (never greyed out). */
   unavailablePaths: readonly string[];
   /**
    * Are the shared pages wired to this program's data? When false the signed-in shell shows the program gate instead of

@@ -7,7 +7,7 @@ import { FTC_DELETION_ENTRIES } from "@/lib/ftc/deletion-entries";
 import { DEFAULT_ROLE_ID } from "@/lib/roles";
 import type { ProgramConfig } from "./types";
 
-/** Pages only the other program has so far. They stay in this program's navigation as greyed-out entries; each one is planned. */
+/** Pages only the other program has so far. They are hidden here (never greyed out); each one is planned. */
 export const FTC_UNAVAILABLE_PATHS = [
   "/analytics/accuracy-compare",
   "/analytics/accuracy-verification",
@@ -99,7 +99,7 @@ export const FTC_PROGRAM: ProgramConfig = {
     features: { assignments: true, subIns: false, practice: true, live: true, lobby: true, library: true, pickList: true, accuracy: true, csvImport: true, changelog: true, applications: false, joinRequests: true, announcements: false, eventLookup: true },
   },
   // Only the tabs whose data layer is ported, in the shared order. Not listed, so they do not exist here: Entries, the two ID tools, Setup Check and the platform-owner tabs
-  // (Team Applications, Template Review, Recovery). The team's own templates live inside the Forms tab (as in the other program), without public sharing.
+  // Template Review and Recovery (the other platform-owner tabs, Team Applications included, are in the list). The team's own templates live inside the Forms tab (as in the other program), without public sharing.
   admin: { tabs: ["match-library", "forms", "page-access", "sidebar", "achievements", "submissions", "sessions", "rescore", "audit-log", "backups", "applications", "platform-changelog", "platform-credits", "verify-admins", "account-deletions", "read-usage"], platformSettings: false, templateSharing: false },
   // The shared measures plus the practice-accuracy measures of this program's own games (T-044).
   achievementMetrics: [...BASE_METRIC_IDS, ...PRACTICE_METRIC_IDS_BY_PROGRAM.ftc],

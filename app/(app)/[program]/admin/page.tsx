@@ -127,7 +127,8 @@ export default function AdminPanelPage() {
     }
   };
 
-  if (!isAdmin) return null;
+  // A teamless platform owner is not a team admin but sees the platform tabs (T-033: this used to render nothing for them).
+  if (!isAdmin && !teamless) return null;
 
   return (
     <div className="flex flex-col gap-6">
