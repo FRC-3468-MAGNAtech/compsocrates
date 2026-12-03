@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutTestEntries } from "@/lib/events/app-testing";
 import { useMemo, useState } from "react";
 import { CalendarX2, TriangleAlert } from "lucide-react";
 import { CURRENT_GAME_ID } from "@/config/games";
@@ -39,7 +40,7 @@ export function MatchPredictionView() {
   const { matches: official, loading: matchesLoading, error: matchesError } = useEventMatches(requests);
 
   const schedule = useMemo(() => scheduleMatches(official), [official]);
-  const history = useMemo(() => predictionHistory(data.allEntries), [data.allEntries]);
+  const history = useMemo(() => predictionHistory(withoutTestEntries(data.allEntries)), [data.allEntries]);
   const predictions = useMemo(() => predictTeams(teamsInSchedule(schedule), history.docs, source, tier), [schedule, history.docs, source, tier]);
 
   const loading = !data.loaded || (single.code !== null && matchesLoading);

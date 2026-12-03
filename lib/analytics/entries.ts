@@ -1,5 +1,6 @@
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { PracticeSession } from "@/lib/practice-sessions";
+import { eventCodesIncludeTest, isTestEntry } from "@/lib/events/app-testing";
 import { eventCodeIn, resolveEventCodes, type AnalyticsFilters } from "@/lib/analytics/filters";
 
 // Pure selection logic for the shared Analytics dataset (P10). The realtime
@@ -66,6 +67,8 @@ export function isInScope(entry: ScoutEntry, filters: AnalyticsFilters, eventCod
   // P21: a Game (season) can be scouted with more than one form (the built-in, an edited copy, a custom form made active), so scope by the season's set of form ids when given.
   if (gameFormIds ? !gameFormIds.has(entry.formId) && entry.formId !== filters.gameId : entry.formId !== filters.gameId) return false;
   if (eventCodes !== null && !eventCodeIn(eventCodes, entry.eventCode)) return false;
+  // T-005: an App Testing entry is in scope only when App Testing is chosen as an event (never under "All events" or the active events).
+  if (isTestEntry(entry) && !eventCodesIncludeTest(eventCodes)) return false;
 
   if (!filters.practice) return entry.source === "event";
 

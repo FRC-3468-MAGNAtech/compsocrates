@@ -23,6 +23,7 @@ import { useSubInRequests } from "@/lib/sub-ins/store";
 import type { ScheduleSlot } from "@/lib/scheduler/types";
 import { useActiveEvents } from "@/lib/active-event";
 import { orderPrimaryFirst, pickDefaultActiveEvent } from "@/lib/active-events";
+import { withAppTestingChoice } from "@/lib/events/app-testing";
 import { useAuth } from "@/lib/auth";
 import { useAssignments } from "@/lib/assignments";
 import { useTeamScoutEntries, saveEntry, entryPayloadFor } from "@/lib/scout-entries";
@@ -90,18 +91,19 @@ function MatchScoutFormContent() {
   // active form (the built-in unless an admin chose another or edited it), and the event picker offers that season's events.
   const { seasonId: gameId, setSeasonId: setGameId } = useFormSeason(pickDefaultActiveEvent({ events: allActiveEvents, primaryCode }, now));
   const events = eventsForSeason(allActiveEvents, forms.seasons, gameId, forms.defaultSeasonId);
-  const eventChoices = orderPrimaryFirst({ events, primaryCode });
+  // T-005: an admin can also pick App Testing (never the default); its entries are test entries and stay out of every real aggregate
+  const eventChoices = withAppTestingChoice(orderPrimaryFirst({ events, primaryCode }), profile?.isAdmin ?? false);
   // The scout's own pick wins while that event is still active; otherwise an
   // In Progress active event, otherwise the primary. With one active event all
   // of this collapses to that event, exactly as before.
-  const activeEvent = events.find((e) => e.code === pickedEventCode) ?? pickDefaultActiveEvent({ events, primaryCode }, now);
+  const activeEvent = eventChoices.find((e) => e.code === pickedEventCode) ?? pickDefaultActiveEvent({ events, primaryCode }, now);
   const { form, loaded: formsLoaded } = useActiveForm(gameId);
   const names = useFormDisplayNames(gameId);
   const pageTitle = names.forType("match-scout");
   useDocumentTitle(pageTitle);
 
   const { assignments } = useAssignments(teamId, activeEvent?.code ?? null);
-  const { entries } = useTeamScoutEntries(teamId);
+  const { entries } = useTeamScoutEntries(teamId, { includeTest: true }); // every use below is for the chosen event, so App Testing entries only show while it is chosen
   const eventCode = activeEvent?.code ?? null;
   const lockout = useSubmissionLockout(teamId, gameId);
   const { requests: subIns } = useSubInRequests(teamId);

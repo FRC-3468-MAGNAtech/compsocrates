@@ -253,7 +253,7 @@ export function FormAnalyticsPage({ slug }: { slug: FormAnalyticsSlug }) {
     if (practiceOn) setFilters({ practice: false, events: { kind: "active" } }, "replace");
   }, [practiceOn, setFilters]);
 
-  const { entries: all, loaded } = useFormEntries(teamId);
+  const { entries: all, loaded } = useFormEntries(teamId, { includeTest: isAdmin }); // T-005: an admin's own App Testing entries, shown only when that event is chosen
   const eventCodes = useMemo(() => eventCodesForScope(filters.events, data.activeEventCodes), [filters.events, data.activeEventCodes]);
   const scope = useMemo(() => selectFormEntries(all, page.formType, eventCodes, { includeExcluded: true }), [all, page.formType, eventCodes]);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutTestEntries } from "@/lib/events/app-testing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "@/lib/program/navigation";
 import { TriangleAlert } from "lucide-react";
@@ -58,8 +59,8 @@ export function AccuracyVerificationView() {
   const matches = useMemo(() => highAccuracyMatches(realEntries, schedule, data.eventNameOf), [realEntries, schedule, data.eventNameOf]);
   const groups = useMemo(() => groupRescouts(rescouts), [rescouts]);
   const doneTeams = useMemo(() => rescoutedTeamKeys(rescouts, groups.values()), [rescouts, groups]);
-  const originals = useMemo(() => originalEntriesByKey(data.allEntries), [data.allEntries]);
-  const sessions = useMemo(() => practiceEntriesBySession(data.allEntries), [data.allEntries]);
+  const originals = useMemo(() => originalEntriesByKey(withoutTestEntries(data.allEntries)), [data.allEntries]);
+  const sessions = useMemo(() => practiceEntriesBySession(withoutTestEntries(data.allEntries)), [data.allEntries]);
   const comparisons = useMemo(() => groupComparisons(groups.values(), originals, sessions, RESCOUT_COMPARE_MIN_ACCURACY), [groups, originals, sessions]);
 
   const isComplete = (eventKey: string, matchKey: string, alliance: RescoutAlliance) => groups.get(rescoutGroupKey(eventKey, matchKey, alliance))?.complete === true;

@@ -27,6 +27,7 @@ import { useForms } from "@/lib/forms/forms-context";
 import { seasonFormId } from "@/lib/forms/builtin";
 import { useProgram } from "@/lib/program/context";
 import type { EventInfo } from "@/lib/events/types";
+import { withAppTestingChoice } from "@/lib/events/app-testing";
 import { myAssignedTeams, type TeamAssignKind } from "@/lib/team-assignments/model";
 import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 
@@ -94,7 +95,8 @@ function FormPageContent({
   const names = useFormDisplayNames(seasonId);
   // (no manual useMemo: React Compiler memoizes these)
   const events = eventsForSeason(allActive, offered, seasonId, forms.defaultSeasonId);
-  const ordered = orderPrimaryFirst({ events, primaryCode });
+  // T-005: an admin can also pick App Testing (never the default); its entries are test entries and stay out of every real aggregate
+  const ordered = withAppTestingChoice(orderPrimaryFirst({ events, primaryCode }), profile?.isAdmin ?? false);
   const defaultEvent = pickDefaultActiveEvent({ events, primaryCode }, now);
   const game = csGameOfSeason(seasonId);
   const title = form ? names.forForm(form) : "";

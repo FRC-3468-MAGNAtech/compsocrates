@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutTestEntries } from "@/lib/events/app-testing";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { TriangleAlert } from "lucide-react";
@@ -47,7 +48,7 @@ export function AccuracyCompareView() {
   const matchKey = normalizeCsMatchId((params.get("matchKey") ?? "").trim());
   const alliance = (params.get("alliance") ?? "").toLowerCase() === "blue" ? "blue" : "red";
 
-  const comparison = useMemo(() => (eventKey && matchKey ? buildMatchComparison({ entries: data.allEntries, rescouts, eventKey, matchKey, alliance }) : null), [data.allEntries, rescouts, eventKey, matchKey, alliance]);
+  const comparison = useMemo(() => (eventKey && matchKey ? buildMatchComparison({ entries: withoutTestEntries(data.allEntries), rescouts, eventKey, matchKey, alliance }) : null), [data.allEntries, rescouts, eventKey, matchKey, alliance]);
   const back = (
     <AnalyticsLink href="/analytics/accuracy-verification" className="glass-pill mt-4 inline-flex min-h-11 items-center rounded-full px-5 text-sm font-medium">
       Back to Accuracy Verification

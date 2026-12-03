@@ -130,3 +130,18 @@ describe("the Analytics tabs", () => {
     expect(hrefs).toContain("/analytics/scout-status");
   });
 });
+
+describe("App Testing entries (T-005)", () => {
+  const real = entry({ eventCode: "2026lake" });
+  const test = entry({ eventCode: "app-testing" });
+  const ids = (codes: string[] | null) => selectFormEntries([real, test], "pit-scout", codes).map((e) => e.id);
+
+  it("leaves them out of All events and the active events", () => {
+    expect(ids(null)).toEqual([real.id]);
+    expect(ids(["2026lake"])).toEqual([real.id]);
+  });
+
+  it("shows them when App Testing is chosen", () => {
+    expect(ids(["app-testing"])).toEqual([test.id]);
+  });
+});

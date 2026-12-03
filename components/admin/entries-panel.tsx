@@ -31,8 +31,8 @@ export function EntriesPanel() {
   const { user, profile } = useAuth();
   const teamId = profile?.teamId ?? null;
   const names = useFormDisplayNames();
-  const scout = useTeamScoutEntries(teamId);
-  const others = useFormEntries(teamId, { game: "all" });
+  const scout = useTeamScoutEntries(teamId, { includeTest: true }); // T-005: an admin tool: App Testing entries are listed here so they can be cleaned up
+  const others = useFormEntries(teamId, { game: "all", includeTest: true });
   const [formKey, setFormKey] = useState(ALL);
   const [eventCode, setEventCode] = useState(ALL);
   const [query, setQuery] = useState("");

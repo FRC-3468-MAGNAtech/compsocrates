@@ -16,7 +16,7 @@ import {
   type QueryDocumentSnapshot,
   type Unsubscribe,
 } from "@/lib/firebase/metered";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { expandEventKeyAliases, normalizeEventKey } from "@/config/event";
 import { csDocsToScoutEntries, csDocToScoutEntry, entryFlagStatePatch, flagStateDocId, indexFlagStates, scoutEntryToCsDoc, scoutEntryToCsPatch } from "@/data/cs/scouting";
 import type { CsFlagState, CsRecord } from "@/data/cs/types";
@@ -36,6 +36,7 @@ import { storableScore, type ScoreResult } from "@/lib/forms/scoring";
 import { commentsFrom, joinNotes } from "@/lib/forms/values";
 import type { GameId } from "@/lib/games/types";
 import { personalScopeUid } from "@/lib/personal/scope";
+import { withoutTestEntries } from "@/lib/events/app-testing";
 import { personalEntriesForSession, savePersonalEntry } from "@/lib/personal/practice-store";
 
 /** The three standard phase subtotals and the total; `byPhase` is only present when some other (custom) phase also scored (P21), so ordinary entries are unchanged. */
@@ -532,8 +533,10 @@ function subscribeTeamFeed(teamId: string, listener: (s: TeamSnapshot) => void):
 /**
  * P5: every entry for the whole team, every source/mode: what Scout Accuracy / My Scouting's stats engine needs. One shared
  * listener per team (the rows, the flag states and a one-shot legacy fallback) however many components call this.
+ * T-005: App Testing entries are left out unless `includeTest` (an admin's Analytics and the scout page, which then pick the event themselves).
  */
-export function useTeamScoutEntries(teamId: string | null) {
+export function useTeamScoutEntries(teamId: string | null, options: { includeTest?: boolean } = {}) {
+  const includeTest = options.includeTest === true;
   const data = useProgramData();
   const [state, setState] = useState<TeamSnapshot>({ entries: [], loaded: !isFirebaseConfigured() });
   // A namespaced program's failed read is shown by the page that uses it (the root program's feed keeps logging only).
@@ -564,7 +567,8 @@ export function useTeamScoutEntries(teamId: string | null) {
     return subscribeTeamFeed(teamId, setState);
   }, [teamId, data]);
 
-  return { entries: state.entries, loaded: state.loaded, error };
+  const entries = useMemo(() => (includeTest ? state.entries : withoutTestEntries(state.entries)), [includeTest, state.entries]);
+  return { entries, loaded: state.loaded, error };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
