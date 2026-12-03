@@ -70,9 +70,9 @@ describe("engine", () => {
 });
 
 describe("built-ins", () => {
-  it("are the original eight plus one per game and practice mode (T-044), all-time, with thresholds that are whole numbers of at least 1", () => {
+  it("are the original eight plus King of the Hill (T-045) and one per game and practice mode (T-044), all-time, with thresholds that are whole numbers of at least 1", () => {
     expect(CORE_BUILTIN_ACHIEVEMENTS).toHaveLength(8);
-    expect(BUILTIN_ACHIEVEMENTS).toHaveLength(8 + 8);
+    expect(BUILTIN_ACHIEVEMENTS).toHaveLength(8 + 1 + 8);
     expect(new Set(BUILTIN_ACHIEVEMENTS.map((d) => d.id)).size).toBe(BUILTIN_ACHIEVEMENTS.length);
     for (const d of BUILTIN_ACHIEVEMENTS) {
       expect(d.scope).toBe("all");
@@ -195,7 +195,7 @@ describe("view: items, filter, next up, hidden, others' view", () => {
     const items = buildItems(hidden, f, BASE_METRIC_IDS);
     expect(items.map((i) => i.id)).not.toContain("first-session");
     expect(items.map((i) => i.id)).not.toContain("practice-pro");
-    expect(summarize(items).total).toBe(7);
+    expect(summarize(items).total).toBe(8); // the nine shared built-ins (with King of the Hill, T-045) minus the hidden First Session
   });
   it("filters, and 'Next up' puts the closest unearned first, earned last", () => {
     const items = buildItems(config, f, BASE_METRIC_IDS);

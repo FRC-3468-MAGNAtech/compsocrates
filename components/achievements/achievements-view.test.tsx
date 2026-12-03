@@ -30,9 +30,9 @@ describe("Progress", () => {
 describe("Achievements page body", () => {
   it("shows every achievement with a progress bar, grouped, and the earned count", () => {
     const html = renderToString(<AchievementsView items={items} noTeam={false} />);
-    expect(html).toContain("1 of 8 earned");
+    expect(html).toContain("1 of 9 earned");
     expect(html).toContain('data-testid="achievement-first-session"');
-    expect((html.match(/role="progressbar"/g) ?? []).length).toBe(8);
+    expect((html.match(/role="progressbar"/g) ?? []).length).toBe(9);
     expect(html).toContain("Practice");
     expect(html).toContain("Accuracy");
   });
@@ -40,14 +40,14 @@ describe("Achievements page body", () => {
     const empty = buildItems(EMPTY_ACHIEVEMENT_CONFIG, {}, BASE_METRIC_IDS);
     const html = renderToString(<AchievementsView items={empty} noTeam />);
     expect(html).toContain('data-testid="achievements-no-team"');
-    expect(html).toContain("0 of 8 earned");
+    expect(html).toContain("0 of 9 earned");
   });
 });
 
 describe("profile section", () => {
   it("the owner sees the count, the closest next one with its bar, and See all", () => {
     const html = renderToString(<AchievementsCompact items={items} isSelf />);
-    expect(html).toContain("1 of 8");
+    expect(html).toContain("1 of 9");
     expect(html).toContain("Next up: 5-Day Streak");
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('href="/achievements"');

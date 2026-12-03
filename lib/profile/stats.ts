@@ -3,6 +3,7 @@ import { canonicalEventKey, seasonOfEventKey, type EventKeyShape } from "@/lib/e
 import type { LibraryMatch } from "@/lib/match-library";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { AchievementFacts, MetricValue } from "@/lib/achievements/metrics";
+import { perfectTrialStreakFact } from "@/lib/achievements/perfect-trial-streak";
 import { practiceMetricFacts } from "@/lib/achievements/practice-game-metrics";
 import { computeBadges, type BadgeResult } from "@/lib/profile/badges";
 import { RECENT_SESSIONS_SHOWN } from "@/lib/profile/config";
@@ -97,6 +98,7 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
 
   const ownCompleted = sessions.filter((s) => s.uid === uid && s.kind === "solo" && s.status === "completed" && (s.mode === "trial" || s.mode === "competitive"));
   const practiceDates = ownCompleted.map((s) => s.finishedAt ?? s.startedAt);
+  const perfectSessions = ownCompleted.map((s) => ({ mode: s.mode as "trial" | "competitive", excluded: !!s.excluded, accuracy: s.accuracy, when: s.finishedAt ?? s.startedAt }));
   const streak = currentStreak(practiceDates, input.now);
   const longest = longestStreak(practiceDates);
 
@@ -145,6 +147,8 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
     "average-accuracy": { all: measured(mean === null ? null : Math.round(mean), nonExcludedAccuracies.length), season: null },
     "excellent-categories": { all: measured(excellentCount, 3), season: null },
     "perfect-entries": { all: measured(perfectCount, ownEntries.length), season: null },
+    // T-045: the longest run of days with a 100% Trial session (any game).
+    "perfect-trial-streak": perfectTrialStreakFact(perfectSessions, input.now),
     // T-044: the best session per game and practice mode (the same sessions as above: completed solo Trial and Competitive).
     ...practiceMetricFacts(ownCompleted),
   };

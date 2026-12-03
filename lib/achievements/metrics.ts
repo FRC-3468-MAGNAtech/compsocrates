@@ -14,6 +14,7 @@ export const BASE_METRIC_IDS = [
   "average-accuracy",
   "excellent-categories",
   "perfect-entries",
+  "perfect-trial-streak",
 ] as const;
 export type BaseMetricId = (typeof BASE_METRIC_IDS)[number];
 
@@ -46,6 +47,7 @@ const BASE_METRICS: Record<BaseMetricId, MetricDef> = {
   "average-accuracy": { id: "average-accuracy", label: "Average practice accuracy", unit: "%", help: "Your average over practice sessions that have an accuracy (a session with none is skipped, never counted as 0).", category: "Accuracy", seasonScope: false, usesSamples: true },
   "excellent-categories": { id: "excellent-categories", label: "Categories at Excellent status", unit: "categories", help: "How many of Trial, Competitive and Real Event are at Excellent accuracy status.", category: "Accuracy", seasonScope: false, usesSamples: false },
   "perfect-entries": { id: "perfect-entries", label: "Entries scouted at 100%", unit: "entries", help: "Event or live entries with a complete accuracy of 100%.", category: "Accuracy", seasonScope: false, usesSamples: false },
+  "perfect-trial-streak": { id: "perfect-trial-streak", label: "Longest 100% Trial streak", unit: "days", help: "Your longest run of days in a row with a Trial practice session at 100% accuracy, in any game (excluded sessions do not count).", category: "Accuracy", seasonScope: false, usesSamples: false },
 };
 
 export const METRICS: Record<MetricId, MetricDef> = {
