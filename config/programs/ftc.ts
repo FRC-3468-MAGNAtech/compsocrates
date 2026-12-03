@@ -1,6 +1,8 @@
 import { BRAND } from "@/config/brand";
 import { FTC_GAME_DEFINITIONS, FTC_GAME_ID_LIST } from "@/config/games/ftc";
 import { resolveRadarSource, type RadarProfile } from "@/config/games/radar";
+import { BASE_METRIC_IDS } from "@/lib/achievements/metrics";
+import { PRACTICE_METRIC_IDS_BY_PROGRAM } from "@/lib/achievements/practice-game-metrics";
 import { FTC_DELETION_ENTRIES } from "@/lib/ftc/deletion-entries";
 import { DEFAULT_ROLE_ID } from "@/lib/roles";
 import type { ProgramConfig } from "./types";
@@ -99,7 +101,8 @@ export const FTC_PROGRAM: ProgramConfig = {
   // Only the tabs whose data layer is ported, in the shared order. Not listed, so they do not exist here: Entries, the two ID tools, Setup Check and the platform-owner tabs
   // (Team Applications, Template Review, Recovery). The team's own templates live inside the Forms tab (as in the other program), without public sharing.
   admin: { tabs: ["match-library", "forms", "page-access", "sidebar", "achievements", "submissions", "sessions", "rescore", "audit-log", "backups", "applications", "platform-changelog", "platform-credits", "verify-admins", "account-deletions", "read-usage"], platformSettings: false, templateSharing: false },
-  achievementMetrics: "all",
+  // The shared measures plus the practice-accuracy measures of this program's own games (T-044).
+  achievementMetrics: [...BASE_METRIC_IDS, ...PRACTICE_METRIC_IDS_BY_PROGRAM.ftc],
   multiTeam: true,
   // Memberships: the program's own user-document field names (`primaryRole`, `isAdmin`, `fieldTeamIds`; no `roles` array).
   deletion: { entries: FTC_DELETION_ENTRIES },

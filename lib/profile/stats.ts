@@ -3,6 +3,7 @@ import { canonicalEventKey, seasonOfEventKey, type EventKeyShape } from "@/lib/e
 import type { LibraryMatch } from "@/lib/match-library";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { AchievementFacts, MetricValue } from "@/lib/achievements/metrics";
+import { practiceMetricFacts } from "@/lib/achievements/practice-game-metrics";
 import { computeBadges, type BadgeResult } from "@/lib/profile/badges";
 import { RECENT_SESSIONS_SHOWN } from "@/lib/profile/config";
 import { currentStreak, longestStreak } from "@/lib/profile/streak";
@@ -144,6 +145,8 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
     "average-accuracy": { all: measured(mean === null ? null : Math.round(mean), nonExcludedAccuracies.length), season: null },
     "excellent-categories": { all: measured(excellentCount, 3), season: null },
     "perfect-entries": { all: measured(perfectCount, ownEntries.length), season: null },
+    // T-044: the best session per game and practice mode (the same sessions as above: completed solo Trial and Competitive).
+    ...practiceMetricFacts(ownCompleted),
   };
 
   return { categories, recentSessions, sessionCount: ownCompleted.length, streak, longestStreak: longest, events, lastActiveMs, badges, achievementFacts };

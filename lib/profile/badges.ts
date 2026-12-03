@@ -1,4 +1,4 @@
-import { BUILTIN_ACHIEVEMENTS } from "@/lib/achievements/builtins";
+import { CORE_BUILTIN_ACHIEVEMENTS } from "@/lib/achievements/builtins";
 import { evaluate } from "@/lib/achievements/engine";
 import type { AchievementFacts } from "@/lib/achievements/metrics";
 
@@ -43,7 +43,7 @@ export function factsFromBadgeFacts(f: BadgeFacts): AchievementFacts {
   };
 }
 
-export const BADGES: BadgeDef[] = BUILTIN_ACHIEVEMENTS.map((def) => ({
+export const BADGES: BadgeDef[] = CORE_BUILTIN_ACHIEVEMENTS.map((def) => ({
   id: def.id,
   label: def.name,
   description: def.description,

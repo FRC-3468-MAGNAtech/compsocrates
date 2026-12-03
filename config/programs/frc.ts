@@ -1,6 +1,8 @@
 import { BRAND } from "@/config/brand";
 import { CURRENT_GAME_ID } from "@/config/games";
 import { FRC_DELETION_ENTRIES } from "@/data/cs/deletion-entries";
+import { BASE_METRIC_IDS } from "@/lib/achievements/metrics";
+import { PRACTICE_METRIC_IDS_BY_PROGRAM } from "@/lib/achievements/practice-game-metrics";
 import { DEFAULT_ROLE_ID } from "@/lib/roles";
 import { ADMIN_TAB_IDS, type ProgramConfig } from "./types";
 
@@ -42,7 +44,8 @@ export const FRC_PROGRAM: ProgramConfig = {
   },
   // Today's Admin Panel, unchanged: every tab, in this order (the platform-owner tabs and Forms are still gated by who is looking).
   admin: { tabs: ADMIN_TAB_IDS, platformSettings: true, templateSharing: true },
-  achievementMetrics: "all",
+  // The shared measures plus the practice-accuracy measures of this program's own games (T-044).
+  achievementMetrics: [...BASE_METRIC_IDS, ...PRACTICE_METRIC_IDS_BY_PROGRAM.frc],
   multiTeam: false,
   // Memberships: CS's own user-document field names (`role`, `roles`, `isTeamAdmin`).
   deletion: { entries: FRC_DELETION_ENTRIES },

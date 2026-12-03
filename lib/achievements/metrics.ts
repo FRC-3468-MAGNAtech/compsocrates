@@ -2,7 +2,10 @@
 // profile page already loads (team-wide reads, client-side filter). Pure: no React, no Firebase. A definition names a metric by id
 // and a threshold; nothing here evaluates an expression.
 
-export const METRIC_IDS = [
+import { PRACTICE_METRIC_IDS, PRACTICE_METRIC_SPECS, type PracticeMetricId } from "./practice-game-metrics";
+
+/** The metrics every program shares. */
+export const BASE_METRIC_IDS = [
   "practice-sessions",
   "longest-streak",
   "events-attended",
@@ -12,9 +15,13 @@ export const METRIC_IDS = [
   "excellent-categories",
   "perfect-entries",
 ] as const;
-export type MetricId = (typeof METRIC_IDS)[number];
+export type BaseMetricId = (typeof BASE_METRIC_IDS)[number];
 
-export type MetricCategory = "Practice" | "Accuracy" | "Events and scouting";
+/** The shared metrics, then one best-accuracy metric per game and practice mode (T-044; a program offers only its own games' ones). */
+export const METRIC_IDS: readonly (BaseMetricId | PracticeMetricId)[] = [...BASE_METRIC_IDS, ...PRACTICE_METRIC_IDS];
+export type MetricId = BaseMetricId | PracticeMetricId;
+
+export type MetricCategory = "Practice" | "Practice Scouting" | "Accuracy" | "Events and scouting";
 
 export type MetricDef = {
   id: MetricId;
@@ -30,7 +37,7 @@ export type MetricDef = {
   usesSamples: boolean;
 };
 
-export const METRICS: Record<MetricId, MetricDef> = {
+const BASE_METRICS: Record<BaseMetricId, MetricDef> = {
   "practice-sessions": { id: "practice-sessions", label: "Practice sessions completed", unit: "sessions", help: "Solo practice sessions you finished (Trial and Competitive).", category: "Practice", seasonScope: false, usesSamples: false },
   "longest-streak": { id: "longest-streak", label: "Longest practice streak", unit: "days", help: "Your longest run of days with a practice session.", category: "Practice", seasonScope: false, usesSamples: false },
   "events-attended": { id: "events-attended", label: "Events attended", unit: "events", help: "Events where a published assignment (matches, pit scouting or team strategy) names you.", category: "Events and scouting", seasonScope: true, usesSamples: false },
@@ -41,7 +48,12 @@ export const METRICS: Record<MetricId, MetricDef> = {
   "perfect-entries": { id: "perfect-entries", label: "Entries scouted at 100%", unit: "entries", help: "Event or live entries with a complete accuracy of 100%.", category: "Accuracy", seasonScope: false, usesSamples: false },
 };
 
-export const isMetricId = (v: unknown): v is MetricId => typeof v === "string" && Object.hasOwn(METRICS, v);
+export const METRICS: Record<MetricId, MetricDef> = {
+  ...BASE_METRICS,
+  ...(Object.fromEntries(PRACTICE_METRIC_SPECS.map((s) => [s.id, s.def])) as Record<PracticeMetricId, MetricDef>),
+};
+
+export const isMetricId =(v: unknown): v is MetricId => typeof v === "string" && Object.hasOwn(METRICS, v);
 
 /** One measurement. `value` is null when there is nothing to measure yet (never 0 for "no data"); `samples` is how many things it was measured over. */
 export type MetricValue = { value: number | null; samples: number };
