@@ -62,6 +62,7 @@ const FTC_ALLOWED: Record<string, string> = {
   "lib/server/membership-flows.ts": "the server membership flows: read and write that stored robot-team list when a membership is created, restored or ended, through the program config",
   "lib/memberships/roster-member.ts": "maps a membership's stored robot-team list onto the roster member (`assignedTeamIds`), the one place the roster seam reads it (moved here from lib/team-roster.ts so the server snapshot roster can use it)",
   "lib/server/first-team.ts": "the one server place that maps a program id to its team directory (provider and season) for an application's verification signals",
+  "lib/achievements/practice-game-metrics.ts": "T-044: the one place that builds the per-game practice measures from BOTH programs' game registries (the measure registry is shared, each program's config lists only its own ids); it never branches on a program id",
   "lib/server/snapshot-datasets.ts": "read reduction 2a: the one server place that maps a program id to its snapshot readers (the roster mapper and the library queries); the route, the cache and the hooks never name a program",
   "lib/server/live-program.ts": "the one server place that maps a program id to its live and lobby data store, and validates the program a live route is asked for",
   "app/api/ftc/templates/route.ts": "the server route for form templates of an FTC account; hands the call to the FTC-scoped server module",
