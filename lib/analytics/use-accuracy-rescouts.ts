@@ -1,6 +1,6 @@
 "use client";
 
-import { addDoc, collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from "@/lib/firebase/metered";
+import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, query, updateDoc, where } from "@/lib/firebase/metered";
 import { useEffect, useState } from "react";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { reportFirestoreError } from "@/lib/firestore-errors";
@@ -50,6 +50,17 @@ export async function createRescout(input: NewRescout): Promise<string> {
   const now = Date.now();
   const ref = await addDoc(collection(db, COLLECTION), { ...input, status: "pending", accuracy: null, criticalFlag: false, createdAt: now, updatedAt: now });
   return ref.id;
+}
+
+/** One request by id (one read), for the Practice Scouting re-scout flow; null when it does not exist. */
+export async function getRescout(id: string): Promise<Rescout | null> {
+  const snap = await getDoc(doc(db, COLLECTION, id));
+  return snap.exists() ? toRescout(snap.id, snap.data()) : null;
+}
+
+/** Marks a request submitted with the finished re-scout's results (`rescoutSubmitPatch`). The write keeps the stored `teamId`, so the rule's team check holds. */
+export async function submitRescout(id: string, patch: Record<string, unknown>): Promise<void> {
+  await updateDoc(doc(db, COLLECTION, id), patch);
 }
 
 /** Deletes a re-scout; when the rules refuse the delete it is marked `deleted` instead (CS's fallback), which readers skip. */

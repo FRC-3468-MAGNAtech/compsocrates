@@ -23,6 +23,8 @@ import { useProgram } from "@/lib/program/context";
 import { useProgramData } from "@/lib/program/data";
 import { formWithRoles } from "@/lib/forms/alliance-role";
 import { practiceOutcome } from "@/lib/practice-outcome";
+import { rescoutOutcome, rescoutSubmitPatch, type RescoutTarget } from "@/lib/analytics/rescout-flow";
+import { submitRescout } from "@/lib/analytics/use-accuracy-rescouts";
 import { evaluatePracticeSessionFlags, type PendingSessionFlag } from "@/lib/practice-flags";
 import { calculateScore, type ScoreResult } from "@/lib/forms/scoring";
 import { useLockedForm } from "@/lib/forms/forms-context";
@@ -49,10 +51,13 @@ export function SessionScreen({
   onExitToMatchSelect,
   onPaused,
   onCompleted,
+  rescout,
 }: {
   session: PracticeSession;
   libraryMatch: LibraryMatch;
   usePlaceholder: boolean;
+  /** A re-scout of one robot for Accuracy Verification (T-042): finishing writes the result back onto the request and records no accuracy or flags. */
+  rescout?: RescoutTarget;
   /** Change Match, Cancel, and End Session all land here — none of them save anything. */
   onExitToMatchSelect: () => void;
   onPaused: () => void;
@@ -138,6 +143,27 @@ export function SessionScreen({
 
       const alliance = session.alliance!;
       const officialAlliance = libraryMatch.alliances[alliance];
+
+      if (rescout) {
+        // One robot is not an alliance: keep the robot's score, record no accuracy and no integrity flags, and mark the request submitted first, so a failed
+        // write leaves the session open and the scout can finish again.
+        const outcome = rescoutOutcome({ robotScore: allianceEntries[0].score.total, official: officialAlliance, scoringEnabled: form.scoringEnabled });
+        await submitRescout(
+          rescout.id,
+          rescoutSubmitPatch({ sessionId: session.id, robotScore: outcome.scoutedTotal, officialScore: outcome.officialScore, penaltyPoints: outcome.penaltyPoints, target: rescout, now: new Date().getTime() })
+        );
+        await updatePracticeSession(session.id, {
+          status: "completed",
+          completedRobots: session.robots,
+          entryIds: entries.map((e) => e.id),
+          ...outcome,
+          flags: [],
+          finishedAt: new Date().toISOString(),
+        }, undefined, program);
+        onCompleted();
+        return;
+      }
+
       // A form with scoring off has nothing to compare to the official score: accuracy is "n/a" (null), never an error (P21). An alliance with no official
       // score yet keeps the robots' total and has no accuracy (never a 0).
       const { accuracy, scoutedTotal, officialScore, penaltyPoints } = practiceOutcome({

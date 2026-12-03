@@ -1,8 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ChevronLeft } from "lucide-react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import Link from "@/components/program/link";
+import { useRouter, useSearchParams } from "@/lib/program/navigation";
+import { ACCURACY_VERIFICATION_PATH, RESCOUT_PROBLEM_TEXT, findRescoutRow, rescoutTargetOf, type RescoutTarget } from "@/lib/analytics/rescout-flow";
+import { getRescout } from "@/lib/analytics/use-accuracy-rescouts";
+import { gameSeasonId } from "@/lib/scout-stats/game-filter";
 import { ChipSummary } from "@/components/practice/chip-summary";
 import { ResumeBanner } from "@/components/practice/resume-banner";
 import { SeasonSelect } from "@/components/practice/season-select";
@@ -29,7 +34,7 @@ import { useLibraryMatchesBySeason } from "@/lib/match-library";
 import { useMyActiveLobbyId } from "@/lib/lobby";
 import { useTeamActiveLiveScouts } from "@/lib/live-presence";
 import type { Difficulty } from "@/lib/difficulty";
-import type { MatchRow } from "@/lib/practice-match-rows";
+import { buildMatchRows, type MatchRow } from "@/lib/practice-match-rows";
 import {
   claimSessionId,
   updatePracticeSession,
@@ -45,7 +50,7 @@ import { Input } from "@/components/ui/input";
 import { LoadError } from "@/components/practice/load-error";
 import { describeFirestoreError, type FirestoreFailure } from "@/lib/firestore-errors";
 
-type Step = "season" | "mode" | "difficulty" | "match-select" | "session" | "results" | "live" | "lobby";
+type Step = "season" | "mode" | "difficulty" | "match-select" | "session" | "results" | "live" | "lobby" | "rescout" | "rescout-done";
 
 /** Accepts the join code with or without its "LB-" prefix, case-insensitively. */
 function normalizeLobbyCode(raw: string): string {
@@ -53,12 +58,26 @@ function normalizeLobbyCode(raw: string): string {
   return trimmed.startsWith("LB-") ? trimmed : `LB-${trimmed}`;
 }
 
+// useSearchParams (the re-scout link from Accuracy Verification, `?rescoutId=`) needs a Suspense boundary so the page can still be prerendered.
 export default function PracticeScoutingPage() {
+  return (
+    <Suspense fallback={<div className="glass-card h-64 animate-pulse" />}>
+      <PracticeScoutingContent />
+    </Suspense>
+  );
+}
+
+function PracticeScoutingContent() {
   const { user, profile, loading } = useAuth();
   const teamId = profile?.teamId ?? null;
   const { team } = useTeamDoc(teamId);
+  const router = useRouter();
 
   const program = useProgram();
+  const config = useProgramConfig();
+  // A re-scout (T-042): Accuracy Verification links here with `?rescoutId=`. Only a program that has that page offers it; the request itself is read from Firestore.
+  const rescoutId = useSearchParams().get("rescoutId");
+  const rescoutOffered = rescoutId !== null && !config.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
   // No team (memberships ON): solo practice on the shared official matches, private to the person. No live scouting, no lobbies, no team reads.
   const { personal } = usePersonalMode();
   const features = useProgramConfig().connection.features;
@@ -76,7 +95,7 @@ export default function PracticeScoutingPage() {
     .sort((a, b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""))
     .slice(0, 5);
 
-  const [step, setStep] = useState<Step>("season");
+  const [step, setStep] = useState<Step>(rescoutOffered ? "rescout" : "season");
   const [seasonId, setSeasonId] = useState<string | null>(null);
   const [mode, setMode] = useState<SessionMode>(null);
   // "any" (a program whose matches can have no official score yet) lists every match; otherwise one difficulty.
@@ -107,8 +126,43 @@ export default function PracticeScoutingPage() {
     setStep("session");
   };
 
+  // Re-scout (T-042): load the request once, then (when the library has the match) start a one-robot Trial session for exactly that robot.
+  const { seasons: formSeasons, defaultSeasonId } = forms;
+  const [rescoutTarget, setRescoutTarget] = useState<RescoutTarget | null>(null);
+  const [rescoutProblem, setRescoutProblem] = useState<string | null>(null);
+  const rescoutLoadedFor = useRef<string | null>(null);
+  const rescoutStarted = useRef(false);
+  const rescoutSeasonId = useMemo(() => {
+    if (!rescoutTarget) return null;
+    const ids = formSeasons.map((s) => s.id);
+    const fallback = config.event.unspecifiedGameId && ids.includes(config.event.unspecifiedGameId) ? config.event.unspecifiedGameId : defaultSeasonId;
+    return gameSeasonId(rescoutTarget.game, ids, fallback);
+  }, [rescoutTarget, formSeasons, defaultSeasonId, config.event.unspecifiedGameId]);
+  const { matches: rescoutMatches, loaded: rescoutMatchesLoaded, error: rescoutMatchesError } = useLibraryMatchesBySeason(rescoutSeasonId);
+
+  useEffect(() => {
+    if (!rescoutOffered || !rescoutId || !user || !teamId || rescoutLoadedFor.current === rescoutId) return;
+    rescoutLoadedFor.current = rescoutId;
+    const uid = user.uid;
+    void (async () => {
+      try {
+        const result = rescoutTargetOf(await getRescout(rescoutId), { teamId, uid });
+        if (result.ok) setRescoutTarget(result.target);
+        else setRescoutProblem(RESCOUT_PROBLEM_TEXT[result.reason]);
+      } catch (err) {
+        setError(describeFirestoreError("Couldn't load that re-scout request.", err));
+      }
+    })();
+  }, [rescoutOffered, rescoutId, user, teamId]);
+
   const claimAndStart = async (row: MatchRow) => {
-    if (claiming || !user || (!personal && (!teamId || !profile)) || !seasonId || !mode || !difficulty) return;
+    if (!seasonId || !mode || !difficulty) return;
+    await beginSession(row, seasonId, mode, row.teams);
+  };
+
+  /** Claims a solo session on `row` and opens it. `robots` is the alliance for a normal session, one robot for a re-scout. */
+  const beginSession = async (row: MatchRow, seasonId: string, mode: Exclude<SessionMode, null>, robots: number[]) => {
+    if (claiming || !user || (!personal && (!teamId || !profile))) return;
     setClaiming(true);
     setError(null);
     try {
@@ -122,7 +176,7 @@ export default function PracticeScoutingPage() {
         libraryMatchId: row.libraryMatchId,
         eventCode: row.eventCode,
         alliance: row.alliance,
-        robots: row.teams,
+        robots,
         completedRobots: [],
         entryIds: [],
         accuracy: null,
@@ -147,6 +201,11 @@ export default function PracticeScoutingPage() {
 
   const handleExitToMatchSelect = () => {
     setActiveSessionId(null);
+    // A re-scout has no match list to return to: Change Match, Cancel and End Session go back to Accuracy Verification.
+    if (rescoutTarget) {
+      router.push(ACCURACY_VERIFICATION_PATH);
+      return;
+    }
     setStep("match-select");
   };
 
@@ -167,6 +226,27 @@ export default function PracticeScoutingPage() {
     setDifficulty(null);
     setStep("season");
   };
+
+  // The re-scout's match and alliance in the library, and why it cannot start (derived, so there is nothing to set in an effect).
+  const rescoutRow = useMemo(
+    () => (rescoutTarget && rescoutMatchesLoaded && user ? findRescoutRow(buildMatchRows(rescoutMatches, [], user.uid, null), rescoutTarget) : null),
+    [rescoutTarget, rescoutMatchesLoaded, rescoutMatches, user]
+  );
+  const rescoutUnavailable =
+    rescoutTarget && rescoutMatchesLoaded && !rescoutMatchesError
+      ? !rescoutRow
+        ? "That match is not in the Match Library (an admin has to import it) or no longer lists that robot."
+        : !rescoutRow.hasVideo && !usePlaceholder
+          ? "That match has no video in the Match Library yet, so it cannot be re-scouted. Ask an admin to add one."
+          : null
+      : null;
+  const rescoutShownProblem = rescoutProblem ?? rescoutUnavailable ?? (rescoutOffered && !loading && !teamId ? "A re-scout needs a team account." : null);
+  // Runs every render and acts once (the ref): the request, the library and the person are all there.
+  useEffect(() => {
+    if (!rescoutTarget || !rescoutSeasonId || !rescoutRow || rescoutUnavailable || rescoutStarted.current) return;
+    rescoutStarted.current = true;
+    void beginSession(rescoutRow, rescoutSeasonId, "trial", [rescoutTarget.teamNumber]);
+  });
 
   // Every source that can insert a panel above the Season picker (presence,
   // pending robots, "still in a lobby", recent live matches, the Resume
@@ -382,15 +462,51 @@ export default function PracticeScoutingPage() {
         </>
       )}
 
+      {step === "rescout" && (
+        <GlassPanel className="flex flex-col gap-3">
+          <h1 className="text-xl font-semibold tracking-tight">Re-scout</h1>
+          {rescoutShownProblem || rescoutMatchesError || error ? (
+            <>
+              {rescoutShownProblem ? <p role="alert" className="text-sm">{rescoutShownProblem}</p> : <LoadError failure={(rescoutMatchesError ?? error)!} />}
+              <div>
+                <Link href={ACCURACY_VERIFICATION_PATH}>
+                  <Button variant="glass" className="min-h-11">Back to Accuracy Verification</Button>
+                </Link>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-[var(--muted-foreground)]">Starting your re-scout&hellip;</p>
+          )}
+        </GlassPanel>
+      )}
+
+      {step === "rescout-done" && (
+        <GlassPanel className="flex flex-col gap-3" data-testid="rescout-done">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 text-emerald-300" aria-hidden />
+            <h1 className="text-xl font-semibold tracking-tight">Re-scout submitted</h1>
+          </div>
+          <p className="text-sm text-[var(--muted-foreground)]">
+            Your re-scout of Team {rescoutTarget?.teamNumber} is saved. When every robot of the alliance has been re-scouted, Accuracy Verification shows the alliance&apos;s re-scout accuracy and a Compare link.
+          </p>
+          <div>
+            <Link href={ACCURACY_VERIFICATION_PATH}>
+              <Button className="min-h-11">Back to Accuracy Verification</Button>
+            </Link>
+          </div>
+        </GlassPanel>
+      )}
+
       {step === "session" &&
         (activeSession && activeLibraryMatch ? (
           <SessionScreen
             session={activeSession}
             libraryMatch={activeLibraryMatch}
             usePlaceholder={usePlaceholder}
+            rescout={rescoutTarget ?? undefined}
             onExitToMatchSelect={handleExitToMatchSelect}
             onPaused={handlePaused}
-            onCompleted={() => setStep("results")}
+            onCompleted={() => setStep(rescoutTarget ? "rescout-done" : "results")}
           />
         ) : (
           <div className="glass-card h-64 animate-pulse" />
