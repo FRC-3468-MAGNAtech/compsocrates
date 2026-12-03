@@ -66,7 +66,7 @@ export async function runBackfill(opts: BackfillOptions, deps: RunDeps): Promise
       assertUnderCeiling("writes", deps.ledgers.writes(), today, opts.maxWrites, opts.dailyWriteCeiling);
       counters.reads += 1;
       if (!(await db.membershipsEnabled())) {
-        throw new UsageError("appSettings/global.membershipsEnabled is not true, so --apply is refused. Set it to true by hand in the Firestore console first (see docs/MEMBERSHIP_BUILD1_RESULTS.md).");
+        throw new UsageError("appSettings/global.membershipsEnabled is not true, so --apply is refused. Set it to true by hand in the Firestore console first (see vault/MEMBERSHIP_BUILD1_RESULTS).");
       }
     }
 

@@ -4,7 +4,7 @@ import type { Firestore } from "firebase-admin/firestore";
 /**
  * P20: a fixed-window counter in Firestore (`rateLimits/{key}_{window}`), so rate limits need no new
  * infrastructure. Keys are already hashes (never a raw IP or email). The doc carries `expiresAt`, so a TTL policy
- * on that field (optional, see docs/DEPLOYMENT.md) cleans up; without one the docs are tiny and simply stay.
+ * on that field (optional, see vault/DEPLOYMENT) cleans up; without one the docs are tiny and simply stay.
  *
  * Every attempt counts, allowed or not, so retrying can't be used to probe the limit; the answer is `allowed`
  * while the count (this attempt included) is at or under `limit`.

@@ -83,7 +83,7 @@ export const analyticsNav: { href: string; label: string; group?: string }[] = [
   { href: "/analytics/team-breakdown", label: "Team Breakdown" },
   { href: "/analytics/pick-list", label: "Pick List" },
   { href: "/analytics/scout-status", label: "Scout Status" },
-  // CS-only analytics (docs/ROUTES.md)
+  // CS-only analytics (vault/ROUTES)
   { href: "/analytics/match-prediction", label: "Match Prediction" },
   { href: "/analytics/performance-reliability", label: "Performance & Reliability" },
   { href: "/analytics/robot-radar", label: "Robot Radar" },

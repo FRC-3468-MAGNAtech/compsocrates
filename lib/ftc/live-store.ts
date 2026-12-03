@@ -29,7 +29,7 @@ export const ftcLiveStore: LiveProgramStore = {
   entryPatch: ({ entry, result }) => ftcLiveEntryPatch(result.entryAccuracy, result.entryAutoFlags[entry.id] ?? []),
   readLibraryMatch: (id, data) => ftcDocToLibraryMatch(id, data),
   fetchMatches: (eventCode, matchType, season) => fetchMatchesForEventInternal(eventCode, matchType, season, "ftc"),
-  // Names only, never values (docs/ENVIRONMENT.md section D).
+  // Names only, never values (vault/ENVIRONMENT section D).
   dataWarnings: () => {
     const missing = ftcApiMissingNames();
     return missing.length === 0 ? [] : [`FTC API credentials are not configured: set FTC_API_USERNAME and FTC_API_KEY (missing: ${missing.join(", ")}). Live scores cannot be fetched for this program.`];

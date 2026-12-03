@@ -11,7 +11,7 @@ import { EMPTY_ROLES, PROGRAM_IDS, readMembership, type MembershipDoc, type Prog
 
 /**
  * `useAccountState()`: the account's team state for the CURRENT program, one seam beside `useAuth().profile` (it changes nothing about it). Nothing consumes it
- * yet (docs/MEMBERSHIP_BUILD1_RESULTS.md); later sessions route the no-team screens, the switcher and the roster through it.
+ * yet (vault/MEMBERSHIP_BUILD1_RESULTS); later sessions route the no-team screens, the switcher and the roster through it.
  *
  *  - `status`: "loading" until the auth/profile has loaded and the membership read has answered; "team" when the profile's `teamId` pointer (the ACTIVE team,
  *    still the source of truth) is set; "no-team" otherwise.

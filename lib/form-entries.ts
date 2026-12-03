@@ -38,7 +38,7 @@ import {
 } from "@/data/cs/forms";
 import type { CsFlagState, CsRecord } from "@/data/cs/types";
 
-// Form entries (docs/ROUTES.md D1). Lead Scout, Pit Scout, Team Strategy, Match Strategy, Drive Reflection and Helper entries live in CS's six collections
+// Form entries (vault/ROUTES D1). Lead Scout, Pit Scout, Team Strategy, Match Strategy, Drive Reflection and Helper entries live in CS's six collections
 // (`pitScouting`, `leadScouting`, `strategyScouting`, `matchStrategyPlans`, `driveScouting`, `helperReports`) in CS's shapes; `data/cs/forms.ts` converts both
 // ways. A lead entry CS wrote into `scouting` (its permission fallback, `entryType: "lead"`) is read too. Custom forms have no CS collection and stay in
 // the app's `formEntries`. Manual flags live in `scoutingFlagStates` (read here, written by `adminUpdateFormEntry`). Writes are merge writes of the known fields

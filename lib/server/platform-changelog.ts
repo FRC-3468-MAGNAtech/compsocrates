@@ -154,7 +154,7 @@ async function applyWriteInner(db: Firestore, owner: Viewer, write: Write, nowMs
 export type DocExtras = { createdBy: string; createdAt: number; publishedAt: number | null; rev: number; nowMs: number; legacy: boolean; postedAt?: number | null; editedAt?: number | null; editedBy?: string };
 
 /**
- * The stored shape (documented in docs/SESSION7_RESULTS.md and docs/SESSION9_RESULTS.md). `legacy` is only ever carried over from an imported entry, never
+ * The stored shape (documented in vault/SESSION7_RESULTS and vault/SESSION9_RESULTS). `legacy` is only ever carried over from an imported entry, never
  * set by a client. The Session 9 fields are written only when they have a value (`postedAt: null` is kept: it records that the owner cleared it), so a
  * document that never had them is written exactly as before.
  */

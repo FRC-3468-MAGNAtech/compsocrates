@@ -9,7 +9,7 @@ import type { Form, FormField, FormGroup, FormSection, VisibleWhen } from "@/lib
 // Override), climb points. The per-field `scoring` rules on the two climb fields below are DISPLAY ONLY (they put "+15 pts" / "+10" on the
 // tiles and give team stats a per-field average); under custom scoring `calculateScore` ignores them, so nothing is counted twice.
 //
-// Two things differ from CS on purpose: the human-player counters are one per teleop segment (docs/ROUTES.md D8, fixing CS's shared counter), and the
+// Two things differ from CS on purpose: the human-player counters are one per teleop segment (vault/ROUTES D8, fixing CS's shared counter), and the
 // incidents are seven yes/no fields (`incidents_died` ...), not one list, so the stat roles (reliability, died ...) attach to each. `incidentsFromValues` /
 // `incidentValuesFromList` convert between those fields and CS's `incidents: string[]`.
 

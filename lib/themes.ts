@@ -44,7 +44,7 @@ const solid: ThemeDefinition[] = [
     light: { textOnAccent: "#fff7ed" },
   }),
   // Recreation of CompSocrates's own palette (CS `light-compsocrates` / `dark-compsocrates`: primary #c42221, accent #8b1818,
-  // dark page #0f1117 on surface #171a22). Added next to the app themes, not instead of them (docs/ROUTES.md D9).
+  // dark page #0f1117 on surface #171a22). Added next to the app themes, not instead of them (vault/ROUTES D9).
   // The accent #8b1818 is too dark to read on the dark page, so dark mode lifts accent and secondary to lighter reds.
   solidTheme({
     id: "compsocrates",

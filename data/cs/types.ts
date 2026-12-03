@@ -1,5 +1,5 @@
 /**
- * Types for CompSocrates's Firestore documents as they exist in production (docs/ROUTES.md D1, D10).
+ * Types for CompSocrates's Firestore documents as they exist in production (vault/ROUTES D1, D10).
  * Pure types only: no React, no Firebase imports. A CS document is read as `CsRecord` (an open map), because
  * production data carries fields this adapter does not understand and every writer must pass them through (D10).
  */
@@ -55,7 +55,7 @@ export type CsSubmissionControls = {
 /** The lockout CS's `assertSubmissionsOpen` enforces on every new submission (edit mode bypasses it). */
 export type SubmissionLockout = { locked: boolean; reason: string };
 
-/** `users/{uid}` as CS stores it (app/AuthContext.tsx `UserData`, docs/CS-REFERENCE.md section 2.2). Everything optional: old docs lack most of it. */
+/** `users/{uid}` as CS stores it (app/AuthContext.tsx `UserData`, vault/CS-REFERENCE section 2.2). Everything optional: old docs lack most of it. */
 export type CsUserDoc = {
   uid?: string;
   email?: string;
@@ -84,7 +84,7 @@ export type CsUserDoc = {
   [key: string]: unknown;
 };
 
-/** `teams/{TEAMCODE}` as CS stores it (docs/CS-REFERENCE.md section 2.2). */
+/** `teams/{TEAMCODE}` as CS stores it (vault/CS-REFERENCE section 2.2). */
 export type CsTeamDoc = {
   teamName?: string;
   teamNumber?: string | number;

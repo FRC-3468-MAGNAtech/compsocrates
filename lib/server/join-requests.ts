@@ -27,7 +27,7 @@ import { DEFAULT_PROGRAM } from "@/config/programs/types";
 import { MAX_PENDING_JOIN_REQUESTS } from "@/config/platform";
 
 /**
- * The server side of CS's join-request flow (docs/ROUTES.md D1/D6/D10), over the Admin SDK. CS did this through the Firestore
+ * The server side of CS's join-request flow (vault/ROUTES D1/D6/D10), over the Admin SDK. CS did this through the Firestore
  * REST API with a shared "migration user" login; here the caller's ID token is verified by the route (verifyBearerToken)
  * and every write is the Admin SDK's, authorised by `decideJoinRequest` (team admin of that team, or a platform owner).
  *

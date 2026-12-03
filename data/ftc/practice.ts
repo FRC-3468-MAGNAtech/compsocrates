@@ -1,10 +1,10 @@
 /**
- * Practice sessions under `programs/ftc/practiceSessions` (docs/FTC_COMPLETION_PLAN.md, batch 3). Same conventions as `read.ts` / `write.ts` / `library.ts`: every
+ * Practice sessions under `programs/ftc/practiceSessions` (vault/FTC_COMPLETION_PLAN, batch 3). Same conventions as `read.ts` / `write.ts` / `library.ts`: every
  * path is built by `lib/firebase/paths.ts` with an explicit program, a failed read is reported and handed to `onError` (never an empty list), a failed write is
  * reported and rethrown. Pure rules (the stored shape, the stub, malformed docs) are in `lib/ftc/practice.ts`.
  *
  * Every query is equality-only (no orderBy, no new index) and never collection-group; every LIST carries `teamId ==` (what the rules need to allow it):
- *   - the team's sessions, team-wide, NEVER narrowed by event (docs/FIREBASE_FINDINGS.md: scoping practice reads to the selected event hid sessions);
+ *   - the team's sessions, team-wide, NEVER narrowed by event (vault/FIREBASE_FINDINGS: scoping practice reads to the selected event hid sessions);
  *   - a scout's own sessions (`teamId ==`, `uid ==`) and their paused one (`teamId ==`, `uid ==`, `status == "paused"`);
  *   - one session by document id;
  *   - the completed-attempt check (five equalities, limit 1, as CE writes it).

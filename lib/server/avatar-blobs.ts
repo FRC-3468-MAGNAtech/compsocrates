@@ -55,7 +55,7 @@ export const avatarStoreHost = (): string | null => storeHostFromToken(blobStore
 
 /**
  * Deletes EVERY blob under `avatars/<uid>/` (it lists the prefix, so stray files that no document points at go too), not only the stored path.
- * This is the hook for the later account-deletion job (see docs/SESSION8_RESULTS.md). Resolves with how many blobs were removed; a missing token throws.
+ * This is the hook for the later account-deletion job (see vault/SESSION8_RESULTS). Resolves with how many blobs were removed; a missing token throws.
  */
 export async function deleteAvatarBlobs(uid: string, store?: AvatarBlobStore): Promise<number> {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) throw new Error("bad uid");

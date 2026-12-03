@@ -1,5 +1,5 @@
 /**
- * Adapter between CS's practice collections and the app's practice types. docs/ROUTES.md D1, D10. No React, no Firebase.
+ * Adapter between CS's practice collections and the app's practice types. vault/ROUTES D1, D10. No React, no Firebase.
  *
  *  `practiceMatches` (CS, one doc per ALLIANCE per match with a YouTube video, written only by the owner's import scripts, so
  *    clients read it and never write it)  ->  app `LibraryMatch` (one match with both alliances): `csPracticeMatchesToLibrary`,
@@ -243,7 +243,7 @@ export function csSessionToPractice(id: string, data: CsRecord, fallbackTeamId?:
   return out;
 }
 
-// ---- Reading sessions the way old CS did (docs/FIREBASE_FINDINGS.md) ---------------------------------------------------
+// ---- Reading sessions the way old CS did (vault/FIREBASE_FINDINGS) ---------------------------------------------------
 
 export type SessionMember = { uid: string; name: string };
 

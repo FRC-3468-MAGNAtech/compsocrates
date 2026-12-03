@@ -22,4 +22,4 @@ The only place that names a product, a game, an API, an alias or an alliance siz
 Value keys follow the convention in `lib/games/types.ts`: a CS doc field at `phase.field` is the form value key `phase_field`.
 
 ## Environment
-See `.env.example` and `docs/ENVIRONMENT.md`. The secrets are server-only (`NEXT_PUBLIC_TBA_API_KEY`, which keeps CompSocrates's variable name but is read only on the server, `FIRST_API_USERNAME`, `FIRST_API_TOKEN`, the Firebase Admin trio). Do not reference `NEXT_PUBLIC_TBA_API_KEY` from client code, and never put another key in a `NEXT_PUBLIC_*` variable.
+See `.env.example` and `vault/ENVIRONMENT`. The secrets are server-only (`NEXT_PUBLIC_TBA_API_KEY`, which keeps CompSocrates's variable name but is read only on the server, `FIRST_API_USERNAME`, `FIRST_API_TOKEN`, the Firebase Admin trio). Do not reference `NEXT_PUBLIC_TBA_API_KEY` from client code, and never put another key in a `NEXT_PUBLIC_*` variable.

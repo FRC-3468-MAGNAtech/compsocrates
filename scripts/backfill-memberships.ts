@@ -1,5 +1,5 @@
 /**
- * Creates the membership documents for accounts that already have an active team (docs/MEMBERSHIP_BUILD1_RESULTS.md). NEVER run by the build, the tests or a
+ * Creates the membership documents for accounts that already have an active team (vault/MEMBERSHIP_BUILD1_RESULTS). NEVER run by the build, the tests or a
  * deploy. WRITE-ONLY into the new membership collections (one per program): it creates documents that do not exist and never overwrites one,
  * and it never touches a user document. It runs against whatever project the credentials name, and there is no staging project: take a managed Firestore export
  * first, run the dry run, then one small team, then the rest.

@@ -1,5 +1,5 @@
 // Session D: the Game select on My Scouting filters entries and sessions by game. Pure, so it is unit tested.
-// A record with no `game` counts as the program's "unspecified game" (REEFSCAPE for the program that scouted it first, as old CS did; see docs/FIREBASE_FINDINGS.md),
+// A record with no `game` counts as the program's "unspecified game" (REEFSCAPE for the program that scouted it first, as old CS did; see vault/FIREBASE_FINDINGS),
 // else the program's default game. A program with one game never filters.
 
 /** A stored `game` string ("REBUILT", "CHARGED UP", "charged_up") as a season id of the program, or the fallback when it is blank or unknown. */

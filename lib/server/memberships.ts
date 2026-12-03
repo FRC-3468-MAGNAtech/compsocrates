@@ -23,7 +23,7 @@ import { getMembershipsEnabled } from "@/lib/server/team-settings";
 export * from "@/lib/memberships/model";
 
 /**
- * Memberships, server side (docs/MEMBERSHIP_PLAN.md, build 1). Admin SDK only: the rules give clients NO write on a membership.
+ * Memberships, server side (vault/MEMBERSHIP_PLAN, build 1). Admin SDK only: the rules give clients NO write on a membership.
  *
  * THE USER DOCUMENT IS THE SOURCE OF TRUTH FOR THE ACTIVE TEAM'S ROLE. `teamId` on the program's user document stays the active-team pointer that
  * every existing rule and query reads, and live CS edits the role fields there. An INACTIVE team's role lives on its membership. A switch copies the outgoing

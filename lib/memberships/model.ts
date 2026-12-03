@@ -1,5 +1,5 @@
 /**
- * Memberships (docs/MEMBERSHIP_PLAN.md, build 1): the pure part. No Firebase, no React: types, field mapping, validation and builders, shared by the server
+ * Memberships (vault/MEMBERSHIP_PLAN, build 1): the pure part. No Firebase, no React: types, field mapping, validation and builders, shared by the server
  * module (`lib/server/memberships.ts`), the backfill script and the `useAccountState()` hook.
  *
  * One membership = one account's record in one team: `memberships/{teamId}_{uid}` under the program's path prefix, built with the program path helper (the

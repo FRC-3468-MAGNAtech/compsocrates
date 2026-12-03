@@ -84,7 +84,7 @@ export function ApplicationsPanel() {
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             <strong>Applications aren&apos;t protected by a CAPTCHA.</strong> Cloudflare Turnstile isn&apos;t configured (<code>TURNSTILE_SECRET_KEY</code> on the server, <code>NEXT_PUBLIC_TURNSTILE_SITE_KEY</code> for the form),
-            so only the honeypot, timing check, rate limits and disposable-email filter are running. See docs/DEPLOYMENT.md.
+            so only the honeypot, timing check, rate limits and disposable-email filter are running. See vault/DEPLOYMENT.
           </div>
         </div>
       )}

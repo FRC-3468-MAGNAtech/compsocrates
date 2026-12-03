@@ -576,7 +576,7 @@ export function getCategory(input: CategoryInput): ScoutingCategory {
 
 /**
  * The team's solo practice sessions as old CS saw them: the `teamId ==` query plus the sessions of team members saved with an
- * empty team id, owners resolved by name, and exclusions applied (lib/practice-extras.ts, docs/FIREBASE_FINDINGS.md).
+ * empty team id, owners resolved by name, and exclusions applied (lib/practice-extras.ts, vault/FIREBASE_FINDINGS).
  */
 export function useTeamPracticeSessions(teamId: string | null) {
   const base = useTeamPracticeSessionsBase(teamId);

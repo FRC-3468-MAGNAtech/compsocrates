@@ -92,7 +92,7 @@ export function resolveAvatar(input: { avatar?: AvatarInput | null; storeHost?: 
 /**
  * May this viewer see this person's uploaded photo? The Session G function decides: a "limited" profile access means initials. `sameTeam` is true for the
  * team lists (a roster is the team's); the platform owner and the person themselves always see it. Where the photo's owner visibility is unknown (a team list
- * has no profile document), the answer is "yes": that is the limit of what the app can enforce there (see docs/SESSION8_RESULTS.md).
+ * has no profile document), the answer is "yes": that is the limit of what the app can enforce there (see vault/SESSION8_RESULTS).
  */
 export function canViewerSeePhoto(input: {
   viewerUid: string | null;

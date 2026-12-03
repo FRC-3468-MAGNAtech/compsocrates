@@ -40,7 +40,7 @@ export const PAGES: PageDef[] = [
   { id: "credits", title: "Credits", routes: ["/credits"], access: "open", defaultRoles: [] },
   { id: "account-settings", title: "Account Settings", routes: ["/account"], access: "open", defaultRoles: [] },
   { id: "match-list", title: "Match List", routes: ["/match-list"], access: "open", defaultRoles: [] },
-  // CS-only pages (docs/ROUTES.md). CS gated both with sign-in only. `/events/[eventKey]` is plural so it is not caught by the
+  // CS-only pages (vault/ROUTES). CS gated both with sign-in only. `/events/[eventKey]` is plural so it is not caught by the
   // restricted `/event` (Active Events) page above.
   { id: "event-details", title: "Event Details", routes: ["/events"], access: "open", defaultRoles: [] },
   { id: "judge-book", title: "Judge Book", routes: ["/judge-book"], access: "open", defaultRoles: [] },
@@ -69,7 +69,7 @@ export const RESTRICTED_PAGES: PageDef[] = PAGES.filter((p) => p.access === "res
 
 /**
  * Session 6: open pages that can NEVER be closed to a role, with the one-line reason the Page Access screen shows. The Dashboard is every account's landing
- * page; the others are the personal pages an account with no team needs (docs/MEMBERSHIP_PLAN.md section 3), so they are not part of a team's page access.
+ * page; the others are the personal pages an account with no team needs (vault/MEMBERSHIP_PLAN section 3), so they are not part of a team's page access.
  */
 export const ALWAYS_ON_PAGES: Readonly<Record<string, string>> = {
   dashboard: "Everyone's landing page, so it can't be closed.",

@@ -34,7 +34,7 @@ const fail = (status: number, code: string, error: string, extra: Record<string,
 /** A Blob failure as a 502: `store-access-mismatch` (friendly line; the developer detail only outside production) or the generic `store-failed`. */
 function storeFail(err: unknown, friendly: string): RouteResult {
   if (isStoreAccessMismatch(err)) {
-    console.error(`${STORE_ACCESS_MISMATCH_DETAIL}: the app's Blob store is not the access mode the code asks for (see docs/DEPLOYMENT.md, Photo uploads).`);
+    console.error(`${STORE_ACCESS_MISMATCH_DETAIL}: the app's Blob store is not the access mode the code asks for (see vault/DEPLOYMENT, Photo uploads).`);
     return fail(502, STORE_ACCESS_MISMATCH, storeAccessMismatchText());
   }
   return fail(502, STORE_FAILED, friendly);

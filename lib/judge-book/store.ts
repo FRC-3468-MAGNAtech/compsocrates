@@ -20,7 +20,7 @@ import {
   type JudgeBookCard,
 } from "@/lib/judge-book/model";
 
-// Persistence for the Judge Book. Storage is CS's (D1, docs/ROUTES.md): the cards are an array on the team doc
+// Persistence for the Judge Book. Storage is CS's (D1, vault/ROUTES): the cards are an array on the team doc
 // (`teams/{id}.judgeBookCards[]`, `judgeBookUpdatedAt`) and a legacy top-level `judgeBookCards` collection is read only
 // while the array is empty. Team-doc writes run in a transaction over the *latest* array and merge-write (D10), so two
 // editors compose and a field or row this code doesn't know is never dropped.

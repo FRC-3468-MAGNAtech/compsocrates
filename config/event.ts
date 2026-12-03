@@ -1,7 +1,7 @@
 /**
  * The ONLY place that names the season, the data APIs, the event-key aliases and the FIRST-code rule.
  * Everything under `lib/events` and `lib/frc` reads from here, so a future event or season is a config
- * swap (see decisions D4, D11, D12 in docs/ROUTES.md).
+ * swap (see decisions D4, D11, D12 in vault/ROUTES).
  *
  * Pure data and pure helpers: no `server-only`, no Node APIs, safe to import from client code. No keys live
  * here: API keys are read on the server only, through lib/server/env.ts.

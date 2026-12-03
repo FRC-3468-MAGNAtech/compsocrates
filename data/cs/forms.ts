@@ -1,11 +1,11 @@
 /**
- * Adapter for CS's six form collections <-> the app's `FormEntry` (docs/ROUTES.md D1, D10). Pure: no React, no Firestore client.
+ * Adapter for CS's six form collections <-> the app's `FormEntry` (vault/ROUTES D1, D10). Pure: no React, no Firestore client.
  *
  * The app keeps every non-match form in one `formEntries` collection; CS keeps them in six collections with six shapes
  * (`pitScouting`, `leadScouting`, `strategyScouting`, `matchStrategyPlans`, `driveScouting`, `helperReports`). The table
  * `CS_FORM_SPECS` below says how each maps, and `data/cs/form-field-keys.ts` says which value keys each form carries.
  *
- * WHAT MAPS WHERE (confirmed against the CS pages, which differ from docs/CS-REFERENCE.md in places):
+ * WHAT MAPS WHERE (confirmed against the CS pages, which differ from vault/CS-REFERENCE in places):
  *   identity   teamId, uid (`scoutId` / pit `submittedBy` / helper `helperId`), scoutName (helper `helperName`)
  *   event      `eventKey` (alias-resolved into `eventCode`; the raw string stays in `legacy.eventKey`). Helper docs have NONE.
  *   time       `createdAt` -> createdAtMs, `submittedAt` -> updatedAtMs (CS resets both on edit; there is no `updatedAt`)

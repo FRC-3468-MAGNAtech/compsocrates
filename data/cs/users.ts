@@ -1,6 +1,6 @@
 /**
  * Adapter between CS's `users/{uid}` documents and the app's profile (`UserDoc`, lib/auth.tsx) and roster row (`TeamMember`).
- * docs/ROUTES.md D1 (adapter), D6 (app permission model), D10 (unknown fields pass through). No React, no Firebase.
+ * vault/ROUTES D1 (adapter), D6 (app permission model), D10 (unknown fields pass through). No React, no Firebase.
  *
  * Reading: `csUserToProfile`.   Writing: `profilePatchToCsUser`, which returns ONLY the fields to merge-write, with CS's
  * own field names, and keeps the CS-readable ones (`role`, `roles`, `secondaryRoles`, `isTeamAdmin`) consistent.

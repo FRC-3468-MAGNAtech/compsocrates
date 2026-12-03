@@ -9,7 +9,7 @@ import { GAMES, DEFAULT_GAME_ID } from "@/lib/analytics/game-schema";
 import { themes, tokensFor } from "@/lib/themes";
 
 // Unit tests have no layout engine, so these pin what produces the layout: the text rules, the cell markup, and the classes. The visual check
-// (360px width, 2 and 3 team data) is the manual step in docs/SESSION2_RESULTS.md.
+// (360px width, 2 and 3 team data) is the manual step in vault/SESSION2_RESULTS.
 const root = path.resolve(__dirname, "../..");
 const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
 

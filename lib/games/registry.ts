@@ -1,5 +1,5 @@
 /**
- * Game plugin registry (docs/ROUTES.md D3). Maps a GameId to its plugin and picks the plugin for a CS doc.
+ * Game plugin registry (vault/ROUTES D3). Maps a GameId to its plugin and picks the plugin for a CS doc.
  *
  * Every plugin comes from a `GameDefinition` in `config/games/`: a game with `formulas` uses its hand-written plugin (REBUILT's fuel
  * formulas), every other game's plugin is generated from its point table (`createPointTablePlugin`). Adding a game is one config entry.

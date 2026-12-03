@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // =====================================================================================================================
-// CompSocrates rebuild: Firestore rules (docs/ROUTES.md D1, D2, D6, D7, D10).
+// CompSocrates rebuild: Firestore rules (vault/ROUTES D1, D2, D6, D7, D10).
 //
 // STRUCTURE
 //   1. CS PRODUCTION RULES (docs/cs-firestore.rules), kept verbatim in behavior for every collection CS already has:
@@ -1046,7 +1046,7 @@ service cloud.firestore {
     }
 
     // =================================================================================================================
-    // 2b. FTC PROGRAM (docs/MERGE_PLAN.md section 3). Generated from the sister app's rules: every document path is
+    // 2b. FTC PROGRAM (vault/MERGE_PLAN section 3). Generated from the sister app's rules: every document path is
     //     under programs/ftc/, every helper is prefixed ftc_ (so it cannot shadow the CS helpers above) and every
     //     get()/exists() reads programs/ftc/users and programs/ftc/teams, never the root FRC collections.
     //     Collection-group reads of scouts/players are not granted to FTC paths by anything here: the root recursive
@@ -1158,7 +1158,7 @@ service cloud.firestore {
       // the old single-event write) still passes. Rules can't loop over a list,
       // so the per-element "is a string" check isn't expressible here — only
       // admins can write this field (see below) and lib/active-events.ts
-      // always builds it from event codes; see docs/ASSUMPTIONS.md (FIX1).
+      // always builds it from event codes; see vault/ASSUMPTIONS (FIX1).
       function ftc_validActiveEvents() {
         let d = request.resource.data;
         return !('activeEventCodes' in d) || (
@@ -1179,7 +1179,7 @@ service cloud.firestore {
       // assignments are checked against below; the check here is that it is present and the same
       // length. Per-entry shape (number 1-5 digits, unique) can't be expressed in rules — only
       // admins/owners can write this and the Team Settings editor validates it first (see
-      // docs/ASSUMPTIONS.md, P19). `accountName` is an optional bounded string.
+      // vault/ASSUMPTIONS, P19). `accountName` is an optional bounded string.
       function ftc_validFieldTeams() {
         let d = request.resource.data;
         return (!('fieldTeams' in d) || (
@@ -1749,7 +1749,7 @@ service cloud.firestore {
 
       // P3: libraryMatches/{matchId} — deliberately NOT teamId-scoped. This is
       // public, real FTC competition data (the same for every team), not this
-      // team's own scouting data — see docs/ASSUMPTIONS.md for the resulting
+      // team's own scouting data — see vault/ASSUMPTIONS for the resulting
       // trade-off (any team's admin can write any match in the shared
       // library, acceptable while the app is realistically single-team).
       //
@@ -1832,7 +1832,7 @@ service cloud.firestore {
       // Assignments page's attendance checklist); every team member can read
       // it (it drives the Scout Accuracy Event filter and People's
       // "Attending" badge). P5 guessed a different, read-only, one-doc-per-uid
-      // shape for this collection before P6 existed — see docs/ASSUMPTIONS.md
+      // shape for this collection before P6 existed — see vault/ASSUMPTIONS
       // (P6) for the reconciliation.
       match /eventAttendance/{id} {
         allow read: if ftc_sameTeam(resource.data.teamId);
@@ -2264,7 +2264,7 @@ service cloud.firestore {
       // app/api/lobby/resolve-results (Admin SDK, bypasses these rules
       // entirely) since a pair's two sessions belong to two different
       // players and neither rule below lets one teammate write another's
-      // session — see docs/ASSUMPTIONS.md (P8).
+      // session — see vault/ASSUMPTIONS (P8).
       //
       // FIX3: the lobby code is reserved the same way as a Session ID (read the
       // candidate, then create), so `get` is allowed on a missing doc — see

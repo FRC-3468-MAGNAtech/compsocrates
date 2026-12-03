@@ -6,7 +6,7 @@
 //  3. Runs `firebase emulators:exec`, which starts the emulators, exports FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST to the command, and stops them when
 //     the dev server exits. The command seeds a small synthetic dataset (scripts/dev-emu-seed.ts) and then starts the dev server (scripts/dev-emu-run.mjs).
 //
-// Needs the Firebase CLI and Java 21 (the same as `npm run test:rules`). See docs/LOCAL_DEV.md.
+// Needs the Firebase CLI and Java 21 (the same as `npm run test:rules`). See vault/LOCAL_DEV.
 import { generateKeyPairSync } from "node:crypto";
 import { spawn } from "node:child_process";
 
@@ -28,7 +28,7 @@ const env = {
   GCLOUD_PROJECT: PROJECT,
 };
 
-console.log(`dev:emu: emulators for project ${PROJECT} (no real Firebase project is touched). Sign in with a seeded account: see docs/LOCAL_DEV.md.`);
+console.log(`dev:emu: emulators for project ${PROJECT} (no real Firebase project is touched). Sign in with a seeded account: see vault/LOCAL_DEV.`);
 const child = spawn(`firebase emulators:exec --only firestore,auth --project ${PROJECT} "node scripts/dev-emu-run.mjs"`, { env, stdio: "inherit", shell: true });
 child.on("exit", (code) => process.exit(code ?? 0));
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => child.kill(sig));

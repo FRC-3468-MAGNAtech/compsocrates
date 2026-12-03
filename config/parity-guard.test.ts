@@ -3,12 +3,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Guard: FRC and FTC share ONE page and ONE set of components per feature; a program supplies data and config only (docs/PARITY_REPORT.md).
+ * Guard: FRC and FTC share ONE page and ONE set of components per feature; a program supplies data and config only (vault/PARITY_REPORT).
  *   1. A page or component never compares the program id (`program === ...`, `config.id === ...`): it asks `ProgramConfig`.
  *   2. A page or component may read `useProgramData()` (the data port) only if it is listed below with the reason. That hook is the one door through
  *      which a program can swap what is rendered, so every use is a reviewed choice. A NEW use fails this test: read a config flag, or give both
- *      programs the same UI, or add the file here with a reason and a line in docs/PARITY_RESULTS.md.
- * Manual check when this is not enough: open the same page in /frc/... and /frc -> /ftc/... side by side (docs/PARITY_RESULTS.md).
+ *      programs the same UI, or add the file here with a reason and a line in vault/PARITY_RESULTS.
+ * Manual check when this is not enough: open the same page in /frc/... and /frc -> /ftc/... side by side (vault/PARITY_RESULTS).
  */
 
 const ROOT = path.resolve(__dirname, "..");

@@ -1,5 +1,5 @@
 /**
- * Game plugin contract (docs/ROUTES.md D3). One plugin per game; `lib/games/registry.ts` maps a
+ * Game plugin contract (vault/ROUTES D3). One plugin per game; `lib/games/registry.ts` maps a
  * GameId to its plugin. Everything game-specific that is NOT declarative config (formulas, flag
  * rules, prediction) lives behind this interface so a new game is one config entry in `config/games/` (a `GameDefinition`): its plugin
  * and its form are generated from it. A hand-written plugin is only needed when the scoring has cross-field logic (`formulas`).

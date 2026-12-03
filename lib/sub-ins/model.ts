@@ -1,5 +1,5 @@
 /**
- * Sub-in requests (docs/ROUTES.md D7). A scout who has to leave asks the team to cover an assigned match; another scout takes it.
+ * Sub-in requests (vault/ROUTES D7). A scout who has to leave asks the team to cover an assigned match; another scout takes it.
  *
  * CS kept these as rows in `scouting` (`entryType` "sub-in-request" / "sub-in-claim"), polled every 20 s by the dashboards, hidden after 6 h
  * (TeamRoleDashboard.visibleSubInRequests). Here each request is ONE doc in the `subInRequests` collection and a claim is an update of that doc,

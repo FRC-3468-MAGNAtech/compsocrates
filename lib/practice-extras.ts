@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Practice sessions the team's own `teamId ==` query cannot see, read the way old CS read them (docs/FIREBASE_FINDINGS.md):
+ * Practice sessions the team's own `teamId ==` query cannot see, read the way old CS read them (vault/FIREBASE_FINDINGS):
  *   - sessions saved with an empty `teamId` (a scout with no team at the time), found through the team's members by `scoutId`
  *     or `scoutName`, and kept when their `teamId` is empty or ours;
  *   - the team's exclusions from `scoutingFlagStates` (entity type `practiceSession`).

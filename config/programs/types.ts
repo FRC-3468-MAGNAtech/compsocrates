@@ -197,7 +197,7 @@ export type ProgramConfig = {
 };
 
 /**
- * Memberships (docs/MEMBERSHIP_PLAN.md): the membership document uses ONE set of field names (`role`, `roles`, `secondaryRoles`, `isAdmin`, `isOwner`,
+ * Memberships (vault/MEMBERSHIP_PLAN): the membership document uses ONE set of field names (`role`, `roles`, `secondaryRoles`, `isAdmin`, `isOwner`,
  * `fieldTeamIds`); `userFields` says which field of THIS program's user document each one is saved from and restored to (`null`: the program has no such
  * field). `isPlatformOwner` is never part of a membership.
  */

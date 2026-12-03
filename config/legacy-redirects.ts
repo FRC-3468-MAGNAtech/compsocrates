@@ -1,5 +1,5 @@
 /**
- * Old CompSocrates URLs -> their place in the rebuild (docs/ROUTES.md). Data only: `next.config.ts` turns it
+ * Old CompSocrates URLs -> their place in the rebuild (vault/ROUTES). Data only: `next.config.ts` turns it
  * into permanent redirects, and `legacy-redirects.test.ts` fails if a CS route is missing from it.
  * Changing a URL later means editing one row here.
  */

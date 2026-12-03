@@ -77,7 +77,7 @@ export const V2_ITEMS: readonly V2Item[] = [
   // --- FIXED (1) ---
   item("fixed", BOTH, `Assignments now show an event's name instead of its code`, "app/(app)/[program]/assignments/page.tsx"),
 
-  // --- REMOVED (5) --- (a removed item's proof is the file that shows the current state; the removal itself is proved by absence, see docs/CHANGELOG_V2_RESULTS.md)
+  // --- REMOVED (5) --- (a removed item's proof is the file that shows the current state; the removal itself is proved by absence, see vault/CHANGELOG_V2_RESULTS)
   item("removed", BOTH, `Profile Pictures: uploads are not available in this release`, "lib/avatar/settings.ts"),
   item("removed", BOTH, `Team Creation: teams can't be created directly. FRC teams apply and are approved, and FTC teams join an existing team with a code`, "lib/team-setup.ts"),
   item("removed", BOTH, `Account Settings: Change Email, Delete Account, Leave Team, and Cookie Preferences are not in this release`, "app/(app)/[program]/account/page.tsx"),

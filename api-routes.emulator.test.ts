@@ -99,7 +99,7 @@ async function createTeam(request: Request): Promise<Response> {
 }
 
 /**
- * CS's join is an approval queue (docs/ROUTES.md D1): the route only files a request. Most tests below need "a member of that
+ * CS's join is an approval queue (vault/ROUTES D1): the route only files a request. Most tests below need "a member of that
  * team", so this files the request through the real route and then has the team's owner (an admin) approve it. The queue itself
  * is tested in the "POST /api/team/join (approval queue)" block.
  */
@@ -430,7 +430,7 @@ describe("one team per team document", () => {
     const { teamId } = await (await createTeam(postJson({ teamNumber: 35792, teamName: "Alpha" }, token))).json();
     const db = getAdminFirestore()!;
     const team = (await db.collection("teams").doc(teamId).get()).data()!;
-    expect(team).toMatchObject({ teamNumber: "35792", teamName: "Alpha", selectedEvents: [] }); // CS stores the team number as a string (docs/ROUTES.md D1)
+    expect(team).toMatchObject({ teamNumber: "35792", teamName: "Alpha", selectedEvents: [] }); // CS stores the team number as a string (vault/ROUTES D1)
     const user = (await db.collection("users").doc(await uidOf("maker@example.com")).get()).data()!;
     expect(user).toMatchObject({ teamId, isTeamAdmin: true, isOwner: true });
   });

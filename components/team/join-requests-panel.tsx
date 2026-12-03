@@ -53,7 +53,7 @@ function usePendingRows(teamId: string): { rows: Row[]; loaded: boolean; failure
 }
 
 /**
- * CS's join-request queue in Team Management (docs/ROUTES.md D1/D6): people who typed the team's code and are waiting for an
+ * CS's join-request queue in Team Management (vault/ROUTES D1/D6): people who typed the team's code and are waiting for an
  * admin. Approve adds them to the team (the root program through `/api/team/join-requests/approve`, a program with a port through its own batch);
  * Deny closes the request. Both ask first. Shown to team admins only; the server and the rules check it again. Realtime, so a request someone
  * else handles disappears here.
