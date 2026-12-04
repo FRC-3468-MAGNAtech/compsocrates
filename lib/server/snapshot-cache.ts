@@ -1,17 +1,20 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { revalidateTag, unstable_cache } from "next/cache";
-import { CACHE_ENTRY_CAP_BYTES, chunkBySize, isFresh, refreshWaitMs, toJsonSafe, type CacheStatus, type SnapshotDataset } from "@/lib/snapshot/model";
+import { CACHE_ENTRY_CAP_BYTES, chunkBySize, refreshWaitMs, toJsonSafe, type CacheStatus, type SnapshotDataset } from "@/lib/snapshot/model";
 
 /**
  * THE SHARED CACHE of the snapshot routes (read reduction 2a). One part of a dataset (a team's roster, a program's library) is built from Firestore once per TTL and
  * served from Next's persisted data cache (`unstable_cache`) to every authorized member, whichever server instance answers. Nothing here reads the request, so it
  * is safe inside a cache scope; the caller has already authorized the team, and the key is made from that team only.
  *
- * FRESHNESS IS MANUAL. A part is stored as a manifest `{ builtAt, buildId, chunkCount, ... }` under a very long cache lifetime, with each chunk of rows in its own
- * cache entry (a cache entry may not exceed 2 MB, so a chunk is cut at about 1.2 MB of JSON). Every request compares `builtAt` with the TTL it was given (the owner can
- * change a TTL in `appSettings/global.snapshotTtl` without a deploy); a stale part is expired with `revalidateTag(tag, { expire: 0 })` and rebuilt in the same request.
- * A Refresh does the same, but only when the copy is older than the refresh throttle.
+ * FRESHNESS IS BY TIME SLOT (T-085). A part is stored as a manifest `{ builtAt, buildId, chunkCount, ... }` whose cache key includes the TTL and the time slot
+ * `floor(now / TTL)`, with each chunk of rows in its own cache entry (a cache entry may not exceed 2 MB, so a chunk is cut at about 1.2 MB of JSON). A new period is
+ * therefore a plain miss that rebuilds and stores a new manifest: NO expiry is involved, and a copy is never older than the TTL (the owner can change a TTL in
+ * `appSettings/global.snapshotTtl` without a deploy; a new TTL is a new key). Why not expire the old one: `revalidateTag(tag, { expire: 0 })` takes effect at the END
+ * of the request, so an entry stored by the rebuild in the same request was itself expired and the next request built again (found by the T-085 experiment; the
+ * mocked tests applied the expiry at once and could not see it). Only a Refresh (older than the refresh throttle) and a forced rebuild still use `revalidateTag`;
+ * the one after them is a miss that rebuilds once more, which is acceptable for a user-initiated, throttled action.
  *
  * HONEST LIMITS: whether the persisted cache is shared between instances depends on the host (checked on a preview with the `x-snapshot-cache` header). When a rebuild
  * fails the route serves the last copy THIS instance built or served (marked stale), because the expiry has already removed the shared one. A chunk over the cache cap
@@ -93,14 +96,17 @@ async function buildAndStore(spec: PartSpec, key: string, tag: string, now: numb
 }
 
 /**
- * One part of a dataset, from the cache when fresh and rebuilt when not. `status`: HIT (served from the cache, fresh), MISS (nothing cached: built now), REBUILD (cached
- * but stale, refreshed or forced: expired and built now), THROTTLED (a Refresh arrived inside the throttle and the copy is still within its TTL: served as it is, with the wait).
+ * One part of a dataset, from the cache when fresh and rebuilt when not. `status`: HIT (served from the cache, fresh), MISS (nothing cached for this time slot, a new
+ * period included: built now), REBUILD (cached, but a Refresh or a forced rebuild expired it: built now), THROTTLED (a Refresh arrived inside the throttle and the copy is still within its TTL: served as it is, with the wait).
  */
 export async function getPart(spec: PartSpec): Promise<PartResult> {
   const now = spec.now ?? Date.now();
   const key = keyOf(spec);
   const tag = tagOf(key);
 
+  // The TTL and the time slot are part of the key: a new period (or a new TTL) is a plain miss, never an expiry (see the header).
+  const ttlSeconds = Math.max(1, spec.ttlSeconds);
+  const slot = Math.floor(now / (ttlSeconds * 1000));
   let built = false;
   const manifestCache = unstable_cache(
     async (): Promise<Manifest> => {
@@ -111,8 +117,9 @@ export async function getPart(spec: PartSpec): Promise<PartResult> {
       inflight.set(key, task);
       return task;
     },
-    ["snapshot", "v1", key, "manifest"],
-    { tags: [tag], revalidate: LONG_LIFETIME_SECONDS }
+    ["snapshot", "v1", key, "manifest", String(ttlSeconds), String(slot)],
+    // A slot is never read again once it has passed, so its manifest need not outlive two periods.
+    { tags: [tag], revalidate: Math.max(ttlSeconds * 2, 60) }
   );
 
   const serveStale = (error: unknown): PartResult => {
@@ -136,9 +143,9 @@ export async function getPart(spec: PartSpec): Promise<PartResult> {
   let wait: number | null = null;
 
   if (!built) {
-    const stale = !isFresh(manifest.builtAt, spec.ttlSeconds, now);
+    // Within the slot the copy is fresh by construction; only a forced rebuild or a Refresh past the throttle expires it.
     const remaining = spec.refresh ? refreshWaitMs(manifest.builtAt, now) : 0;
-    if (spec.force || stale || (spec.refresh && remaining === 0)) {
+    if (spec.force || (spec.refresh && remaining === 0)) {
       revalidateTag(tag, { expire: 0 });
       try {
         manifest = await manifestCache();

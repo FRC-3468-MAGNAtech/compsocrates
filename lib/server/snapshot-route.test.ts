@@ -44,7 +44,7 @@ vi.mock("@/lib/server/require-user", () => ({
 }));
 vi.mock("next/cache", async () => await import("@/test-stubs/fake-next-cache"));
 
-import { cacheCalls, cacheEntries, resetFakeNextCache } from "@/test-stubs/fake-next-cache";
+import { cacheCalls, cacheEntries, resetFakeNextCache, settleRevalidations } from "@/test-stubs/fake-next-cache";
 import { handleSnapshot, resetSnapshotRateForTests } from "@/lib/server/snapshot-route";
 import { resetSnapshotCacheForTests } from "@/lib/server/snapshot-cache";
 import { invalidateAppSettingsCache, resetMembershipsEnabledCache } from "@/lib/server/team-settings";
@@ -66,6 +66,7 @@ let T0 = 1_800_000_000_000;
 type Out = { status: number; body: Record<string, any>; headers: Headers };
 async function call(dataset: string, uid: string | null, query: string = "program=frc", at: number = T0): Promise<Out> {
   const res = await handleSnapshot(new Request(`http://x/api/snapshot/${dataset}?${query}`, { headers: uid ? { authorization: `Bearer ${uid}` } : {} }), dataset, at);
+  settleRevalidations(); // Next applies a tag expiry made during a request again when the request ends (T-085)
   return { status: res.status, body: await res.json(), headers: res.headers };
 }
 const usersRead = (path = "users") => h.state.reads[path] ?? 0;
@@ -86,7 +87,7 @@ beforeEach(() => {
   resetSnapshotCacheForTests();
   resetSnapshotRateForTests();
   resetServerMeterForTests();
-  T0 += 10_000_000; // a new window per test so nothing leaks through time
+  T0 += 36_000_000; // a new window per test so nothing leaks through time; a multiple of every TTL used here (30 s to 1 h), so a time slot starts exactly at T0
   settings();
   seedTeams();
 });
@@ -267,7 +268,7 @@ describe("the library is one shared copy per program", () => {
 });
 
 describe("TTL and manual freshness", () => {
-  it("MISS, then HITs that read no roster documents, then a REBUILD once the TTL has passed", async () => {
+  it("MISS, then HITs that read no roster documents, then a MISS once the TTL has passed, then HITs again (T-085: no second build after a new period)", async () => {
     const first = await call("roster", "a1", "program=frc", T0);
     expect(first.headers.get("x-snapshot-cache")).toBe("MISS");
     const built = Number(first.headers.get("x-snapshot-built-at"));
@@ -279,8 +280,16 @@ describe("TTL and manual freshness", () => {
     // the only new read is the caller's own user document (the pointer): the roster query did not run
     expect(usersRead()).toBe(usersAfterFirst + 1);
     const third = await call("roster", "a1", "program=frc", T0 + 120_001);
-    expect(third.headers.get("x-snapshot-cache")).toBe("REBUILD");
+    expect(third.headers.get("x-snapshot-cache")).toBe("MISS");
     expect(Number(third.headers.get("x-snapshot-built-at"))).toBe(T0 + 120_001);
+    // the request after a new period's rebuild is a HIT: nothing was expired, so nothing needs building twice
+    const buildsBefore = h.state.buildQueries;
+    for (const at of [T0 + 121_000, T0 + 150_000, T0 + 200_000]) {
+      const again = await call("roster", "a1", "program=frc", at);
+      expect(again.headers.get("x-snapshot-cache")).toBe("HIT");
+      expect(again.headers.get("x-snapshot-built-at")).toBe(String(T0 + 120_001));
+    }
+    expect(h.state.buildQueries).toBe(buildsBefore);
   });
 
   it("the owner changes the TTL in appSettings/global (no deploy): 600 s keeps a 5-minute-old copy fresh, 30 s does not", async () => {
@@ -289,17 +298,24 @@ describe("TTL and manual freshness", () => {
     const kept = await call("roster", "a1", "program=frc", T0 + 300_000);
     expect(kept.headers.get("x-snapshot-cache")).toBe("HIT");
     settings({ snapshotTtl: { roster: 30 } });
+    // a changed TTL is a new cache key: the next request builds (a MISS) and the one after holds
     const dropped = await call("roster", "a1", "program=frc", T0 + 300_001);
-    expect(dropped.headers.get("x-snapshot-cache")).toBe("REBUILD");
+    expect(dropped.headers.get("x-snapshot-cache")).toBe("MISS");
+    expect((await call("roster", "a1", "program=frc", T0 + 310_000)).headers.get("x-snapshot-cache")).toBe("HIT");
   });
 
-  it("a TTL below 30 s is lifted to 30 s, above 3,600 s lowered to 3,600 s", async () => {
+  it("a TTL below 30 s is lifted to 30 s", async () => {
     settings({ snapshotTtl: { roster: 1 } });
     await call("roster", "a1", "program=frc", T0);
     expect((await call("roster", "a1", "program=frc", T0 + 29_000)).headers.get("x-snapshot-cache")).toBe("HIT");
+    expect((await call("roster", "a1", "program=frc", T0 + 30_000)).headers.get("x-snapshot-cache")).toBe("MISS");
+  });
+
+  it("a TTL above 3,600 s is lowered to 3,600 s", async () => {
     settings({ snapshotTtl: { roster: 999_999 } });
+    await call("roster", "a1", "program=frc", T0);
     expect((await call("roster", "a1", "program=frc", T0 + 3_599_000)).headers.get("x-snapshot-cache")).toBe("HIT");
-    expect((await call("roster", "a1", "program=frc", T0 + 3_601_000)).headers.get("x-snapshot-cache")).toBe("REBUILD");
+    expect((await call("roster", "a1", "program=frc", T0 + 3_600_000)).headers.get("x-snapshot-cache")).toBe("MISS");
   });
 
   it("a rebuild shows a roster change made after the first build (and a HIT before it does not)", async () => {
@@ -330,15 +346,20 @@ describe("Refresh: at most one rebuild per 2 minutes per team and dataset", () =
     expect(r.headers.get("x-snapshot-cache")).toBe("REBUILD");
     expect(r.body.refreshWaitMs).toBeNull();
     expect(r.body.rows.map((m: { uid: string }) => m.uid)).toContain("a9");
-    const again = await call("roster", "a1", "program=frc&refresh=1", T0 + 121_000);
+    // KNOWN COST (T-085): a Refresh expires the tag, and Next applies that expiry again when the request ends, so the entry the Refresh just stored is expired too:
+    // the next request builds once more (a MISS) and from then on the copy holds and the throttle applies. Only a user-pressed, throttled Refresh pays it.
+    const next = await call("roster", "a1", "program=frc&refresh=1", T0 + 121_000);
+    expect(next.headers.get("x-snapshot-cache")).toBe("MISS");
+    const again = await call("roster", "a1", "program=frc&refresh=1", T0 + 122_000);
     expect(again.headers.get("x-snapshot-cache")).toBe("THROTTLED");
     expect(again.body.refreshWaitMs).toBe(119_000);
   });
-  it("a TTL that has already expired wins over the throttle (a 30 s TTL is stale at 40 s though a Refresh is still throttled)", async () => {
+  it("a TTL period that has passed is a plain MISS (a 30 s TTL is over at 40 s), also when a Refresh arrives with it; no expiry is made", async () => {
     settings({ snapshotTtl: { roster: 30 } });
     await call("roster", "a1", "program=frc", T0);
     const r = await call("roster", "a1", "program=frc&refresh=1", T0 + 40_000);
-    expect(r.headers.get("x-snapshot-cache")).toBe("REBUILD");
+    expect(r.headers.get("x-snapshot-cache")).toBe("MISS");
+    expect((await call("roster", "a1", "program=frc", T0 + 41_000)).headers.get("x-snapshot-cache")).toBe("HIT");
   });
   it("many teams pressing Refresh together cause one rebuild each, and one team's Refresh does not rebuild another's", async () => {
     await call("roster", "a1", "program=frc", T0);
@@ -482,9 +503,11 @@ describe("the meter: rebuilds count their documents, a hit reads none, and the r
     await call("roster", "a1", "program=frc", T0 + 1_000); // MISS
     await call("roster", "a1", "program=frc", T0 + 2_000); // HIT
     await call("roster", "a2", "program=frc", T0 + 3_000); // HIT
-    await call("roster", "a1", "program=frc", T0 + 130_000); // REBUILD
+    await call("roster", "a1", "program=frc", T0 + 130_000); // MISS (a new TTL period)
     const c = pendingSnapshotCountsForTests().roster;
-    expect(c).toMatchObject({ requests: 4, hits: 2, misses: 1, rebuilds: 1, rows: 8 });
+    // a new TTL period is a plain MISS now (T-085); a REBUILD is only a Refresh or a forced rebuild
+    expect(c).toMatchObject({ requests: 4, hits: 2, misses: 2, rows: 8 });
+    expect(c.rebuilds ?? 0).toBe(0);
     expect(c.bytes).toBeGreaterThan(400);
     const docs = pendingServerCountsForTests()["api~snapshot~roster"];
     // 4 pointer reads + 2 builds x 2 members

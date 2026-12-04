@@ -9,6 +9,7 @@ export const cacheCalls = { hits: 0, misses: 0 };
 export function resetFakeNextCache(): void {
   store.clear();
   revalidatedAt.clear();
+  pendingTags.clear();
   clock = 1;
   cacheCalls.hits = 0;
   cacheCalls.misses = 0;
@@ -31,7 +32,20 @@ export function unstable_cache<A extends unknown[], R>(fn: (...args: A) => Promi
   };
 }
 
+/** Tags expired during the current request: in Next the expiry is applied AGAIN at the end of the request (T-085), so entries stored later in the same request are expired too. */
+const pendingTags = new Set<string>();
+
 export function revalidateTag(tag: string): void {
   clock += 1;
   revalidatedAt.set(tag, clock);
+  pendingTags.add(tag);
+}
+
+/** Call when a request ends (tests do it after each call): applies the tag expiries made during the request to everything stored so far, like Next does. */
+export function settleRevalidations(): void {
+  for (const tag of pendingTags) {
+    clock += 1;
+    revalidatedAt.set(tag, clock);
+  }
+  pendingTags.clear();
 }
