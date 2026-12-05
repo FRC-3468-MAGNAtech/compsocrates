@@ -1,6 +1,6 @@
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { canAccessPage, defaultPageAccessConfig, setMemberPageState, type AccessUser } from "@/lib/page-access/access";
+import { canAccessPage, defaultPageAccessConfig, setMemberPageState, setOpenRestriction, type AccessUser } from "@/lib/page-access/access";
 
 // P26: the route guard. The path and the person are mocked; what is checked is the decision the guard makes for a direct URL
 // (the no-access screen, never an error or a blank page) and that open pages and unowned routes are never gated.
@@ -82,6 +82,34 @@ describe("PageGuard", () => {
     for (const path of ["/dashboard", "/match-list", "/scout", "/analytics", "/analytics/team-averages", "/practice-scouting", "/my-scouting", "/people", "/people/abc", "/profile", "/changelog", "/credits", "/account", "/team-settings", "/login"]) {
       expect(render(path), path).toContain("PAGE CONTENT");
     }
+  });
+
+  it("an open page an admin closed to the person's role is blocked at its URL, with no request offered (T-033)", () => {
+    config = setOpenRestriction(defaultPageAccessConfig(), "match-scout", "match-list", true);
+    const html = render("/match-list");
+    expect(html).toContain("have access to");
+    expect(html).toContain("turned this page off for your role");
+    expect(html).not.toContain("PAGE CONTENT");
+    expect(html).not.toContain("Request access");
+    // another role, an admin, and an explicit grant still open it; so does re-opening it
+    accessUser = person({ primaryRole: "lead-scout" });
+    expect(render("/match-list")).toContain("PAGE CONTENT");
+    accessUser = person({ isAdmin: true });
+    expect(render("/match-list")).toContain("PAGE CONTENT");
+    accessUser = person();
+    config = setMemberPageState(config, "u1", "match-list", "grant");
+    expect(render("/match-list")).toContain("PAGE CONTENT");
+    config = setOpenRestriction(config, "match-scout", "match-list", false);
+    expect(render("/match-list")).toContain("PAGE CONTENT");
+  });
+
+  it("a closable open page waits for the access doc (a skeleton, never a flash of the page); the always-on pages never wait", () => {
+    config = setOpenRestriction(defaultPageAccessConfig(), "match-scout", "match-list", true);
+    loaded = false;
+    const html = render("/match-list");
+    expect(html).not.toContain("PAGE CONTENT");
+    expect(html).not.toContain("have access to");
+    expect(render("/dashboard")).toContain("PAGE CONTENT");
   });
 
   it("holds a restricted page back (a skeleton, not the page and not the no-access screen) until the access doc has loaded", () => {
