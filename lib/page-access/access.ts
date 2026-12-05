@@ -1,4 +1,4 @@
-import { NEVER_RESTRICTED_ROLES, PAGES, RESTRICTABLE_OPEN_PAGES, RESTRICTED_PAGES, getPage, isRestrictableOpenPage, type PageDef } from "@/lib/page-access/pages";
+import { NEVER_RESTRICTED_ROLES, PAGES, RESTRICTABLE_OPEN_PAGES, ROLE_DEFAULT_OPEN_RESTRICTIONS, RESTRICTED_PAGES, getPage, isRestrictableOpenPage, type PageDef } from "@/lib/page-access/pages";
 import { ROLES, type RoleId } from "@/lib/roles";
 
 // P26: who can open a page. The ONE function behind the navigation, the route guard and the Admin Panel's preview;
@@ -23,6 +23,9 @@ export type MemberOverride = { grant: string[]; deny: string[] };
 export type AccessUser = { uid: string; isAdmin: boolean; isOwner?: boolean; primaryRole: RoleId; secondaryRoles: RoleId[] };
 
 const ROLE_IDS = ROLES.map((r) => r.id);
+
+/** The open pages closed to one role: what the config stores for it, else the role's built-in default (T-048: a guest starts with every restrictable open page closed). */
+export const openRestrictionsOf = (config: PageAccessConfig | null | undefined, role: RoleId): readonly string[] => config?.openRestrictions?.[role] ?? ROLE_DEFAULT_OPEN_RESTRICTIONS[role] ?? [];
 
 /** The grants the registry's `defaultRoles` imply, for every role. */
 export function defaultRoleGrants(): Record<RoleId, string[]> {
@@ -55,7 +58,8 @@ export function sanitizeOpenRestrictions(raw: unknown): Partial<Record<RoleId, s
   const stored = raw as Record<string, unknown>;
   for (const role of RESTRICTABLE_ROLE_IDS) {
     const ids = [...new Set(asIds(stored[role]))].filter(isRestrictableOpenPage).slice(0, MAX_OPEN_RESTRICTIONS_PER_ROLE);
-    if (ids.length > 0) out[role] = ids;
+    // An empty list is dropped (no restriction), except for a role that starts restricted: there it is the admin's "everything open".
+    if (ids.length > 0 || (Array.isArray(stored[role]) && role in ROLE_DEFAULT_OPEN_RESTRICTIONS)) out[role] = ids;
   }
   return out;
 }
@@ -116,7 +120,7 @@ export function explainAccess(user: AccessUser, pageId: string, config: PageAcce
   if (!page) return { allowed: false, source: "none", viaRoles: [] };
   if (user.isAdmin || user.isOwner) return { allowed: true, source: "admin", viaRoles: [] };
   if (page.access === "open") {
-    const closed = isRestrictableOpenPage(pageId) && rolesOf(user).every((role) => config?.openRestrictions?.[role]?.includes(pageId));
+    const closed = isRestrictableOpenPage(pageId) && rolesOf(user).every((role) => openRestrictionsOf(config, role).includes(pageId));
     if (!closed) return { allowed: true, source: "open", viaRoles: [] };
     if (config?.memberOverrides[user.uid]?.grant.includes(pageId)) return { allowed: true, source: "grant", viaRoles: [] };
     return { allowed: false, source: "restricted", viaRoles: [] };
@@ -155,10 +159,11 @@ export function setRoleGrant(config: PageAccessConfig, role: RoleId, pageId: str
 /** Closes an open page to one role (`restricted` true) or re-opens it. Refuses what can never be closed: an always-on page, the Admin Panel, a restricted page, an admin or owner id. */
 export function setOpenRestriction(config: PageAccessConfig, role: RoleId, pageId: string, restricted: boolean): PageAccessConfig {
   if (!isRestrictableOpenPage(pageId) || NEVER_RESTRICTED_ROLES.includes(role) || !ROLE_IDS.includes(role)) return config;
-  const current = config.openRestrictions?.[role] ?? [];
+  const current = openRestrictionsOf(config, role);
   const next = restricted ? [...new Set([...current, pageId])] : current.filter((id) => id !== pageId);
   const openRestrictions = { ...config.openRestrictions };
-  if (next.length > 0) openRestrictions[role] = next;
+  // A role that starts restricted keeps an empty list ("all open"); otherwise an empty list is no entry at all.
+  if (next.length > 0 || role in ROLE_DEFAULT_OPEN_RESTRICTIONS) openRestrictions[role] = next;
   else delete openRestrictions[role];
   const base: PageAccessConfig = { roleGrants: config.roleGrants, memberOverrides: config.memberOverrides };
   return Object.keys(openRestrictions).length > 0 ? { ...base, openRestrictions } : base;
@@ -167,7 +172,7 @@ export function setOpenRestriction(config: PageAccessConfig, role: RoleId, pageI
 /** How many pages beyond the always-on ones (and the Admin Panel) a role opens. 0 means the role reaches only the always-on pages: the screen warns, but allows it. */
 export function rolePageCount(config: PageAccessConfig, role: RoleId): number {
   const restricted = RESTRICTED_PAGES.filter((p) => (config.roleGrants[role] ?? []).includes(p.id)).length;
-  const open = RESTRICTABLE_OPEN_PAGES.filter((p) => !config.openRestrictions?.[role]?.includes(p.id)).length;
+  const open = RESTRICTABLE_OPEN_PAGES.filter((p) => !openRestrictionsOf(config, role).includes(p.id)).length;
   return restricted + open;
 }
 
@@ -219,7 +224,7 @@ export function samePageAccess(a: PageAccessConfig, b: PageAccessConfig): boolea
       o: Object.keys(c.memberOverrides)
         .sort()
         .map((uid) => [uid, [...c.memberOverrides[uid].grant].sort(), [...c.memberOverrides[uid].deny].sort()]),
-      r: ROLE_IDS.map((r) => [...(c.openRestrictions?.[r] ?? [])].sort()),
+      r: ROLE_IDS.map((r) => [...openRestrictionsOf(c, r)].sort()),
     });
   return norm(a) === norm(b);
 }

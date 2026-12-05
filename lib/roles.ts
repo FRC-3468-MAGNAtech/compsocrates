@@ -8,7 +8,8 @@ export type RoleId =
   | "team-coach"
   | "team-mentor"
   | "media"
-  | "judge-awards";
+  | "judge-awards"
+  | "guest";
 
 export type Role = {
   id: RoleId;
@@ -36,6 +37,8 @@ export const ROLES: Role[] = [
   { id: "team-mentor", label: "Team Mentor", className: "bg-teal-500/15 text-teal-300 border border-teal-400/30" },
   { id: "media", label: "Media", className: "bg-pink-500/15 text-pink-300 border border-pink-400/30" },
   { id: "judge-awards", label: "Judge Awards", className: "bg-lime-500/15 text-lime-300 border border-lime-400/30" },
+  // T-048: a visitor's practice-only account. It reaches Practice Scouting and the Guest Scout Accuracy page and nothing else (see ROLE_DEFAULT_OPEN_RESTRICTIONS in lib/page-access/pages.ts).
+  { id: "guest", label: "Guest Scout", className: "bg-slate-500/15 text-slate-300 border border-slate-400/30" },
 ];
 
 export const DEFAULT_ROLE_ID: RoleId = "match-scout";
@@ -53,13 +56,13 @@ const ROLE_IDS: readonly string[] = ROLES.map((r) => r.id);
  */
 export const COACH_LEVEL_ROLE_IDS: readonly RoleId[] = ["team-coach", "team-mentor"];
 
-/** True for one of the ten canonical role ids. */
+/** True for one of the eleven canonical role ids. */
 export function isRoleId(value: unknown): value is RoleId {
   return typeof value === "string" && ROLE_IDS.includes(value);
 }
 
 /**
- * CS `normalizeLegacyRole` (app/utils/roles.ts): the ten canonical ids (nine from CS plus Team Mentor) pass through; the legacy values CS data still
+ * CS `normalizeLegacyRole` (app/utils/roles.ts): the canonical ids (nine from CS plus Team Mentor and Guest Scout) pass through; the legacy values CS data still
  * holds (`coach`, `scout`, `lead_scout`, `lead_strategist`, `pit_scout`, `judge_awards`) map to their canonical id;
  * anything else is a Match Scout.
  */

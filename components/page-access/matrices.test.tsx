@@ -39,7 +39,10 @@ describe("Roles chart", () => {
     const html = roles(frc);
     expect(html).toContain("Open to everyone by default");
     const cell = (h: string, role: string, page: string) => h.match(new RegExp(`<button[^>]*data-testid="matrix-${role}-${page}"[^>]*>`))?.[0] ?? "";
-    for (const r of ROLES) expect(cell(html, r.id, "match-list")).toContain('aria-checked="true"');
+    for (const r of ROLES.filter((x) => x.id !== "guest")) expect(cell(html, r.id, "match-list")).toContain('aria-checked="true"');
+    // A guest starts with every open page it may be closed out of unticked (T-048), but the always-on ones stay ticked.
+    expect(cell(html, "guest", "match-list")).toContain('aria-checked="false"');
+    expect(cell(html, "guest", "dashboard")).toContain('aria-checked="true"');
     const closed = roles(frc, setOpenRestriction(defaultPageAccessConfig(), "media", "match-list", true));
     expect(cell(closed, "media", "match-list")).toContain('aria-checked="false"');
     expect(cell(closed, "team-coach", "match-list")).toContain('aria-checked="true"');

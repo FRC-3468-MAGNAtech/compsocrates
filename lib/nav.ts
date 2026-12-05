@@ -53,6 +53,7 @@ export const mainNav: NavItem[] = [
   { id: "analytics", href: "/analytics", label: "Analytics", icon: BarChart3, matchPrefix: true },
   { id: "practice-scouting", href: "/practice-scouting", label: "Practice Scouting", icon: FlaskConical },
   { id: "scout-accuracy", href: "/scout-accuracy", label: "Scout Accuracy", icon: Target },
+  { id: "guest-scout-accuracy", href: "/scout-accuracy/guests", label: "Guest Scout Accuracy", icon: Target },
   { id: "my-scouting", href: "/my-scouting", label: "My Scouting", icon: UserCircle },
   { id: "judge-book", href: "/judge-book", label: "Judge Book", icon: BookOpen, matchPrefix: true },
   { id: "people", href: "/people", label: "People", icon: Users },

@@ -320,8 +320,8 @@ describe("dashboard widgets render against every data shape", () => {
       const data = makeData(role, "loading");
       for (const w of dashboardRegistry[role]) {
         // sub-ins: its data comes from its own listener (mocked above, always loaded), so it cannot show the provider's loading state
-        // announcements, judge-book: same (their own mocked listeners)
-        if (w.id.endsWith("-soon") || w.id === "team-lookup" || w.id === "sub-ins" || w.id === "announcements" || w.id === "judge-book") continue;
+        // announcements, judge-book: same (their own mocked listeners); guest-practice (T-048) is a static card that reads nothing
+        if (w.id === "guest-practice" || w.id.endsWith("-soon") || w.id === "team-lookup" || w.id === "sub-ins" || w.id === "announcements" || w.id === "judge-book") continue;
         const html = render(data, w.render());
         // A few widgets are interactive shells that stay usable while loading (e.g. the lookup box) — everything else must skeleton.
         expect(html.includes('aria-busy="true"'), `${role}/${w.id} should show a skeleton while loading`).toBe(true);

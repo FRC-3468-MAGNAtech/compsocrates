@@ -47,6 +47,7 @@ import {
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { cleanGuestName } from "@/lib/scout-stats/guests";
 import { LoadError } from "@/components/practice/load-error";
 import { describeFirestoreError, type FirestoreFailure } from "@/lib/firestore-errors";
 
@@ -81,8 +82,10 @@ function PracticeScoutingContent() {
   // No team (memberships ON): solo practice on the shared official matches, private to the person. No live scouting, no lobbies, no team reads.
   const { personal } = usePersonalMode();
   const features = useProgramConfig().connection.features;
-  const liveConnected = features.live && !personal;
-  const lobbyConnected = features.lobby && !personal;
+  // T-048: a guest account practices solo only (no live scouting, no lobbies) and types its own name first.
+  const isGuest = profile?.primaryRole === "guest";
+  const liveConnected = features.live && !personal && !isGuest;
+  const lobbyConnected = features.lobby && !personal && !isGuest;
   // A program with its own session store: one game, solo practice only, no member-matching reads, a library without video entry yet.
   const ownStore = useProgramData()?.practice != null;
   const usePlaceholder = (team?.usePlaceholderVideo ?? false) || ownStore || personal;
@@ -107,6 +110,8 @@ function PracticeScoutingContent() {
   const [liveViewResultsId, setLiveViewResultsId] = useState<string | undefined>(undefined);
   const [lobbyId, setLobbyId] = useState<string | undefined>(undefined);
   const [joinCode, setJoinCode] = useState("");
+  const [guestNameText, setGuestNameText] = useState("");
+  const [guestName, setGuestName] = useState<string | null>(null);
 
   const { lobbyId: myActiveLobbyId, loaded: lobbyLoaded } = useMyActiveLobbyId(user?.uid ?? null, teamId);
   const { loaded: presenceLoaded } = useTeamActiveLiveScouts(teamId);
@@ -168,7 +173,8 @@ function PracticeScoutingContent() {
     try {
       const sessionId = await claimSessionId(teamId ?? "", user.uid, "solo", 5, program);
       await updatePracticeSession(sessionId, {
-        scoutName: profile?.name || user.displayName || (user.email ?? "").split("@")[0] || "Scout",
+        // A guest's name is the one typed on this page, never the shared account's profile name.
+        scoutName: isGuest ? (guestName ?? "Guest") : profile?.name || user.displayName || (user.email ?? "").split("@")[0] || "Scout",
         seasonId,
         mode,
         // the alliance's own difficulty (null when its match has no official score yet); the one chosen when a single difficulty was picked
@@ -256,8 +262,38 @@ function PracticeScoutingContent() {
     return <div className="glass-card h-64 animate-pulse" />;
   }
 
+  // A guest account types its name before anything else (required, empty at the start, never prefilled): one shared sign-in can serve many visitors.
+  if (isGuest && guestName === null && step === "season") {
+    const typed = cleanGuestName(guestNameText);
+    return (
+      <div className="flex flex-col gap-4 pb-4" data-testid="guest-name-gate">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Practice Scouting</h1>
+          <p className="text-sm text-[var(--muted-foreground)]">Type your name so your practice scores are yours. Anyone who types the same name is counted as the same person.</p>
+        </div>
+        <GlassPanel className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 text-xs text-[var(--muted-foreground)]">
+            Your name
+            <Input value={guestNameText} maxLength={40} autoComplete="off" onChange={(e) => setGuestNameText(e.target.value)} className="w-64" data-testid="guest-name-input" />
+          </label>
+          <Button className="min-h-11" disabled={typed === ""} onClick={() => setGuestName(typed)} data-testid="guest-name-continue">
+            Continue
+          </Button>
+        </GlassPanel>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-4 pb-4">
+      {isGuest && guestName !== null && step === "season" && (
+        <p className="text-xs text-[var(--muted-foreground)]" data-testid="guest-name-shown">
+          Scouting as <span className="font-medium text-[var(--foreground)]">{guestName}</span>.{" "}
+          <button type="button" className="underline" onClick={() => { setGuestName(null); setGuestNameText(""); }}>
+            Not you?
+          </button>
+        </p>
+      )}
       {step === "season" && (
         <>
           <div>

@@ -56,6 +56,8 @@ export const PAGES: PageDef[] = [
   // CS gated both of these to team-coach (`canAccessForm("accuracy-verification")`); the longer routes win over the open `/analytics`.
   { id: "accuracy-verification", title: "Accuracy Verification", routes: ["/analytics/accuracy-verification", "/analytics/accuracy-compare"], access: "restricted", defaultRoles: ["team-coach", "team-mentor"] },
   { id: "scout-accuracy", title: "Scout Accuracy", routes: ["/scout-accuracy"], access: "restricted", defaultRoles: ["lead-scout", "team-coach", "team-mentor"] },
+  // T-048: the guests' own leaderboard. A longer route than Scout Accuracy's, so it is its own page: a guest opens this one and not the team's accuracy page.
+  { id: "guest-scout-accuracy", title: "Guest Scout Accuracy", routes: ["/scout-accuracy/guests"], access: "restricted", defaultRoles: ["guest", "lead-scout", "team-coach", "team-mentor"] },
   { id: "assignments", title: "Assignments", routes: ["/assignments"], access: "restricted", defaultRoles: ["lead-scout"] },
   { id: "event-selection", title: "Event Selection", routes: ["/event"], access: "restricted", defaultRoles: ["lead-scout", "lead-strategist", "team-coach", "team-mentor"] },
   { id: "team-management", title: "Team Management", routes: ["/team-management"], access: "restricted", defaultRoles: ["team-coach", "team-mentor"] },
@@ -83,6 +85,13 @@ export const isAlwaysOnPage = (id: string): boolean => id in ALWAYS_ON_PAGES;
 /** Open pages an admin may close to a role (stored as `openRestrictions`). */
 export const RESTRICTABLE_OPEN_PAGES: PageDef[] = PAGES.filter((p) => p.access === "open" && !isAlwaysOnPage(p.id));
 const RESTRICTABLE_IDS = new Set(RESTRICTABLE_OPEN_PAGES.map((p) => p.id));
+
+/**
+ * T-048: open pages that are CLOSED to a role until an admin opens them, the reverse of the usual "open to everyone" rule. A guest account is for practice scouting only:
+ * every restrictable open page starts closed to it (Dashboard, Practice Scouting, Changelog, Credits and Account Settings stay open: they are always-on). Read only where
+ * the stored page-access document has no entry for the role; once an admin edits it, what is stored wins (an empty stored list means "all open").
+ */
+export const ROLE_DEFAULT_OPEN_RESTRICTIONS: Readonly<Partial<Record<RoleId, readonly string[]>>> = { guest: RESTRICTABLE_OPEN_PAGES.map((p) => p.id) };
 export const isRestrictableOpenPage = (id: string): boolean => RESTRICTABLE_IDS.has(id);
 
 /** Role ids that can never be restricted, whatever is stored (admins and owners are flags today; this keeps it true if either ever becomes a role id). */

@@ -191,7 +191,7 @@ service cloud.firestore {
     // The restricted pages that can be requested (the ids in lib/page-access/pages.ts; keep in sync).
     function requestablePageIds() {
       return ['lead-scout-form', 'pit-scout-form', 'team-strategy-form', 'match-strategy-form', 'drive-reflection-form',
-              'helper-form', 'scout-status', 'accuracy-verification', 'scout-accuracy', 'assignments', 'event-selection', 'team-management'];
+              'helper-form', 'scout-status', 'accuracy-verification', 'scout-accuracy', 'assignments', 'event-selection', 'team-management', 'guest-scout-accuracy'];
     }
 
     // Session 6: the optional `openRestrictions` map (role id -> list of OPEN page ids that role is closed out of). Rules never gated open pages, so this is a
@@ -203,10 +203,10 @@ service cloud.firestore {
 
     function validOpenRestrictions(m) {
       return m is map
-        && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards'])
+        && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest'])
         && openRestrictionListOk(m, 'match-scout') && openRestrictionListOk(m, 'pit-scout') && openRestrictionListOk(m, 'pit-team')
         && openRestrictionListOk(m, 'drive-team') && openRestrictionListOk(m, 'lead-scout') && openRestrictionListOk(m, 'lead-strategist')
-        && openRestrictionListOk(m, 'team-coach') && openRestrictionListOk(m, 'team-mentor') && openRestrictionListOk(m, 'media') && openRestrictionListOk(m, 'judge-awards');
+        && openRestrictionListOk(m, 'team-coach') && openRestrictionListOk(m, 'team-mentor') && openRestrictionListOk(m, 'media') && openRestrictionListOk(m, 'judge-awards') && openRestrictionListOk(m, 'guest');
     }
 
     function validPageAccessDoc(d) {
@@ -1148,7 +1148,7 @@ service cloud.firestore {
       // FIX1: the ids in lib/roles.ts's ROLES — keep in sync when a role is added.
       function ftc_validRoleIds() {
         return ['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout',
-                'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards'];
+                'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest'];
       }
 
       // FIX1: a team can have several active events. `activeEventCode` stays
@@ -1252,7 +1252,7 @@ service cloud.firestore {
       // P26: the restricted pages that can be requested (the ids in lib/page-access/pages.ts; keep in sync).
       function ftc_requestablePageIds() {
         return ['lead-scout-form', 'pit-scout-form', 'team-strategy-form', 'match-strategy-form', 'drive-reflection-form',
-                'helper-form', 'scout-status', 'accuracy-verification', 'scout-accuracy', 'assignments', 'event-selection', 'team-management'];
+                'helper-form', 'scout-status', 'accuracy-verification', 'scout-accuracy', 'assignments', 'event-selection', 'team-management', 'guest-scout-accuracy'];
       }
 
       // Session 6: the same optional `openRestrictions` check as the root `validOpenRestrictions` (client-side control; the rules keep the doc well-formed).
@@ -1262,10 +1262,10 @@ service cloud.firestore {
 
       function ftc_validOpenRestrictions(m) {
         return m is map
-          && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards'])
+          && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest'])
           && ftc_openRestrictionListOk(m, 'match-scout') && ftc_openRestrictionListOk(m, 'pit-scout') && ftc_openRestrictionListOk(m, 'pit-team')
           && ftc_openRestrictionListOk(m, 'drive-team') && ftc_openRestrictionListOk(m, 'lead-scout') && ftc_openRestrictionListOk(m, 'lead-strategist')
-          && ftc_openRestrictionListOk(m, 'team-coach') && ftc_openRestrictionListOk(m, 'team-mentor') && ftc_openRestrictionListOk(m, 'media') && ftc_openRestrictionListOk(m, 'judge-awards');
+          && ftc_openRestrictionListOk(m, 'team-coach') && ftc_openRestrictionListOk(m, 'team-mentor') && ftc_openRestrictionListOk(m, 'media') && ftc_openRestrictionListOk(m, 'judge-awards') && ftc_openRestrictionListOk(m, 'guest');
       }
 
       function ftc_validPageAccessDoc(d) {

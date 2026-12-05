@@ -21,7 +21,7 @@ import {
 export const ALLOW_ROLE_CHOICE_FIELD = "allowMemberRoleChoice";
 
 /** Roles a joiner may ask for, and an approval may grant from a request. Admin and owner are FLAGS, not roles, and a request never carries them. The coach role is also left out: the program's legacy coach value is an admin value in the rules. The Team Mentor (same permissions as the coach, T-049) is left out too, so a joiner cannot pick a role that opens Team Management. */
-export const NON_REQUESTABLE_ROLES: readonly string[] = ["team-coach", "team-mentor"];
+export const NON_REQUESTABLE_ROLES: readonly string[] = ["team-coach", "team-mentor", "guest"];
 
 export function isRequestableRole(value: unknown): value is RoleId {
   return isRoleId(value) && !NON_REQUESTABLE_ROLES.includes(value);

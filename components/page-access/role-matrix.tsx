@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronRight, Lock } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { rolePageCount, type PageAccessConfig } from "@/lib/page-access/access";
+import { openRestrictionsOf, rolePageCount, type PageAccessConfig } from "@/lib/page-access/access";
 import { filterGroups, type AccessPageGroup } from "@/lib/page-access/page-list";
 import { ROLES, type RoleId } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -119,7 +119,7 @@ export function RoleMatrix({ config, groups, onToggle, onToggleOpen, disabled, h
                         ) : (
                           ROLES.map((r) => {
                             const locked = row.kind === "always";
-                            const checked = row.kind === "restricted" ? (config.roleGrants[r.id] ?? []).includes(row.id) : locked ? true : !config.openRestrictions?.[r.id]?.includes(row.id);
+                            const checked = row.kind === "restricted" ? (config.roleGrants[r.id] ?? []).includes(row.id) : locked ? true : !openRestrictionsOf(config, r.id).includes(row.id);
                             return (
                               <td key={r.id} className="px-2 py-1.5 text-center">
                                 <Checkbox

@@ -12,6 +12,7 @@ import { AttendanceWidget, EventOverviewWidget, InterventionWidget, ScoutingHeal
 import { JudgeBookWidget, StrengthBulletsWidget, TeamSummaryWidget } from "@/components/dashboard/widgets/judge";
 import { SubInRequestsWidget } from "@/components/dashboard/widgets/sub-ins";
 import { AnnouncementsWidget } from "@/components/dashboard/widgets/announcements";
+import { GuestPracticeWidget } from "@/components/dashboard/widgets/guest";
 import type { DashboardWidget } from "@/lib/dashboard/types";
 import type { RoleId } from "@/lib/roles";
 
@@ -108,4 +109,7 @@ export const dashboardRegistry: Record<RoleId, DashboardWidget[]> = {
     { id: "strengths", title: "Our strengths", size: "medium", render: () => <StrengthBulletsWidget /> },
     { id: "judge-book", title: "Judge Book", size: "small", render: () => <JudgeBookWidget /> },
   ],
+
+  // T-048: a guest account is for practice scouting only.
+  guest: [{ id: "guest-practice", title: "Practice Scouting", size: "medium", render: () => <GuestPracticeWidget /> }],
 };

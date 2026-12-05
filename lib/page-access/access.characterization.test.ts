@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accessiblePages, canAccessPage, explainAccess, parsePageAccess, setMemberPageState, type AccessUser, type PageAccessConfig } from "./access";
-import { PAGES } from "./pages";
+import { PAGES, isAlwaysOnPage } from "./pages";
 import { PROGRAMS, isUnavailableInProgram } from "@/config/programs";
 import type { ProgramId } from "@/config/programs/types";
 import { canShowPage } from "@/lib/sidebar/resolve";
@@ -21,20 +21,23 @@ const ROLE_PAGES: Record<RoleId, string[]> = {
   "pit-scout": ["pit-scout-form", "helper-form"],
   "pit-team": ["helper-form"],
   "drive-team": ["drive-reflection-form"],
-  "lead-scout": ["lead-scout-form", "scout-status", "scout-accuracy", "assignments", "event-selection"],
+  "lead-scout": ["lead-scout-form", "scout-status", "scout-accuracy", "guest-scout-accuracy", "assignments", "event-selection"],
   "lead-strategist": ["team-strategy-form", "match-strategy-form", "event-selection"],
-  "team-coach": ["accuracy-verification", "scout-status", "scout-accuracy", "event-selection", "team-management"],
+  "team-coach": ["accuracy-verification", "scout-status", "scout-accuracy", "guest-scout-accuracy", "event-selection", "team-management"],
   // T-049: a Team Mentor opens exactly what a Team Coach opens.
-  "team-mentor": ["accuracy-verification", "scout-status", "scout-accuracy", "event-selection", "team-management"],
+  "team-mentor": ["accuracy-verification", "scout-status", "scout-accuracy", "guest-scout-accuracy", "event-selection", "team-management"],
   media: [],
   "judge-awards": [],
+  // T-048: a guest starts with every restrictable open page closed (ROLE_DEFAULT_OPEN_RESTRICTIONS), and opens its own accuracy page.
+  guest: ["guest-scout-accuracy"],
 };
 
 describe("characterization: effective access per role (no config, empty config, defaults)", () => {
   const empty: PageAccessConfig = { roleGrants: {}, memberOverrides: {} };
   for (const role of ROLES) {
     it(`${role.id}: open pages plus ${ROLE_PAGES[role.id].length} restricted`, () => {
-      const expected = new Set([...OPEN, ...ROLE_PAGES[role.id]]);
+      // A guest starts with every restrictable open page closed (T-048): only the always-on pages stay open to it.
+      const expected = new Set([...(role.id === "guest" ? OPEN.filter(isAlwaysOnPage) : OPEN), ...ROLE_PAGES[role.id]]);
       for (const cfg of [undefined, null, empty, parsePageAccess(undefined), parsePageAccess({})]) {
         expect(new Set(ids(user({ primaryRole: role.id }), cfg))).toEqual(expected);
       }
@@ -44,7 +47,7 @@ describe("characterization: effective access per role (no config, empty config, 
 
 describe("characterization: page types", () => {
   it("an open page is open to every role, with source 'open'", () => {
-    for (const role of ROLES) expect(explainAccess(user({ primaryRole: role.id }), "match-list", null)).toEqual({ allowed: true, source: "open", viaRoles: [] });
+    for (const role of ROLES.filter((r) => r.id !== "guest")) expect(explainAccess(user({ primaryRole: role.id }), "match-list", null)).toEqual({ allowed: true, source: "open", viaRoles: [] });
   });
   it("a role-gated page: allowed through the role (source 'role'), a secondary role counts", () => {
     expect(explainAccess(user({ primaryRole: "team-coach" }), "team-management", null)).toEqual({ allowed: true, source: "role", viaRoles: ["team-coach"] });
