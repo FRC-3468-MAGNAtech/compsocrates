@@ -100,15 +100,16 @@ export const BIOBUZZ_CONFIG = {
 
   /**
    * Hive, Flower and Garden are scored by the alliance, so only one scout per alliance records each (see `lib/forms/alliance-role.ts`). Two scouts, two roles:
-   * the Hive scout records Tip Hive (auto and teleop); the Garden scout records Garden and Flower. The other role's fields are stored absent.
+   * the Hive scout records Tip Hive (auto and teleop) and Flower; the Garden scout records Garden (owner decision 2026-12-05, T-066: Flower moved from the
+   * Garden scout to the Hive scout). The other role's fields are stored absent. Entries stored before the move keep their values: a present value always counts.
    */
   allianceRoles: [
-    { id: "hive", label: "Hive", fieldKeys: ["autoTipHive", "teleTipHive"] },
-    { id: "garden", label: "Garden", fieldKeys: ["flowerBottomNectar", "flowerPollenNectar", "gardenPollenNectar"] },
+    { id: "hive", label: "Hive", fieldKeys: ["autoTipHive", "teleTipHive", "flowerBottomNectar", "flowerPollenNectar"] },
+    { id: "garden", label: "Garden", fieldKeys: ["gardenPollenNectar"] },
   ],
 
   /**
-   * The Robot Radar: five axes from the fields above. Auto and Endgame are the robot's own points (Leave and Park out of 8, Park out of 5). Hive and
+   * The Robot Radar: five axes from the fields above. Auto and Endgame are the robot's own points (Leave and Park out of 8, Park out of 5). Hive (with Flower) and
    * Garden are ALLIANCE objectives (one scout per alliance records them): each is the mean over the entries that recorded it, relative to the best team,
    * and labelled as an alliance stat. Reliability is the share of matches with none of the reliability incidents (died, never started, disabled, ...).
    * There is no Agility axis (no lead-scout skill rating exists for this program) and no climb box plot (no climb).
@@ -116,8 +117,8 @@ export const BIOBUZZ_CONFIG = {
   radar: {
     axes: [
       { key: "auto", label: "Auto", full: "Auto (Leave and Park)", help: "Average autonomous Leave and Park points, out of 8.", metric: { kind: "points", fieldKeys: ["autoLeave", "autoPark"], scale: { max: 8 } } },
-      { key: "hive", label: "Hive", full: "Hive points", help: "Average Tip Hive points of the alliance, over the matches where the Hive was recorded, relative to the best team.", alliance: true, metric: { kind: "points", fieldKeys: ["autoTipHive", "teleTipHive"], scale: "best" } },
-      { key: "garden", label: "Garden", full: "Garden and Flower points", help: "Average Flower and Garden points of the alliance, over the matches where they were recorded, relative to the best team.", alliance: true, metric: { kind: "points", fieldKeys: ["flowerBottomNectar", "flowerPollenNectar", "gardenPollenNectar"], scale: "best" } },
+      { key: "hive", label: "Hive", full: "Hive and Flower points", help: "Average Tip Hive and Flower points of the alliance, over the matches where they were recorded, relative to the best team.", alliance: true, metric: { kind: "points", fieldKeys: ["autoTipHive", "teleTipHive", "flowerBottomNectar", "flowerPollenNectar"], scale: "best" } },
+      { key: "garden", label: "Garden", full: "Garden points", help: "Average Garden points of the alliance, over the matches where they were recorded, relative to the best team.", alliance: true, metric: { kind: "points", fieldKeys: ["gardenPollenNectar"], scale: "best" } },
       { key: "reliability", label: "Reliability", full: "Reliability", help: "Share of matches with no died, never started, disabled, recovered-from-freeze or tipped-over incident.", metric: { kind: "clean" } },
       { key: "endgame", label: "Endgame", full: "Endgame Park", help: "How often the robot parked in the endgame, scaled to 10.", metric: { kind: "points", fieldKeys: ["endgamePark"], scale: { max: 5 } } },
     ],

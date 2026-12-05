@@ -41,7 +41,7 @@ import { fieldWithRole } from "@/lib/forms/meta";
 import { visibleFieldKeys } from "@/lib/forms/visibility";
 import { AlliancePointersPanel } from "@/components/scout/alliance-pointers-panel";
 import { allianceOfTeam, pointerField, readPointersPreference, withoutPointerDetail, withPointerTotal, writePointersPreference } from "@/lib/forms/alliance-pointers";
-import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleLabel, applyAllianceRole, hasAllianceRoles } from "@/lib/forms/alliance-role";
+import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleLabel, allianceRoleObjectives, applyAllianceRole, hasAllianceRoles, joinObjectives } from "@/lib/forms/alliance-role";
 import { isSystemField, type FormValue, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import type { EventInfo } from "@/lib/events/types";
@@ -758,10 +758,14 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
 
   // T-063: the role note is not part of the Team Number field (that sits in one half-width column of the Scout Name / Team Number row): it is shown under the
   // whole row, across the full width of the form (see `renderBlocks`).
+  // T-062: names what this scout records and what the other scout records (for example "Hive and Flower", then "Garden"); falls back to the role label and "the rest".
+  const roleObjectives = role ? allianceRoleObjectives(schema, role) : null;
   const roleNote = role ? (
     <p role="status" data-testid="alliance-role" className="text-sm font-semibold">
-      You are scouting: {allianceRoleLabel(schema, role)}
-      <span className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">The other scout on your alliance records the rest.</span>
+      You are scouting: {roleObjectives && roleObjectives.mine.length > 0 ? joinObjectives(roleObjectives.mine) : allianceRoleLabel(schema, role)}
+      <span className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">
+        {roleObjectives && roleObjectives.others.length > 0 ? `The other scout on your alliance records ${joinObjectives(roleObjectives.others)}.` : "The other scout on your alliance records the rest."}
+      </span>
     </p>
   ) : null;
   const isTeamField = (f: FormField) => f.type === "teamPicker" && isSystemField(f);

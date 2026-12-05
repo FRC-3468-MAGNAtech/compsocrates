@@ -79,8 +79,8 @@ describe("who may import", () => {
 
 describe("a valid file", () => {
   const entries = [
-    stored("hive", { teleTipHive: 2, autoLeave: true }, { teamNumber: 100, matchNumber: 1, scoutName: "Ada" }),
-    stored("garden", { gardenPollenNectar: 10, flowerPollenNectar: 3 }, { teamNumber: 200, matchNumber: 1, scoutName: "Bo" }),
+    stored("hive", { teleTipHive: 2, autoLeave: true, flowerPollenNectar: 3 }, { teamNumber: 100, matchNumber: 1, scoutName: "Ada" }),
+    stored("garden", { gardenPollenNectar: 10 }, { teamNumber: 200, matchNumber: 1, scoutName: "Bo" }),
   ];
 
   it("previews the counts, writes under stable ids with the marker, and the result summary adds up", async () => {
@@ -103,8 +103,8 @@ describe("a valid file", () => {
     const { port, docs } = memoryPort();
     await runCsvImport({ port, importer: admin, teamId: "t1", uid: "u", plan, buildInput: buildInput() });
     const [hive, garden] = asEntries(docs);
-    const GARDEN = ["flowerBottomNectar", "flowerPollenNectar", "gardenPollenNectar"];
-    const HIVE = ["autoTipHive", "teleTipHive"];
+    const GARDEN = ["gardenPollenNectar"];
+    const HIVE = ["autoTipHive", "teleTipHive", "flowerBottomNectar", "flowerPollenNectar"]; // T-066: Flower is recorded by the Hive scout
     for (const k of GARDEN) expect(k in (hive.values as FormValues)).toBe(false);
     for (const k of HIVE) expect(k in (garden.values as FormValues)).toBe(false);
     expect((hive.values as FormValues).allianceRole).toBe("hive");

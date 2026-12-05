@@ -16,17 +16,20 @@ import {
   ALLIANCE_ROLE_KEY,
   allianceRoleFor,
   allianceRoleIds,
+  allianceRoleObjectives,
   applyAllianceRole,
   assignAllianceRole,
   hashSeed,
+  joinObjectives,
   reconcileRoleAfterEdit,
   roleSeedText,
 } from "@/lib/forms/alliance-role";
 
 const form = buildFtcGameForm(FTC_GAME_DEFINITIONS.BIOBUZZ);
 const ROLES = ["hive", "garden"];
-const HIVE_KEYS = ["autoTipHive", "teleTipHive"];
-const GARDEN_KEYS = ["flowerBottomNectar", "flowerPollenNectar", "gardenPollenNectar"];
+// T-066 (2026-12-05): the Hive scout records Flower too; the Garden scout records Garden only.
+const HIVE_KEYS = ["autoTipHive", "teleTipHive", "flowerBottomNectar", "flowerPollenNectar"];
+const GARDEN_KEYS = ["gardenPollenNectar"];
 
 /** Values of a BIOBUZZ entry as the scout form stores them: defaults, the scout's counts, then the role applied (the other role's fields absent). */
 function scouted(role: string | null, counts: Record<string, number | boolean> = {}): FormValues {
@@ -106,6 +109,19 @@ describe("role assignment", () => {
   });
 });
 
+describe("the Pre-Match role note names the objectives (T-062)", () => {
+  it("the Hive scout records Hive and Flower; the other scout records Garden", () => {
+    expect(allianceRoleObjectives(form, "hive")).toEqual({ mine: ["Hive", "Flower"], others: ["Garden"] });
+    expect(allianceRoleObjectives(form, "garden")).toEqual({ mine: ["Garden"], others: ["Hive", "Flower"] });
+  });
+  it("joins a list the way the note reads it", () => {
+    expect(joinObjectives([])).toBe("");
+    expect(joinObjectives(["Garden"])).toBe("Garden");
+    expect(joinObjectives(["Hive", "Flower"])).toBe("Hive and Flower");
+    expect(joinObjectives(["Hive", "Flower", "Garden"])).toBe("Hive, Flower and Garden");
+  });
+});
+
 describe("storing absent, not zero", () => {
   it("removes the other role's fields and keeps the role, even through a draft restore (normalizeValues)", () => {
     const hive = scouted("hive", { teleTipHive: 2 });
@@ -133,12 +149,12 @@ describe("storing absent, not zero", () => {
 
 describe("scoring with absent values", () => {
   it("counts only the recorded role's points, and the two robots of an alliance add up to each objective once", () => {
-    const hiveRobot = scouted("hive", { autoLeave: true, autoTipHive: 1, teleTipHive: 2 });
-    const gardenRobot = scouted("garden", { autoLeave: true, gardenPollenNectar: 10, flowerPollenNectar: 3, flowerBottomNectar: true });
+    const hiveRobot = scouted("hive", { autoLeave: true, autoTipHive: 1, teleTipHive: 2, flowerPollenNectar: 3, flowerBottomNectar: true });
+    const gardenRobot = scouted("garden", { autoLeave: true, gardenPollenNectar: 10, flowerPollenNectar: 3, flowerBottomNectar: true }); // the Flower values are hidden by the Garden role
     const hive = calculateScore(form, hiveRobot);
     const garden = calculateScore(form, gardenRobot);
-    expect(hive.total).toBe(3 + 20 + 40); // leave + auto hive + tele hive
-    expect(garden.total).toBe(3 + 10 + 6 + 5);
+    expect(hive.total).toBe(3 + 20 + 40 + 6 + 5); // leave + auto hive + tele hive + flower
+    expect(garden.total).toBe(3 + 10);
     expect(hive.total + garden.total).toBe(87); // practice accuracy compares this sum with the official alliance score
   });
 
@@ -187,11 +203,11 @@ describe("team stats over recorded entries", () => {
 
 describe("alliance-level objectives in the match breakdown", () => {
   it("sums both robots and counts each objective once", () => {
-    const hiveRobot = entry(100, scouted("hive", { autoTipHive: 1, teleTipHive: 2 }));
-    const gardenRobot = entry(200, scouted("garden", { gardenPollenNectar: 10, flowerPollenNectar: 3 }));
+    const hiveRobot = entry(100, scouted("hive", { autoTipHive: 1, teleTipHive: 2, flowerPollenNectar: 3 }));
+    const gardenRobot = entry(200, scouted("garden", { gardenPollenNectar: 10 }));
     expect(allianceObjectives([hiveRobot, gardenRobot], form)).toEqual([
-      { role: "hive", label: "Hive", points: 60, recorded: true },
-      { role: "garden", label: "Garden", points: 16, recorded: true },
+      { role: "hive", label: "Hive", points: 66, recorded: true },
+      { role: "garden", label: "Garden", points: 10, recorded: true },
     ]);
     expect(allianceObjectives([hiveRobot], form)[1]).toMatchObject({ points: 0, recorded: false });
   });

@@ -109,6 +109,27 @@ export function allianceRoleLabel(form: Pick<Form, "sections">, role: string): s
 }
 
 /**
+ * The objectives (the analytics categories of the role's fields, in form order: "Hive", "Flower") a role records, and the ones the OTHER role(s) record.
+ * An objective listed under both is counted for the role only. Used by the Pre-Match note ("you are scouting Hive and Flower; the other scout records Garden").
+ */
+export function allianceRoleObjectives(form: Pick<Form, "sections">, role: string): { mine: string[]; others: string[] } {
+  const mine: string[] = [];
+  const others: string[] = [];
+  for (const f of allianceRoleFields(form)) {
+    const category = f.analytics?.category;
+    if (!category) continue;
+    const into = f.allianceRole === role ? mine : others;
+    if (!into.includes(category)) into.push(category);
+  }
+  return { mine, others: others.filter((c) => !mine.includes(c)) };
+}
+
+/** "Hive", "Hive and Flower", "Hive, Flower and Garden". */
+export function joinObjectives(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/**
  * Values an admin saved from the entry editor: if the entry has a role but now also holds a value of another role's field (the admin corrected it), the entry
  * records both roles, so the role is dropped (like an old entry). Otherwise a later rescore, which honours the role, would drop the admin's correction.
  */

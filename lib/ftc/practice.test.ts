@@ -167,8 +167,8 @@ describe("two robots, one session: the alliance roles", () => {
     const base = { ...defaultValues(form), ...counts } as FormValues;
     const hive = applyAllianceRole(form, base, "hive");
     const garden = applyAllianceRole(form, base, "garden");
-    expect(hive.flowerBottomNectar).toBeUndefined();
     expect(hive.gardenPollenNectar).toBeUndefined();
+    expect(garden.flowerBottomNectar).toBeUndefined(); // T-066: Flower belongs to the Hive scout
     expect(garden.autoTipHive).toBeUndefined();
     expect(garden.teleTipHive).toBeUndefined();
     const hiveScore = calculateScore(form, hive).total;

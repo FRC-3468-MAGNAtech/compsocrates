@@ -17,10 +17,10 @@ if (profile.kind !== "axes") throw new Error("expected an axes profile");
 
 const e = (team: number, values: FormValues): ScoutEntry => ({ teamNumber: team, values }) as unknown as ScoutEntry;
 
-// A Hive scout records the Tip Hive fields and leaves the Garden fields ABSENT; a Garden scout is the reverse.
-const hive = (team: number, over: FormValues = {}) => e(team, { allianceRole: "hive", autoLeave: true, autoPark: true, autoTipHive: 1, teleTipHive: 2, endgamePark: true, ...over });
-const garden = (team: number, over: FormValues = {}) =>
-  e(team, { allianceRole: "garden", autoLeave: true, autoPark: false, flowerBottomNectar: true, flowerPollenNectar: 3, gardenPollenNectar: 10, endgamePark: false, ...over });
+// A Hive scout records the Tip Hive and Flower fields and leaves the Garden field ABSENT; a Garden scout is the reverse (T-066: Flower moved to the Hive scout).
+const hive = (team: number, over: FormValues = {}) =>
+  e(team, { allianceRole: "hive", autoLeave: true, autoPark: true, autoTipHive: 1, teleTipHive: 2, flowerBottomNectar: true, flowerPollenNectar: 3, endgamePark: true, ...over });
+const garden = (team: number, over: FormValues = {}) => e(team, { allianceRole: "garden", autoLeave: true, autoPark: false, gardenPollenNectar: 10, endgamePark: false, ...over });
 
 describe("the radar profile comes from the game's own config", () => {
   it("has the five axes in order, from fields that exist, and no Agility", () => {
@@ -42,18 +42,18 @@ describe("the radar profile comes from the game's own config", () => {
 
 describe("recorded-only means and the alliance label", () => {
   it("averages Hive over the entries that recorded it, not over every entry", () => {
-    // Team 10: two Hive entries (Tip Hive 1 + 2 = 3 x 20 = 60 points each) and two Garden entries (Hive fields absent).
+    // Team 10: two Hive entries (Tip Hive 1 + 2 = 3 x 20 = 60 points, plus Flower 5 + 3 x 2 = 11, so 71 each) and two Garden entries (Hive and Flower fields absent).
     const { stats } = buildAxesStats([hive(10), hive(10), garden(10), garden(10)], profile.axes);
     const s = stats.get(10)!;
     expect(s.entryCount).toBe(4);
     expect(s.recorded.hive).toBe(2);
-    expect(s.mean.hive).toBe(60); // 60, not 120 / 4
+    expect(s.mean.hive).toBe(71); // 71, not 142 / 4
     expect(s.recorded.garden).toBe(2);
-    expect(s.mean.garden).toBe(5 + 3 * 2 + 10 * 1);
+    expect(s.mean.garden).toBe(10 * 1);
   });
 
   it("a present zero counts as recorded; absent does not", () => {
-    const { stats } = buildAxesStats([hive(10, { autoTipHive: 0, teleTipHive: 0 }), garden(10)], profile.axes);
+    const { stats } = buildAxesStats([hive(10, { autoTipHive: 0, teleTipHive: 0, flowerBottomNectar: false, flowerPollenNectar: 0 }), garden(10)], profile.axes);
     expect(stats.get(10)!.recorded.hive).toBe(1);
     expect(stats.get(10)!.mean.hive).toBe(0);
   });
@@ -61,13 +61,13 @@ describe("recorded-only means and the alliance label", () => {
   it("a team no entry recorded an alliance objective for reads 0 and says so", () => {
     const model = buildRadarModel(profile, [garden(10), garden(10)], []);
     expect(model.rows(10, undefined).find((r) => r.key === "hive")!.a).toBe(0);
-    expect(model.notes(10, undefined).join(" ")).toContain("no match recorded Hive points, so it reads 0");
+    expect(model.notes(10, undefined).join(" ")).toContain("no match recorded Hive and Flower points, so it reads 0");
   });
 
   it("table headers carry the alliance label; the others do not", () => {
     const full = Object.fromEntries(axesRows(profile.axes, undefined, undefined, {}).map((r) => [r.key, r.full]));
-    expect(full.hive).toBe("Hive points (alliance)");
-    expect(full.garden).toBe("Garden and Flower points (alliance)");
+    expect(full.hive).toBe("Hive and Flower points (alliance)");
+    expect(full.garden).toBe("Garden points (alliance)");
     expect(full.auto).not.toContain("alliance");
     expect(full.reliability).not.toContain("alliance");
   });
@@ -84,8 +84,8 @@ describe("axis values", () => {
     const entries = [hive(1), hive(1), garden(1), hive(2, { autoTipHive: 0, teleTipHive: 1 }), garden(2, { gardenPollenNectar: 0, autoLeave: false }), hive(3, { diedDuringMatch: true }), hive(3)];
     const model = buildRadarModel(profile, entries, []);
     const byKey = (a: number) => Object.fromEntries(model.rows(a, undefined).map((r) => [r.key, r]));
-    expect(byKey(1).hive.a).toBe(10); // team 1 has the best Hive mean (60)
-    expect(byKey(2).hive.a).toBeCloseTo((20 / 60) * 10, 10);
+    expect(byKey(1).hive.a).toBe(10); // team 1 has the best Hive mean (71: Tip Hive 60 + Flower 11)
+    expect(byKey(2).hive.a).toBeCloseTo((31 / 71) * 10, 10);
     expect(byKey(1).auto.a).toBeCloseTo(((8 + 8 + 3) / 3 / 8) * 10, 10); // Leave + Park per entry (8, 8, 3), out of 8
     expect(byKey(1).endgame.a).toBeCloseTo((2 / 3) * 10, 10); // parked in 2 of 3
     expect(byKey(3).reliability.a).toBe(5); // an incident in 1 of 2 matches

@@ -45,7 +45,7 @@ export const V2_ITEMS: readonly V2Item[] = [
   item("new", FRC_ONLY, `Match Prediction: a new analytics page that estimates how a match may play out from your team's scouted stats`, "app/(app)/[program]/analytics/match-prediction/page.tsx"),
   item("new", FRC_ONLY, `Team Communication: post announcements, strategy notes, and match alerts for your team (Team Management)`, "components/announcements/announcements-panel.tsx"),
   item("new", FTC_ONLY, `BIOBUZZ Scouting: Match Scout Form, scoring, and Analytics for the BIOBUZZ game`, "config/games/ftc/biobuzz.ts"),
-  item("new", FTC_ONLY, `Hive and Garden Roles: when both scouts of an alliance are assigned, one records the Hive objectives and the other records the Garden objectives, picked automatically each match`, "lib/forms/alliance-role.ts"),
+  item("new", FTC_ONLY, `Hive and Garden Roles: when both scouts of an alliance are assigned, one records the Hive and Flower objectives and the other records the Garden objectives, picked automatically each match`, "lib/forms/alliance-role.ts"),
   item("new", FTC_ONLY, `Scouting Forms: Match Scout, Pit Scout, Team Strategy, Match Strategy, Drive Reflection, Helper, and Lead Scout Forms, each with a notes panel`, "app/(app)/[program]/pit-scout-form/page.tsx"),
   item("new", FTC_ONLY, `Practice Scouting: solo, live, and lobby practice, with accuracy scores once a match has an official score`, "components/practice/lobby/lobby-flow.tsx"),
   item("new", FTC_ONLY, `Scout Accuracy: accuracy scores from practice scouting`, "app/(app)/[program]/scout-accuracy/page.tsx"),
