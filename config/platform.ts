@@ -20,5 +20,9 @@ export const PLATFORM = {
     holderHref: "https://www.magnatech3468.com/",
     /** The teams behind the platform, shown after the holder. */
     teams: "FRC Team 3468 & FTC Teams 35792 + 35794",
+    /** The "Buy Me a Coffee" page (opens in a new tab). Empty = the link is not shown; set it to the donation URL to show it next to the copyright (T-052). */
+    supportHref: "" as string,
+    /** The text of the support link. */
+    supportLabel: "Buy Me a Coffee",
   },
 } as const;

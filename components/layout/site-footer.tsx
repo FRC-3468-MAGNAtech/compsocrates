@@ -14,17 +14,27 @@ import { cn } from "@/lib/utils";
  * The year is read on the client, and the server-rendered page may have been built in an earlier year, so the year text is the one piece React is
  * told may differ between the server and the first client render (`suppressHydrationWarning`), instead of a hydration error.
  */
-export function SiteFooter({ className }: { className?: string }) {
-  const { holder, holderHref, teams } = PLATFORM.footer;
+export function SiteFooter({ className, supportHref = PLATFORM.footer.supportHref }: { className?: string; supportHref?: string }) {
+  const { holder, holderHref, teams, supportLabel } = PLATFORM.footer;
   return (
     <footer className={cn("px-4 py-6 text-center text-sm text-[var(--muted-foreground)]", className)} data-testid="site-footer">
       <div className="flex flex-col items-center gap-x-2 gap-y-1 pb-[env(safe-area-inset-bottom)] sm:flex-row sm:flex-wrap sm:justify-center">
         <span>
           &copy; <span suppressHydrationWarning>{new Date().getFullYear()}</span>{" "}
-          <a href={holderHref} target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--foreground)] underline-offset-4 hover:underline">
+          <a href={holderHref} target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--foreground)] underline underline-offset-4">
             {holder}
           </a>
         </span>
+        {supportHref ? (
+          <>
+            <span aria-hidden className="hidden sm:inline">
+              &middot;
+            </span>
+            <a href={supportHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-medium text-[var(--foreground)] underline-offset-4 hover:underline">
+              {supportLabel}
+            </a>
+          </>
+        ) : null}
         <span aria-hidden className="hidden sm:inline">
           &middot;
         </span>
