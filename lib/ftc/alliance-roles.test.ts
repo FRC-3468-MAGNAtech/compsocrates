@@ -28,7 +28,7 @@ import {
 const form = buildFtcGameForm(FTC_GAME_DEFINITIONS.BIOBUZZ);
 const ROLES = ["hive", "garden"];
 // T-066 (2026-12-05): the Hive scout records Flower too; the Garden scout records Garden only.
-const HIVE_KEYS = ["autoTipHive", "teleTipHive", "flowerBottomNectar", "flowerPollenNectar"];
+const HIVE_KEYS = ["autoTipHive", "teleTipHive", "flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar"];
 const GARDEN_KEYS = ["gardenPollenNectar"];
 
 /** Values of a BIOBUZZ entry as the scout form stores them: defaults, the scout's counts, then the role applied (the other role's fields absent). */
@@ -149,8 +149,8 @@ describe("storing absent, not zero", () => {
 
 describe("scoring with absent values", () => {
   it("counts only the recorded role's points, and the two robots of an alliance add up to each objective once", () => {
-    const hiveRobot = scouted("hive", { autoLeave: true, autoTipHive: 1, teleTipHive: 2, flowerPollenNectar: 3, flowerBottomNectar: true });
-    const gardenRobot = scouted("garden", { autoLeave: true, gardenPollenNectar: 10, flowerPollenNectar: 3, flowerBottomNectar: true }); // the Flower values are hidden by the Garden role
+    const hiveRobot = scouted("hive", { autoLeave: true, autoTipHive: 1, teleTipHive: 2, flowerPollenNectar: 3, flowerBottomNectarCount: 1 });
+    const gardenRobot = scouted("garden", { autoLeave: true, gardenPollenNectar: 10, flowerPollenNectar: 3, flowerBottomNectarCount: 1 }); // the Flower values are hidden by the Garden role
     const hive = calculateScore(form, hiveRobot);
     const garden = calculateScore(form, gardenRobot);
     expect(hive.total).toBe(3 + 20 + 40 + 6 + 5); // leave + auto hive + tele hive + flower
@@ -188,7 +188,7 @@ describe("team stats over recorded entries", () => {
     expect(stats.fieldStats.autoLeave.rate).toBe(0);
     const card = buildKeyStats(stats, form);
     expect(card.counters.map((c) => c.label)).toContain("Tip Hive (alliance)");
-    expect(card.rates.map((r) => r.label).some((l) => l.endsWith("(alliance)"))).toBe(true);
+    expect(card.counters.map((c) => c.label)).toContain("Bottom Nectar (alliance)"); // T-043: a count now, no longer an on/off rate
     expect(card.rates.find((r) => r.label.startsWith("Leave"))?.label).not.toContain("alliance");
   });
 

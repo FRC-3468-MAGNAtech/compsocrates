@@ -61,6 +61,11 @@ export function AlliancePointersPanel({
         </label>
         <Switch id={switchId} checked={on} disabled={disabled} onCheckedChange={onToggle} aria-label={config.label} />
       </div>
+      {on && config.ownedKey ? (
+        <p className="text-sm font-semibold" aria-live="polite" data-testid="alliance-pointers-owned">
+          {`${config.itemLabel}s owned by the ${scoutedLabel} alliance: ${items.filter((p) => p.owner === scouted).length} of ${config.items}`}
+        </p>
+      ) : null}
       {on ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {items.map((p) => {

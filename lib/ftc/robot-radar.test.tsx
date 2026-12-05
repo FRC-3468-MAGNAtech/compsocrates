@@ -19,7 +19,7 @@ const e = (team: number, values: FormValues): ScoutEntry => ({ teamNumber: team,
 
 // A Hive scout records the Tip Hive and Flower fields and leaves the Garden field ABSENT; a Garden scout is the reverse (T-066: Flower moved to the Hive scout).
 const hive = (team: number, over: FormValues = {}) =>
-  e(team, { allianceRole: "hive", autoLeave: true, autoPark: true, autoTipHive: 1, teleTipHive: 2, flowerBottomNectar: true, flowerPollenNectar: 3, endgamePark: true, ...over });
+  e(team, { allianceRole: "hive", autoLeave: true, autoPark: true, autoTipHive: 1, teleTipHive: 2, flowerBottomNectarCount: 1, flowerPollenNectar: 3, endgamePark: true, ...over });
 const garden = (team: number, over: FormValues = {}) => e(team, { allianceRole: "garden", autoLeave: true, autoPark: false, gardenPollenNectar: 10, endgamePark: false, ...over });
 
 describe("the radar profile comes from the game's own config", () => {
@@ -53,7 +53,7 @@ describe("recorded-only means and the alliance label", () => {
   });
 
   it("a present zero counts as recorded; absent does not", () => {
-    const { stats } = buildAxesStats([hive(10, { autoTipHive: 0, teleTipHive: 0, flowerBottomNectar: false, flowerPollenNectar: 0 }), garden(10)], profile.axes);
+    const { stats } = buildAxesStats([hive(10, { autoTipHive: 0, teleTipHive: 0, flowerBottomNectarCount: 0, flowerPollenNectar: 0 }), garden(10)], profile.axes);
     expect(stats.get(10)!.recorded.hive).toBe(1);
     expect(stats.get(10)!.mean.hive).toBe(0);
   });

@@ -104,7 +104,7 @@ describe("a valid file", () => {
     await runCsvImport({ port, importer: admin, teamId: "t1", uid: "u", plan, buildInput: buildInput() });
     const [hive, garden] = asEntries(docs);
     const GARDEN = ["gardenPollenNectar"];
-    const HIVE = ["autoTipHive", "teleTipHive", "flowerBottomNectar", "flowerPollenNectar"]; // T-066: Flower is recorded by the Hive scout
+    const HIVE = ["autoTipHive", "teleTipHive", "flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar"]; // T-066: Flower is recorded by the Hive scout
     for (const k of GARDEN) expect(k in (hive.values as FormValues)).toBe(false);
     for (const k of HIVE) expect(k in (garden.values as FormValues)).toBe(false);
     expect((hive.values as FormValues).allianceRole).toBe("hive");

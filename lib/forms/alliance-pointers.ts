@@ -1,13 +1,14 @@
 import { storageKey } from "@/config/brand";
-import type { FormField, FormValue, FormValues } from "@/lib/forms/types";
+import type { AlliancePointers, FormField, FormValue, FormValues } from "@/lib/forms/types";
 
 export type { AlliancePointers } from "@/lib/forms/types";
 
 // "Pointers" mode of an alliance-owned tally (T-043). A counter field can offer a second way to be recorded: one counter per item (a game element), and
 // under each counter the alliance that OWNS the item. Only the items owned by the alliance the scout is scouting count; an item owned by the opposing alliance
 // scores nothing for the scouted robot. The counted sum is written to the counter field's own key, so scoring, analytics, the radar and every stored entry keep
-// reading the one field they always read: nothing new is stored. The per-item detail lives in private `__ptr.` keys of the form values, which keep the draft
-// complete and are removed before an entry is submitted (`withoutPointerDetail`).
+// reading the one field they always read. The per-item detail lives in private `__ptr.` keys of the form values, which keep the draft complete; when an entry is
+// submitted they are replaced by real keys (`withPointerDetail`: each item's owner, count and toggle, only when the config names `detailKeys`) so the owners are kept.
+// A config may also name an owned-item counter (`ownedKey`) and a counter of owned items with the per-item toggle on (`toggleKey`, T-043).
 
 export type PointerAlliance = "red" | "blue";
 
@@ -35,9 +36,14 @@ export function pointerItems(values: FormValues, fieldKey: string, items: number
   }));
 }
 
-/** Is the following toggle on for the scouted alliance: some item it owns has the toggle on. An unowned item, or one owned by the other alliance, does not count. */
-export function pointerToggleOn(values: FormValues, fieldKey: string, items: number, scouted: PointerAlliance | null): boolean {
-  return scouted !== null && pointerItems(values, fieldKey, items).some((p) => p.owner === scouted && p.toggle);
+/** How many items the scouted alliance owns that have the per-item toggle on. An unowned item, or one owned by the other alliance, does not count. */
+export function pointerToggleCount(values: FormValues, fieldKey: string, items: number, scouted: PointerAlliance | null): number {
+  return scouted === null ? 0 : pointerItems(values, fieldKey, items).filter((p) => p.owner === scouted && p.toggle).length;
+}
+
+/** How many items the scouted alliance owns (the owned-flower counter in pointers mode). */
+export function pointerOwnedCount(values: FormValues, fieldKey: string, items: number, scouted: PointerAlliance | null): number {
+  return scouted === null ? 0 : pointerItems(values, fieldKey, items).filter((p) => p.owner === scouted).length;
 }
 
 /** The tally the scouted alliance earns: the sum of the counters of the items it owns. An item with no owner chosen, or owned by the other alliance, adds nothing. */
@@ -58,31 +64,72 @@ export function pointerField(form: { sections: readonly { fields: readonly FormF
   return null;
 }
 
+/** The values with `key` set to `value`, or the SAME object when it already holds it (and when the entry does not hold the key at all: it stays absent). */
+function setPresent(values: FormValues, key: string, value: FormValue): FormValues {
+  if (values[key] === undefined || values[key] === value) return values;
+  return { ...values, [key]: value };
+}
+
 /**
- * The values with the counted total written to the field (pointers mode on and the alliance known), or the SAME object when nothing changes, so a state
+ * Keeps the two tallies of a pointers config consistent (T-043): the toggle count (Bottom Nectar) cannot exceed the number of items, and the owned count is
+ * never below the toggle count (a scout who types Bottom Nectar first is not reset to 0) nor above the number of items. Only keys the entry holds are touched.
+ */
+export function withOwnedFloor(values: FormValues, config: AlliancePointers): FormValues {
+  const { toggleKey, ownedKey } = config;
+  if (!toggleKey || !ownedKey) return values;
+  let next = values;
+  let toggled = 0;
+  if (next[toggleKey] !== undefined) {
+    toggled = Math.min(config.items, count(next[toggleKey]));
+    next = setPresent(next, toggleKey, toggled);
+  }
+  if (next[ownedKey] !== undefined) next = setPresent(next, ownedKey, Math.min(config.items, Math.max(count(next[ownedKey]), toggled)));
+  return next;
+}
+
+/**
+ * The values with the counted figures written (pointers mode on and the alliance known): the total to the field's own key, the number of owned items
+ * to `ownedKey`, the number of owned items with the toggle on to `toggleKey`; then the owned floor. Or the SAME object when nothing changes, so a state
  * update from it can bail out. Pure.
  */
 export function withPointerTotal(values: FormValues, field: Pick<FormField, "key" | "alliancePointers">, scouted: PointerAlliance | null, on: boolean): FormValues {
   const config = field.alliancePointers;
-  if (!on || !config || scouted === null) return values;
+  if (!config) return values;
+  let next = values;
   // a field the entry does not hold (the other alliance role's) stays absent
-  if (values[field.key] === undefined) return values;
-  const total = pointerTotal(values, field.key, config.items, scouted);
-  let next = values[field.key] === total ? values : { ...values, [field.key]: total };
-  const toggleKey = config.toggleKey;
-  if (toggleKey && next[toggleKey] !== undefined) {
-    const on = pointerToggleOn(values, field.key, config.items, scouted);
-    if (next[toggleKey] !== on) next = { ...next, [toggleKey]: on };
+  if (on && scouted !== null && values[field.key] !== undefined) {
+    next = setPresent(next, field.key, pointerTotal(values, field.key, config.items, scouted));
+    if (config.toggleKey) next = setPresent(next, config.toggleKey, pointerToggleCount(values, field.key, config.items, scouted));
+    if (config.ownedKey) next = setPresent(next, config.ownedKey, pointerOwnedCount(values, field.key, config.items, scouted));
   }
-  return next;
+  return withOwnedFloor(next, config);
 }
 
-/** The values without the private per-item keys: what an entry is submitted with. Returns the same object when there are none. */
+/** The values without the private per-item keys. Returns the same object when there are none. */
 export function withoutPointerDetail(values: FormValues): FormValues {
   const keys = Object.keys(values).filter((k) => k.startsWith(POINTER_KEY_PREFIX));
   if (keys.length === 0) return values;
   const next = { ...values };
   for (const k of keys) delete next[k];
+  return next;
+}
+
+/**
+ * What an entry is submitted with (T-043): the private per-item keys are removed and, when pointers mode was on (alliance known) and the entry holds the
+ * field, each item's owner (absent when not chosen), count and toggle are stored under real keys (`detailKeys` prefix + item number). With pointers mode off
+ * nothing is stored for the items. The counted totals themselves were already written by `withPointerTotal`.
+ */
+export function withPointerDetail(values: FormValues, field: Pick<FormField, "key" | "alliancePointers"> | null, scouted: PointerAlliance | null, on: boolean): FormValues {
+  const config = field?.alliancePointers;
+  const clean = withoutPointerDetail(values);
+  if (!field || !config?.detailKeys || !on || scouted === null || values[field.key] === undefined) return clean;
+  const { owner, count: countPrefix, toggle } = config.detailKeys;
+  const next: FormValues = { ...clean };
+  for (const p of pointerItems(values, field.key, config.items)) {
+    if (p.owner !== null) next[`${owner}${p.item}`] = p.owner;
+    next[`${countPrefix}${p.item}`] = p.count;
+    next[`${toggle}${p.item}`] = p.toggle;
+  }
   return next;
 }
 

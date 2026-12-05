@@ -65,7 +65,7 @@ function toFormField(def: PointTableGameDefinition<string>, f: GameField): FormF
     ...(f.group ? { groupId: f.group } : {}),
     ...(f.helpText ? { helpText: f.helpText } : {}),
     ...(f.kind === "number" && f.key === def.penaltyPath && def.strings.penaltyHelp ? { helpText: def.strings.penaltyHelp } : {}),
-    ...(f.kind === "counter" ? { min: 0, step: 1 } : {}),
+    ...(f.kind === "counter" ? { min: 0, step: 1, ...(f.max !== undefined ? { max: f.max } : {}) } : {}),
     ...(f.kind === "number" ? { min: 0, decimals: 0 } : {}),
     ...(f.kind === "textarea" ? { placeholder: f.placeholder ?? def.strings.notesPlaceholder } : f.placeholder ? { placeholder: f.placeholder } : {}),
     ...(options ? { options } : {}),

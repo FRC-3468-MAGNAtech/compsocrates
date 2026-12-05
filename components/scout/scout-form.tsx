@@ -40,7 +40,7 @@ import { settleSubmit } from "@/lib/forms/submit-state";
 import { fieldWithRole } from "@/lib/forms/meta";
 import { visibleFieldKeys } from "@/lib/forms/visibility";
 import { AlliancePointersPanel } from "@/components/scout/alliance-pointers-panel";
-import { allianceOfTeam, pointerField, readPointersPreference, withoutPointerDetail, withPointerTotal, writePointersPreference } from "@/lib/forms/alliance-pointers";
+import { allianceOfTeam, pointerField, readPointersPreference, withPointerDetail, withPointerTotal, writePointersPreference } from "@/lib/forms/alliance-pointers";
 import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleLabel, allianceRoleObjectives, applyAllianceRole, hasAllianceRoles, joinObjectives } from "@/lib/forms/alliance-role";
 import { isSystemField, type FormValue, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
@@ -484,8 +484,8 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   const score = useMemo(() => calculateScore(schema, values), [schema, values]);
   const visible = useMemo(() => visibleFieldKeys(schema, values), [schema, values]);
   // what is submitted never carries the other role's fields (absent, not 0), even if a draft or a late render left them in
-  // (nor the private per-flower detail of pointers mode: only its counted total is part of an entry)
-  const currentValues = (): ScoutFormValues => ({ values: withoutPointerDetail(splitsRoles ? applyAllianceRole(schema, values, role) : values), teamNumber, match: assignedMatch, scoutName });
+  // (the private per-flower keys of pointers mode become the stored owner, count and toggle of each flower, only while the switch is on)
+  const currentValues = (): ScoutFormValues => ({ values: withPointerDetail(splitsRoles ? applyAllianceRole(schema, values, role) : values, pointersField, scoutedAlliance, pointersOn), teamNumber, match: assignedMatch, scoutName });
 
   useEffect(() => {
     onChange?.(currentValues(), score);
@@ -827,8 +827,9 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
 
   const renderField = (field: FormField) => {
     if (isSystemField(field)) return renderSystemField(field);
-    // the toggle that follows each flower's owner is recorded per flower while pointers mode is on, so its own tile is hidden then
+    // the Bottom Nectar count and the owned count follow the per-flower owners and toggles while pointers mode is on, so their own tiles are hidden then
     if (pointersOn && pointerToggle && field.key === pointerToggle.key) return null;
+    if (pointersOn && pointersField?.alliancePointers?.ownedKey === field.key) return null;
     const plain = <RenderedField key={field.id} form={schema} field={field} value={values[field.key]} locked={isLocked(field.key)} error={fieldErrors[field.key]} onChange={setFieldValue} />;
     if (!field.alliancePointers || field.key !== pointersField?.key) return plain;
     return (

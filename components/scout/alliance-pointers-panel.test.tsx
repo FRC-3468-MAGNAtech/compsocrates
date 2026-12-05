@@ -51,6 +51,17 @@ describe("AlliancePointersPanel", () => {
     expect(render({ on: true })).not.toContain("Bottom Nectar");
   });
 
+  it("shows how many flowers the scouted alliance owns when the config names an owned counter, and only then", () => {
+    const values: FormValues = { [pointerOwnerKey(KEY, 1)]: "red", [pointerOwnerKey(KEY, 2)]: "blue", [pointerOwnerKey(KEY, 3)]: "red" };
+    const html = renderToString(
+      <AlliancePointersPanel fieldKey={KEY} config={{ ...config, ownedKey: "flowerOwnedCount" }} pointsPer={2} values={values} scouted="red" on onToggle={() => {}} onChange={() => {}}>
+        <div>plain counter</div>
+      </AlliancePointersPanel>
+    );
+    expect(html).toContain("Flowers owned by the Red alliance: 2 of 4");
+    expect(render({ on: true, values })).not.toContain("owned by the Red alliance:");
+  });
+
   it("says which flowers count: owned by the scouted alliance, or the opposing alliance", () => {
     const values: FormValues = { [pointerCountKey(KEY, 1)]: 2, [pointerOwnerKey(KEY, 1)]: "red", [pointerCountKey(KEY, 2)]: 3, [pointerOwnerKey(KEY, 2)]: "blue" };
     const html = render({ on: true, scouted: "red", values });

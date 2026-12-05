@@ -25,7 +25,7 @@ const field = (f: Omit<GameField, "path">): GameField => ({ path: f.key, ...f })
 const toggle = (key: string, label: string, points: number, section: string, category: string, group?: string): GameField =>
   field({ key, kind: "toggle", label, section, category, points: whenOn(points), ...(group ? { group } : {}) });
 
-const counter = (key: string, label: string, points: number, section: string, category: string, extra: { group?: string; unrealisticAbove: number; statRoles?: readonly StatRole[]; alliancePointers?: AlliancePointers }): GameField =>
+const counter = (key: string, label: string, points: number, section: string, category: string, extra: { group?: string; unrealisticAbove: number; max?: number; statRoles?: readonly StatRole[]; alliancePointers?: AlliancePointers }): GameField =>
   field({ key, kind: "counter", label, section, category, points: perTally(points), ...extra });
 
 const incident = (key: string, label: string, statRoles: readonly StatRole[] = []): GameField =>
@@ -33,6 +33,9 @@ const incident = (key: string, label: string, statRoles: readonly StatRole[] = [
 
 /** The values an auto-flag raises "unrealistic scoring" above (the sister app's `BIOBUZZ_UNREALISTIC`). */
 export const BIOBUZZ_UNREALISTIC = { autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40 } as const;
+
+/** There are four flowers on the field: neither the owned-flower count nor the Bottom Nectar count can exceed it (T-043). */
+export const BIOBUZZ_FLOWERS = 4;
 
 export const BIOBUZZ_CONFIG = {
   id: "BIOBUZZ",
@@ -66,13 +69,23 @@ export const BIOBUZZ_CONFIG = {
 
     // --- teleop ---
     counter("teleTipHive", "Tip Hive", 20, "teleop", "Hive", { group: "hive", unrealisticAbove: BIOBUZZ_UNREALISTIC.teleTipHive, statRoles: ["primaryScoring"] }),
-    toggle("flowerBottomNectar", "Bottom Nectar", 5, "teleop", "Flower", "flower"),
+    // T-043: Bottom Nectar is worth 5 for EACH flower the scouted alliance owns that has it (before: one on/off toggle worth 5 once; an old entry's `true` is read as
+    // a count of 1 by `data/ftc/legacy-values.ts`, so it keeps scoring 5). `flowerOwnedCount` is how many flowers the alliance owns (no points).
+    field({ key: "flowerOwnedCount", kind: "counter", label: "Flowers Owned", section: "teleop", category: "Flower", group: "flower", max: BIOBUZZ_FLOWERS, unrealisticAbove: BIOBUZZ_FLOWERS }),
+    counter("flowerBottomNectarCount", "Bottom Nectar", 5, "teleop", "Flower", { group: "flower", max: BIOBUZZ_FLOWERS, unrealisticAbove: BIOBUZZ_FLOWERS }),
     counter("flowerPollenNectar", "Pollen and Nectar", 2, "teleop", "Flower", {
       group: "flower",
       unrealisticAbove: BIOBUZZ_UNREALISTIC.flowerPollenNectar,
-      // T-043: the scout may record it per flower (1 to 4) with the owning alliance; only flowers owned by the scouted alliance add to the total
-      // Bottom Nectar follows the flower's owner: each flower has its own Bottom Nectar toggle, and the stored toggle is on when a flower the scouted alliance owns has it
-      alliancePointers: { items: 4, itemLabel: "Flower", label: "Flower scoring pointers", toggleKey: "flowerBottomNectar" },
+      // T-043: the scout may record it per flower (1 to 4) with the owning alliance; only flowers owned by the scouted alliance add to this total, to the owned count
+      // and (through each flower's own Bottom Nectar toggle) to the Bottom Nectar count. An entry submitted in pointers mode also stores each flower's owner, pollen and Bottom Nectar.
+      alliancePointers: {
+        items: BIOBUZZ_FLOWERS,
+        itemLabel: "Flower",
+        label: "Flower scoring pointers",
+        toggleKey: "flowerBottomNectarCount",
+        ownedKey: "flowerOwnedCount",
+        detailKeys: { owner: "flowerOwner", count: "flowerPollen", toggle: "flowerBottom" },
+      },
     }),
     counter("gardenPollenNectar", "Pollen and Nectar", 1, "teleop", "Garden", { group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
 
@@ -104,7 +117,7 @@ export const BIOBUZZ_CONFIG = {
    * Garden scout to the Hive scout). The other role's fields are stored absent. Entries stored before the move keep their values: a present value always counts.
    */
   allianceRoles: [
-    { id: "hive", label: "Hive", fieldKeys: ["autoTipHive", "teleTipHive", "flowerBottomNectar", "flowerPollenNectar"] },
+    { id: "hive", label: "Hive", fieldKeys: ["autoTipHive", "teleTipHive", "flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar"] },
     { id: "garden", label: "Garden", fieldKeys: ["gardenPollenNectar"] },
   ],
 
@@ -117,7 +130,7 @@ export const BIOBUZZ_CONFIG = {
   radar: {
     axes: [
       { key: "auto", label: "Auto", full: "Auto (Leave and Park)", help: "Average autonomous Leave and Park points, out of 8.", metric: { kind: "points", fieldKeys: ["autoLeave", "autoPark"], scale: { max: 8 } } },
-      { key: "hive", label: "Hive", full: "Hive and Flower points", help: "Average Tip Hive and Flower points of the alliance, over the matches where they were recorded, relative to the best team.", alliance: true, metric: { kind: "points", fieldKeys: ["autoTipHive", "teleTipHive", "flowerBottomNectar", "flowerPollenNectar"], scale: "best" } },
+      { key: "hive", label: "Hive", full: "Hive and Flower points", help: "Average Tip Hive and Flower points of the alliance, over the matches where they were recorded, relative to the best team.", alliance: true, metric: { kind: "points", fieldKeys: ["autoTipHive", "teleTipHive", "flowerBottomNectarCount", "flowerPollenNectar"], scale: "best" } },
       { key: "garden", label: "Garden", full: "Garden points", help: "Average Garden points of the alliance, over the matches where they were recorded, relative to the best team.", alliance: true, metric: { kind: "points", fieldKeys: ["gardenPollenNectar"], scale: "best" } },
       { key: "reliability", label: "Reliability", full: "Reliability", help: "Share of matches with no died, never started, disabled, recovered-from-freeze or tipped-over incident.", metric: { kind: "clean" } },
       { key: "endgame", label: "Endgame", full: "Endgame Park", help: "How often the robot parked in the endgame, scaled to 10.", metric: { kind: "points", fieldKeys: ["endgamePark"], scale: { max: 5 } } },

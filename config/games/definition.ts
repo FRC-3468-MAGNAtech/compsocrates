@@ -69,6 +69,8 @@ export type GameField = {
   flagGroup?: GameFlagGroup;
   /** Auto-flag: a counter or number above this is "unrealistic scoring" (carried onto the generated form field, which the flag rules read). */
   unrealisticAbove?: number;
+  /** `counter` only: the form cannot raise the tally above this (a count of game elements that cannot exceed a fixed number). */
+  max?: number;
   /** `textarea`/`text` that mirrors to the entry's summary comment (CS `notes`). */
   statRoles?: readonly StatRole[];
   /** `counter` only: also offer recording it per item, each item owned by an alliance (a game's "pointers" mode; see `lib/forms/alliance-pointers.ts`). Scoring is unchanged. */

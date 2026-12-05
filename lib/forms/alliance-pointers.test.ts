@@ -5,10 +5,13 @@ import {
   pointerItems,
   pointerOwnerKey,
   pointerToggleKey,
-  pointerToggleOn,
+  pointerOwnedCount,
+  pointerToggleCount,
   pointerTotal,
   readPointersPreference,
+  withOwnedFloor,
   withoutPointerDetail,
+  withPointerDetail,
   withPointerTotal,
   writePointersPreference,
 } from "@/lib/forms/alliance-pointers";
@@ -74,51 +77,105 @@ describe("withPointerTotal", () => {
   });
 });
 
-describe("a toggle that follows the flower's owner (Bottom Nectar)", () => {
-  const TOGGLE = "flowerBottomNectar";
-  const field = { key: KEY, alliancePointers: { items: 4, itemLabel: "Flower", label: "Flower scoring pointers", toggleKey: TOGGLE } };
+describe("a count that follows the flowers' owners (Bottom Nectar and the owned count)", () => {
+  const TOGGLE = "flowerBottomNectarCount";
+  const OWNED = "flowerOwnedCount";
+  const config = { items: 4, itemLabel: "Flower", label: "Flower scoring pointers", toggleKey: TOGGLE, ownedKey: OWNED };
+  const field = { key: KEY, alliancePointers: config };
   const withToggles = (owners: string[], toggles: boolean[]): FormValues => {
-    const v: FormValues = { [KEY]: 0, [TOGGLE]: false, ...detail([0, 0, 0, 0], owners) };
+    const v: FormValues = { [KEY]: 0, [TOGGLE]: 0, [OWNED]: 0, ...detail([0, 0, 0, 0], owners) };
     toggles.forEach((t, i) => (v[pointerToggleKey(KEY, i + 1)] = t));
     return v;
   };
 
-  it("is on when a flower owned by the scouted alliance has it on", () => {
-    const v = withToggles(["red", "blue", "", ""], [true, false, false, false]);
-    expect(pointerToggleOn(v, KEY, 4, "red")).toBe(true);
-    expect(withPointerTotal(v, field, "red", true)[TOGGLE]).toBe(true);
+  it("counts each owned flower that has Bottom Nectar on (5 points each, so two flowers are two)", () => {
+    const v = withToggles(["red", "red", "blue", ""], [true, true, true, false]);
+    expect(pointerToggleCount(v, KEY, 4, "red")).toBe(2);
+    expect(withPointerTotal(v, field, "red", true)[TOGGLE]).toBe(2);
+    expect(withPointerTotal(v, field, "blue", true)[TOGGLE]).toBe(1);
   });
 
-  it("is off when only a flower owned by the opposing alliance, or by nobody, has it on", () => {
+  it("counts nothing for a flower owned by the opposing alliance or by nobody", () => {
     const v = withToggles(["blue", "", "red", "red"], [true, true, false, false]);
-    expect(pointerToggleOn(v, KEY, 4, "red")).toBe(false);
-    expect(withPointerTotal({ ...v, [TOGGLE]: true }, field, "red", true)[TOGGLE]).toBe(false);
+    expect(pointerToggleCount(v, KEY, 4, "red")).toBe(0);
+    expect(withPointerTotal({ ...v, [TOGGLE]: 3 }, field, "red", true)[TOGGLE]).toBe(0);
+  });
+
+  it("writes the number of flowers the scouted alliance owns to the owned counter", () => {
+    const v = withToggles(["red", "blue", "red", ""], [false, false, false, false]);
+    expect(pointerOwnedCount(v, KEY, 4, "red")).toBe(2);
+    expect(withPointerTotal(v, field, "red", true)[OWNED]).toBe(2);
+    expect(withPointerTotal(v, field, "blue", true)[OWNED]).toBe(1);
   });
 
   it("follows the scouted alliance when the scout switches robot", () => {
     const v = withToggles(["red", "blue", "", ""], [false, true, false, false]);
-    expect(withPointerTotal(v, field, "red", true)[TOGGLE]).toBe(false);
-    expect(withPointerTotal(v, field, "blue", true)[TOGGLE]).toBe(true);
+    expect(withPointerTotal(v, field, "red", true)[TOGGLE]).toBe(0);
+    expect(withPointerTotal(v, field, "blue", true)[TOGGLE]).toBe(1);
   });
 
-  it("is still one on / off value: two owned flowers with it on do not add anything", () => {
-    const v = withToggles(["red", "red", "", ""], [true, true, false, false]);
-    expect(withPointerTotal(v, field, "red", true)[TOGGLE]).toBe(true);
-  });
-
-  it("leaves the plain toggle alone while pointers mode is off or the alliance is unknown", () => {
-    const v = { ...withToggles(["red", "", "", ""], [false, false, false, false]), [TOGGLE]: true };
+  it("leaves the plain counters alone while pointers mode is off or the alliance is unknown, except to keep them consistent", () => {
+    const v = { ...withToggles(["red", "", "", ""], [false, false, false, false]), [TOGGLE]: 2, [OWNED]: 3 };
     expect(withPointerTotal(v, field, "red", false)).toBe(v);
     expect(withPointerTotal(v, field, null, true)).toBe(v);
+  });
+
+  it("raises the owned count to the Bottom Nectar count a scout typed first, and caps both at the number of flowers", () => {
+    expect(withPointerTotal({ [KEY]: 0, [TOGGLE]: 2, [OWNED]: 0 }, field, null, false)).toEqual({ [KEY]: 0, [TOGGLE]: 2, [OWNED]: 2 });
+    expect(withOwnedFloor({ [TOGGLE]: 9, [OWNED]: 1 }, config)).toEqual({ [TOGGLE]: 4, [OWNED]: 4 });
+    expect(withOwnedFloor({ [TOGGLE]: 1, [OWNED]: 3 }, config)).toEqual({ [TOGGLE]: 1, [OWNED]: 3 });
+  });
+
+  it("returns the same object when the counters are already consistent", () => {
+    const v: FormValues = { [KEY]: 0, [TOGGLE]: 1, [OWNED]: 2 };
+    expect(withOwnedFloor(v, config)).toBe(v);
   });
 
   it("writes nothing for a role that does not record the fields (they stay absent)", () => {
     const v: FormValues = { ...detail([3], ["red"]), [pointerToggleKey(KEY, 1)]: true };
     expect(withPointerTotal(v, field, "red", true)).toBe(v);
+    expect(withOwnedFloor(v, config)).toBe(v);
   });
 
   it("removes the per-flower toggle keys before submit", () => {
-    expect(withoutPointerDetail({ [TOGGLE]: true, [pointerToggleKey(KEY, 1)]: true })).toEqual({ [TOGGLE]: true });
+    expect(withoutPointerDetail({ [TOGGLE]: 1, [pointerToggleKey(KEY, 1)]: true })).toEqual({ [TOGGLE]: 1 });
+  });
+});
+
+describe("withPointerDetail (what an entry is submitted with)", () => {
+  const detailKeys = { owner: "flowerOwner", count: "flowerPollen", toggle: "flowerBottom" };
+  const field = { key: KEY, alliancePointers: { items: 4, itemLabel: "Flower", label: "Flower scoring pointers", detailKeys } };
+  const v: FormValues = { [KEY]: 3, ...detail([3, 2, 0, 0], ["red", "blue", "", ""]), [pointerToggleKey(KEY, 1)]: true };
+
+  it("stores each flower's owner (absent when not chosen), pollen count and Bottom Nectar when pointers mode is on", () => {
+    const out = withPointerDetail(v, field, "red", true);
+    expect(out).toEqual({
+      [KEY]: 3,
+      flowerOwner1: "red",
+      flowerOwner2: "blue",
+      flowerPollen1: 3,
+      flowerPollen2: 2,
+      flowerPollen3: 0,
+      flowerPollen4: 0,
+      flowerBottom1: true,
+      flowerBottom2: false,
+      flowerBottom3: false,
+      flowerBottom4: false,
+    });
+    expect(Object.keys(out).some((k) => k.startsWith("__ptr."))).toBe(false);
+  });
+
+  it("stores nothing for the flowers when pointers mode is off or the alliance is unknown", () => {
+    expect(withPointerDetail(v, field, "red", false)).toEqual({ [KEY]: 3 });
+    expect(withPointerDetail(v, field, null, true)).toEqual({ [KEY]: 3 });
+  });
+
+  it("stores nothing for a role that does not record the field, nor for a config with no detail keys", () => {
+    const other: FormValues = { ...detail([3], ["red"]) };
+    expect(withPointerDetail(other, field, "red", true)).toEqual({});
+    const plain = { key: KEY, alliancePointers: { items: 4, itemLabel: "Flower", label: "x" } };
+    expect(withPointerDetail(v, plain, "red", true)).toEqual({ [KEY]: 3 });
+    expect(withPointerDetail(v, null, "red", true)).toEqual({ [KEY]: 3 });
   });
 });
 

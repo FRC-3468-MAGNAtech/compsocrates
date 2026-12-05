@@ -100,10 +100,19 @@ export type FieldValue = boolean | number | string;
  * `${rowKey}_${colKey}` (`matrix`) and a list of photos (`image`). A `timerList` stores its recorded durations in seconds (`number[]`).
  */
 /**
- * Config of a counter's per-item "pointers" mode: how many items there are, what one is called, and the switch's label. `toggleKey` names a toggle field
- * of the same form that follows the item's owner: each item then also has that toggle, and the field is on when any item OWNED BY THE SCOUTED ALLIANCE has it on.
+ * Config of a counter's per-item "pointers" mode: how many items there are, what one is called, and the switch's label. `toggleKey` names a COUNTER field
+ * of the same form that follows the item's owner: each item then also has a toggle, and the field counts the items OWNED BY THE SCOUTED ALLIANCE that have it on.
+ * `ownedKey` names a counter field that holds how many items the scouted alliance owns (never below the toggle count). `detailKeys` are the key prefixes
+ * (suffixed with the item number, 1-based) the per-item owner, count and toggle are stored under when an entry is submitted in pointers mode (T-043).
  */
-export type AlliancePointers = { items: number; itemLabel: string; label: string; toggleKey?: string };
+export type AlliancePointers = {
+  items: number;
+  itemLabel: string;
+  label: string;
+  toggleKey?: string;
+  ownedKey?: string;
+  detailKeys?: { owner: string; count: string; toggle: string };
+};
 
 export type FormValue = FieldValue | string[] | number[] | Record<string, boolean> | ImageValue[];
 /** Values keyed by field `key`: what an entry stores, what the form edits, what scoring reads. */
