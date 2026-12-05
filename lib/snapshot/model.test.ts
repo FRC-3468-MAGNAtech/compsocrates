@@ -39,8 +39,10 @@ describe("snapshot settings (appSettings/global)", () => {
     expect(only({ snapshotRoutesEnabled: true })).toMatchObject({ roster: false, library: false });
     expect(only({ snapshotRoutesEnabled: true, snapshotRoster: true })).toMatchObject({ roster: true, library: false });
     expect(only({ snapshotRoutesEnabled: true, snapshotRoster: true, snapshotLibrary: true })).toMatchObject({ roster: true, library: true });
-    // entries, sessions and flags are not built in this phase: their switches do nothing yet
-    expect(only({ snapshotRoutesEnabled: true, snapshotEntries: true, snapshotSessions: true, snapshotFlags: true })).toMatchObject({ entries: false, sessions: false, flags: false });
+    // sessions are built (2b); entries and flags are not yet: their switches do nothing
+    expect(only({ snapshotRoutesEnabled: true, snapshotSessions: true })).toMatchObject({ sessions: true });
+    expect(only({ snapshotRoutesEnabled: true, snapshotSessions: false })).toMatchObject({ sessions: false });
+    expect(only({ snapshotRoutesEnabled: true, snapshotEntries: true, snapshotFlags: true })).toMatchObject({ entries: false, flags: false });
     expect(datasetEnabled(parseSnapshotSettings({ snapshotRoutesEnabled: false, snapshotRoster: true }), "roster")).toBe(false);
   });
 

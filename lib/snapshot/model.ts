@@ -8,7 +8,7 @@ export const SNAPSHOT_DATASETS = ["roster", "library", "flags", "sessions", "ent
 export type SnapshotDataset = (typeof SNAPSHOT_DATASETS)[number];
 
 /** The datasets this build can serve. The others are named (their flags exist) but answer 404 `snapshot_not_available` until their phase ships. */
-export const IMPLEMENTED_DATASETS: readonly SnapshotDataset[] = ["roster", "library"];
+export const IMPLEMENTED_DATASETS: readonly SnapshotDataset[] = ["roster", "library", "sessions"];
 
 export const isSnapshotDataset = (value: unknown): value is SnapshotDataset => typeof value === "string" && (SNAPSHOT_DATASETS as readonly string[]).includes(value);
 

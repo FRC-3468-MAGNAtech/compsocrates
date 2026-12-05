@@ -7,7 +7,7 @@ export default function AnalyticsLayout({ children }: { children: React.ReactNod
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
-          <SnapshotFreshness datasets={["roster", "library"]} />
+          <SnapshotFreshness datasets={["roster", "library", "sessions"]} />
         </div>
         <p className="text-sm text-[var(--muted-foreground)]">Everything the scouting data tells us, sliced a few ways.</p>
       </div>

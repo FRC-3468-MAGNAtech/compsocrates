@@ -51,6 +51,8 @@ import { invalidateAppSettingsCache, resetMembershipsEnabledCache } from "@/lib/
 import { pendingServerCountsForTests, pendingSnapshotCountsForTests, resetServerMeterForTests } from "@/lib/server/read-meter";
 import { csUserToMember } from "@/data/cs/users";
 import { ftcUserToMember } from "@/data/ftc/users";
+import { csSessionToPractice } from "@/data/cs/practice";
+import { ftcDocsToPracticeSessions } from "@/lib/ftc/practice";
 import { CHUNK_TARGET_BYTES } from "@/lib/snapshot/model";
 
 const ON = { snapshotRoutesEnabled: true, snapshotRoster: true, snapshotLibrary: true };
@@ -552,4 +554,86 @@ describe("harness: 18 devices open the roster and the library inside one window"
     console.info(`[read-counts] snapshot path, 18 devices, roster + library: ${total} server reads (direct: 18 x (20 + 500) = ${18 * 520}; direct before 2a with three roster call sites: ${18 * (60 + 500)})`);
     expect(total).toBe(556);
   }, 60_000);
+});
+
+// READ REDUCTION 2b, the practice-sessions dataset: the team's `practiceSessions` documents as raw `{ id, data }`, both programs, one team each.
+describe("the sessions dataset (2b)", () => {
+  const ON_SESSIONS = { snapshotSessions: true };
+  const seedSessions = () => {
+    h.docs.set("practiceSessions/PS-AAA111", { teamId: "TA", uid: "a1", scoutId: "a1", scoutName: "Ana A", kind: "solo", status: "completed", accuracy: 91, startedAt: ts(1_700_000_000_000), createdAt: ts(1_700_000_000_000), libraryMatchId: "m1", alliance: "red" });
+    h.docs.set("practiceSessions/PS-BBB222", { teamId: "TA", uid: "a2", kind: "live", status: "in-progress", startedAt: 1_700_000_100_000 });
+    h.docs.set("practiceSessions/PS-CCC333", { teamId: "TB", uid: "b1", kind: "solo", status: "completed", startedAt: 1_700_000_200_000 });
+    h.docs.set("programs/ftc/users/f1", { teamId: "TA", displayName: "Fay F", role: "match-scout" });
+    h.docs.set("programs/ftc/practiceSessions/PS-FTC111", { teamId: "TA", uid: "f1", kind: "solo", status: "completed", libraryMatchId: "x1", alliance: "blue", startedAt: "2026-01-01T00:00:00.000Z" });
+    h.docs.set("programs/ftc/practiceSessions/PS-FTC222", { teamId: "TB", uid: "b1", kind: "solo", status: "completed" });
+  };
+
+  it("is off until snapshotSessions is turned on, then serves the caller's team only, every kind and status", async () => {
+    seedSessions();
+    expect((await call("sessions", "a1")).status).toBe(404);
+    settings(ON_SESSIONS);
+    const r = await call("sessions", "a1");
+    expect(r.status).toBe(200);
+    expect(r.body.dataset).toBe("sessions");
+    expect(r.body.teamId).toBe("TA");
+    expect(r.body.rows.map((x: { id: string }) => x.id).sort()).toEqual(["PS-AAA111", "PS-BBB222"]);
+  });
+
+  it("the other program reads its own collection, never the root one", async () => {
+    seedSessions();
+    settings(ON_SESSIONS);
+    const r = await call("sessions", "f1", "program=ftc");
+    expect(r.status).toBe(200);
+    expect(r.body.rows.map((x: { id: string }) => x.id)).toEqual(["PS-FTC111"]);
+  });
+
+  it("a person with no team gets 403 `no_team`; a teamId in the query is ignored", async () => {
+    seedSessions();
+    settings(ON_SESSIONS);
+    expect((await call("sessions", "nobody")).status).toBe(403);
+    const r = await call("sessions", "a1", "program=frc&teamId=TB");
+    expect(r.body.rows.map((x: { id: string }) => x.id)).not.toContain("PS-CCC333");
+  });
+
+  it("the team's documents are read once per window however many devices ask; a second team is its own entry", async () => {
+    seedSessions();
+    settings(ON_SESSIONS);
+    for (let i = 0; i < 6; i += 1) await call("sessions", i % 2 === 0 ? "a1" : "a2", "program=frc", T0 + i * 1000);
+    expect(h.state.reads["practiceSessions"]).toBe(2);
+    await call("sessions", "b1");
+    expect(h.state.reads["practiceSessions"]).toBe(3);
+  });
+
+  it("the default time to live is 30 minutes and the owner's snapshotTtl overrides it", async () => {
+    seedSessions();
+    settings(ON_SESSIONS);
+    expect((await call("sessions", "a1", "program=frc", T0)).headers.get("x-snapshot-cache")).toBe("MISS");
+    expect((await call("sessions", "a1", "program=frc", T0 + 29 * 60_000)).headers.get("x-snapshot-cache")).toBe("HIT");
+    expect((await call("sessions", "a1", "program=frc", T0 + 31 * 60_000)).headers.get("x-snapshot-cache")).toBe("MISS");
+  });
+
+  it("a failed build says so (500 or 503), never an empty list", async () => {
+    seedSessions();
+    settings(ON_SESSIONS);
+    h.state.failBuild = new Error("boom");
+    const r = await call("sessions", "a1");
+    expect(r.status).toBeGreaterThanOrEqual(500);
+    expect(r.body.ok).toBe(false);
+  });
+
+  it("the rows convert to exactly what the browser's own read converts (timestamps survive as the same milliseconds), for both programs", async () => {
+    seedSessions();
+    settings(ON_SESSIONS);
+    const root = await call("sessions", "a1");
+    for (const row of root.body.rows as { id: string; data: Record<string, unknown> }[]) {
+      const direct = h.docs.get(`practiceSessions/${row.id}`) as Record<string, unknown>;
+      // `createdAt` is carried through untouched and no session reader uses it (the Timestamp becomes the same milliseconds); every other field is identical
+      const viaRoute = csSessionToPractice(row.id, row.data) as unknown as Record<string, unknown>;
+      const viaDirect = csSessionToPractice(row.id, direct) as unknown as Record<string, unknown>;
+      expect({ ...viaRoute, createdAt: null }).toEqual({ ...viaDirect, createdAt: null });
+      if (direct.createdAt) expect(viaRoute.createdAt).toBe((direct.createdAt as { toMillis: () => number }).toMillis());
+    }
+    const other = await call("sessions", "f1", "program=ftc");
+    expect(ftcDocsToPracticeSessions(other.body.rows)).toEqual(ftcDocsToPracticeSessions([{ id: "PS-FTC111", data: h.docs.get("programs/ftc/practiceSessions/PS-FTC111") as Record<string, unknown> }]));
+  });
 });

@@ -224,6 +224,8 @@ export type ProgramData = {
     entriesForSession(teamId: string, sessionId: string): Promise<ScoutEntry[]>;
     /** The team's live sessions only (`teamId ==`, `kind ==`). */
     subscribeTeamLiveSessions(teamId: string, onData: (sessions: PracticeSession[]) => void, onError: DataError, ownUid?: string): Unsubscribe;
+    /** Optional (read reduction 2b): converts the raw documents of a team-sessions snapshot, exactly as `subscribeTeamSessions` converts its own read. A program without it always reads its sessions directly. */
+    snapshotRows?(rows: readonly { id: string; data: Record<string, unknown> }[]): PracticeSession[];
   };
   /**
    * Live practice presence (FTC: `programs/ftc/liveMatches/{key}/scouts/{uid}`). The root program has none: `lib/live-presence.ts` reads its own collections

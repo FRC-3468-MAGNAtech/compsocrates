@@ -84,9 +84,28 @@ function libraryParts(db: Firestore, program: ProgramId, teamId: string): Datase
   return parts;
 }
 
+/**
+ * The team's practice sessions (read reduction 2b), every kind and status, as raw `{ id, data }` documents: the browser converts them with the same converter its own
+ * Firestore read uses (`csSessionToPractice`, or the program port's `snapshotRows`), so what a screen computes from them does not change. The one query is the one the
+ * browser makes today (`teamId ==`, never narrowed by event, never `kind`), through `programPath` so each program reads its own collection. Personal practice
+ * (`personalPractice`) is a different collection and never enters. The legacy rows (a scout's sessions saved with an empty `teamId`) and the exclusions (flag states) stay
+ * the browser's own extra reads until the entries phase.
+ */
+function sessionsPart(db: Firestore, program: ProgramId, teamId: string): DatasetPart {
+  return {
+    name: "sessions",
+    scope: "team",
+    build: async () => {
+      const snap = await db.collection(programPath(program, "practiceSessions")).where("teamId", "==", teamId).get();
+      return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+    },
+  };
+}
+
 /** The parts of a dataset for an authorized team, in the order their rows are concatenated. Only the implemented datasets have parts. */
 export function datasetParts(db: Firestore, dataset: SnapshotDataset, program: ProgramId, teamId: string): DatasetPart[] | null {
   if (dataset === "roster") return [rosterPart(db, program, teamId)];
   if (dataset === "library") return libraryParts(db, program, teamId);
+  if (dataset === "sessions") return [sessionsPart(db, program, teamId)];
   return null;
 }

@@ -19,6 +19,7 @@ import { useTeamPracticeSessions } from "@/lib/practice-sessions";
 import { ALL_EVENTS, buildMatchRows, offersAllEvents, pickRandomMatchRow, resolveEventChoice, rowsForEventChoice, type MatchRow } from "@/lib/practice-match-rows";
 import { DIFFICULTY_CLASSNAMES, DIFFICULTY_LABELS, type Difficulty } from "@/lib/difficulty";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
+import { SnapshotFreshness } from "@/components/snapshot/snapshot-freshness";
 import { cn } from "@/lib/utils";
 import { eventTitle } from "@/lib/events/names";
 
@@ -88,6 +89,7 @@ export function MatchSelect({
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="text-lg font-bold">Pick a match</h2>
+        <SnapshotFreshness datasets={["sessions"]} />
         <div className="flex flex-wrap items-end gap-3">
           {events.length > 0 && (
             <div className="flex flex-col gap-1.5">
