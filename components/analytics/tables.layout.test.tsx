@@ -135,6 +135,22 @@ describe("opaque table surfaces (T-003)", () => {
       expect(src, f).toContain("fitColumnWidth");
     }
   });
+  it("header labels are centered in their cell, in every header tier and on the sort button (owner request 2026-12-05)", () => {
+    for (const f of tables) {
+      const src = read(f);
+      const lines = src.split("\n").filter((l) => l.includes("table-head-cell flex"));
+      expect(lines.length, f).toBeGreaterThan(0);
+      for (const line of lines) {
+        expect(line, f).toContain("justify-center");
+        expect(line, f).toContain("text-center");
+        expect(line, f).not.toMatch(/justify-(start|end)|text-left/);
+      }
+      const sortButton = src.split("\n").find((l) => l.includes('type="button"') === false && l.includes("items-center") && l.includes("gap-1") && l.includes("font-medium") && !l.includes("table-head-cell"))
+        ?? src.split("\n").find((l) => l.includes("min-h-9 items-center"));
+      expect(sortButton, f).toContain("justify-center");
+      expect(sortButton, f).not.toContain("text-left");
+    }
+  });
   it("header labels wrap inside their cell instead of running on (no nowrap in a header)", () => {
     for (const f of tables) {
       const src = read(f);

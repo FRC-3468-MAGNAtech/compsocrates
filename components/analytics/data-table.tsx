@@ -145,7 +145,7 @@ export function AnalyticsDataTable({
                 key={col.key}
                 className={cn(
                   // The cell stretches to the row, and the row to the tallest wrapped label: no fixed height, so text never spills out (T-003, T-053).
-                  "table-head-cell flex shrink-0 items-center border-b border-r border-[var(--glass-border)] px-3 py-1.5 [overflow-wrap:anywhere]",
+                  "table-head-cell flex shrink-0 items-center justify-center border-b border-r border-[var(--glass-border)] px-3 py-1.5 text-center [overflow-wrap:anywhere]",
                   col.sticky && "sticky"
                 )}
                 // A pinned header cell only needs its left offset: the three header rows sit in one sticky block, so a per-cell `top` is not needed (and would leave a gap once a row grows).
@@ -165,7 +165,7 @@ export function AnalyticsDataTable({
                         direction: sort.key === col.key && sort.direction === "asc" ? "desc" : "asc",
                       })
                     }
-                    className="flex items-center gap-1 text-left text-xs font-medium leading-tight text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    className="flex items-center justify-center gap-1 text-center text-xs font-medium leading-tight text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   >
                     {col.label}
                     {sort.key === col.key ? (
@@ -257,7 +257,7 @@ function HeaderCell({
   return (
     <div
       className={cn(
-        "table-head-cell flex shrink-0 items-center border-b border-r border-[var(--glass-border)] px-3 py-1.5 text-xs font-semibold uppercase leading-tight tracking-wide [overflow-wrap:anywhere]",
+        "table-head-cell flex shrink-0 items-center justify-center border-b border-r border-[var(--glass-border)] px-3 py-1.5 text-center text-xs font-semibold uppercase leading-tight tracking-wide [overflow-wrap:anywhere]",
         muted && "font-medium normal-case tracking-normal text-[var(--muted-foreground)]"
       )}
       style={{ flex: `${grow} 0 ${width}px`, minWidth: width, left: sticky ? left : undefined, zIndex: sticky ? 40 : 30, position: sticky ? "sticky" : "relative" }}

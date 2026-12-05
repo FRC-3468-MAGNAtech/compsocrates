@@ -118,9 +118,9 @@ export function TeamTable<T>({
                 aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : col.sortValue ? "none" : undefined}
                 className={cn(
                   // The cell stretches to the row, and the row to the tallest wrapped label: no fixed height, so a label never spills out (T-003, T-053).
-                  "table-head-cell flex shrink-0 items-center border-b border-[var(--glass-border)] px-3 py-1.5 text-xs font-semibold uppercase leading-tight tracking-wide [overflow-wrap:anywhere]",
-                  col.sticky && "sticky z-40",
-                  col.align === "right" ? "justify-end" : "justify-start"
+                  // Headers are centered over their column whatever the cell alignment below (owner request, 2026-12-05).
+                  "table-head-cell flex shrink-0 items-center justify-center border-b border-[var(--glass-border)] px-3 py-1.5 text-center text-xs font-semibold uppercase leading-tight tracking-wide [overflow-wrap:anywhere]",
+                  col.sticky && "sticky z-40"
                 )}
                 style={{ width: col.width, minWidth: col.width, left: col.sticky ? leftOffsets[i] : undefined }}
               >
@@ -128,7 +128,7 @@ export function TeamTable<T>({
                   <button
                     type="button"
                     onClick={() => clickSort(col)}
-                    className={cn("flex min-h-9 items-center gap-1.5 text-left outline-none transition-colors hover:text-[var(--foreground)] focus-visible:text-[var(--foreground)]", !active && "text-[var(--muted-foreground)]")}
+                    className={cn("flex min-h-9 items-center justify-center gap-1.5 text-center outline-none transition-colors hover:text-[var(--foreground)] focus-visible:text-[var(--foreground)]", !active && "text-[var(--muted-foreground)]")}
                   >
                     {col.label}
                     {Icon && <Icon className={cn("h-3 w-3", !active && "opacity-50")} />}
