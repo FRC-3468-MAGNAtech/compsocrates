@@ -20,7 +20,12 @@ function pathUnder(pattern: string, path: string): boolean {
 
 /** Is `path` (no program segment, no query) one of the pages this program does not have yet? */
 export function isUnavailableInProgram(id: ProgramId, path: string): boolean {
-  return PROGRAMS[id].unavailablePaths.some((p) => pathUnder(p, path));
+  return isUnavailableIn(PROGRAMS[id], path);
+}
+
+/** The same question about a config object itself (the parity matrix compares configs, not ids). */
+export function isUnavailableIn(config: ProgramConfig, path: string): boolean {
+  return config.unavailablePaths.some((p) => pathUnder(p, path));
 }
 
 /**
@@ -28,7 +33,12 @@ export function isUnavailableInProgram(id: ProgramId, path: string): boolean {
  * connected, even when a connected path above it (`/analytics`) would cover it by prefix.
  */
 export function isPathConnected(id: ProgramId, path: string): boolean {
-  const { paths } = PROGRAMS[id].connection;
+  return isConnectedIn(PROGRAMS[id], path);
+}
+
+/** The same question about a config object itself. */
+export function isConnectedIn(config: ProgramConfig, path: string): boolean {
+  const { paths } = config.connection;
   if (paths === "all") return true;
-  return paths.some((p) => pathUnder(p, path)) && !isUnavailableInProgram(id, path);
+  return paths.some((p) => pathUnder(p, path)) && !isUnavailableIn(config, path);
 }
