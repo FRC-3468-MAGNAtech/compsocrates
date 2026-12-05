@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Atkinson_Hyperlegible, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { themeCss, themeInitScript as themeInitScriptSource } from "@/lib/theme-css";
+import { fontCss, fontInitScript as fontInitScriptSource } from "@/lib/font-css";
 import { AuthProvider } from "@/lib/auth";
 import { GlassLayerProvider } from "@/lib/glass-layer";
 import { BackgroundBlobs } from "@/components/layout/background-blobs";
@@ -18,6 +19,14 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+});
+
+// T-006 step 1: an open-licence face for readers who want one (the font selector in Settings > Appearance). Self-hosted by next/font; only fetched by a page that uses it.
+const atkinson = Atkinson_Hyperlegible({
+  variable: "--font-atkinson",
+  weight: ["400", "700"],
+  subsets: ["latin"],
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -48,6 +57,8 @@ export const viewport: Viewport = {
 // theme + mode (or the system's) before anything renders, so there is never a flash of the wrong theme (P18).
 const themeStyles = themeCss();
 const themeInitScript = themeInitScriptSource();
+const fontStyles = fontCss();
+const fontInitScript = fontInitScriptSource();
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -55,12 +66,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       data-theme="team"
       data-mode="dark"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${atkinson.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
         <style id="theme-tokens" dangerouslySetInnerHTML={{ __html: themeStyles }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <style id="font-tokens" dangerouslySetInnerHTML={{ __html: fontStyles }} />
+        <script dangerouslySetInnerHTML={{ __html: fontInitScript }} />
       </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         {/* The theme, light/dark mode and glass level are all saved per user, so they sit inside the auth provider (FIX3, P18). */}

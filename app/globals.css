@@ -74,7 +74,8 @@ body {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  /* --app-font is set by the font selector (html[data-font], lib/font-css.ts); unset means the default face. */
+  font-family: var(--app-font, var(--font-sans), ui-sans-serif, system-ui, sans-serif);
 }
 
 ::selection {

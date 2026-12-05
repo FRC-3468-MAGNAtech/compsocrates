@@ -6,6 +6,7 @@ import { Check, Monitor, Moon, Search, Sun, type LucideIcon } from "lucide-react
 import { useAppTheme } from "@/components/theme/theme-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FontPicker } from "@/components/theme/font-picker";
 import type { LeaveChoice, ThemeScope } from "@/lib/theme-scope";
 import { pageBackground, themeGroups, tokensFor, type ColorMode, type ColorModePreference, type ThemeDefinition } from "@/lib/themes";
 import { GRADIENT_INTENSITIES, type GradientIntensity } from "@/lib/theme-gradient";
@@ -110,6 +111,8 @@ export function AppearancePanel() {
         </div>
         <p className="text-xs text-[var(--muted-foreground)]">How strongly the background gradient shows behind your panels. Applies to gradient and pride themes; solid themes have no gradient.</p>
       </section>
+
+      <FontPicker />
 
       <section className="flex flex-col gap-4" aria-label="Themes">
         <div className="relative max-w-md">
