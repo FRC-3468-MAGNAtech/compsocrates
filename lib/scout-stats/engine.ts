@@ -118,7 +118,7 @@ export function practiceEntryCount(entries: readonly ScoutEntry[], uid: string, 
 export type SeasonOfEntry = (entry: ScoutEntry) => string | null;
 
 /** The default program's rule: the CS `game` field, else the form id, mapped to a known season (an unknown one is the default season). */
-const defaultSeasonOfEntry: SeasonOfEntry = (e) => seasonIdForGame(e.game ?? e.formId);
+export const defaultSeasonOfEntry: SeasonOfEntry = (e) => seasonIdForGame(e.game ?? e.formId);
 
 /** A game filter keeps an entry whose season matches; an entry whose season cannot be told is kept (never silently dropped). */
 function entryInSeason(e: ScoutEntry, seasonId: string | null, seasonOf: SeasonOfEntry): boolean {

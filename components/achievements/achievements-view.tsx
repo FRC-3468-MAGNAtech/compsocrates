@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Award, Flame } from "lucide-react";
+import { AlertTriangle, Award, Flame, Trophy } from "lucide-react";
 import Link from "@/components/program/link";
 import { AchievementCard } from "@/components/achievements/achievement-card";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { AchievementIcon } from "@/components/achievements/achievement-icon";
 import { dayWord, type StreakCard } from "@/lib/achievements/streaks";
+import type { ShowcaseStanding } from "@/lib/achievements/showcase";
 import { bestEarned } from "@/lib/achievements/compare";
 import { earnedOnly, filterAndSort, groupByCategory, summarize, type AchievementFilter, type AchievementItem } from "@/lib/achievements/view";
 import { progressText } from "@/components/achievements/achievement-card";
@@ -25,7 +26,7 @@ const FILTERS: { id: AchievementFilter; label: string }[] = [
  * The Achievements page body, as plain props (the connected page fetches; the browser-test fixture can render this). Grouped by category, a filter, "Next up"
  * order (the closest unearned first). `noTeam` adds the note that explains what unlocks them.
  */
-export function AchievementsView({ items, noTeam, streaks }: { items: AchievementItem[]; noTeam: boolean; streaks?: StreakCard[] }) {
+export function AchievementsView({ items, noTeam, streaks, showcase }: { items: AchievementItem[]; noTeam: boolean; streaks?: StreakCard[]; showcase?: ShowcaseStanding | null }) {
   const [filter, setFilter] = useState<AchievementFilter>("all");
   const shown = filterAndSort(items, filter);
   const { earned, total } = summarize(items);
@@ -47,6 +48,8 @@ export function AchievementsView({ items, noTeam, streaks }: { items: Achievemen
           </TabsList>
         </Tabs>
       </div>
+
+      {showcase && showcase.status !== "not-eligible" && <ShowcasePanel standing={showcase} />}
 
       {streaks && streaks.length > 0 && <StreaksPanel streaks={streaks} />}
 
@@ -76,6 +79,36 @@ export function AchievementsView({ items, noTeam, streaks }: { items: Achievemen
         </section>
       ))}
     </div>
+  );
+}
+
+/**
+ * T-046: the signed-in scout's own Best Scout standing, this game only. It says where THEY stand (rank among the ranked scouts) or what is still needed to be ranked,
+ * and nothing about anyone else. A person the team's settings leave out of the showcase never sees this (the caller passes nothing for them).
+ */
+export function ShowcasePanel({ standing }: { standing: Exclude<ShowcaseStanding, { status: "not-eligible" }> }) {
+  return (
+    <section aria-label="Best Scout" className="flex flex-col gap-3" data-testid="achievements-showcase">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Showcase</h2>
+      <GlassPanel className="flex items-start gap-3 text-sm">
+        <Trophy className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
+        {standing.status === "ranked" ? (
+          <div className="flex flex-col gap-0.5" data-testid="showcase-ranked">
+            <span className="font-medium">
+              Best Scout: you are ranked {standing.rank} of {standing.of}
+            </span>
+            <span className="text-xs text-[var(--muted-foreground)]">This game only. Ranked from practice accuracy, sessions completed, and real-event accuracy and matches scouted.</span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-0.5" data-testid="showcase-needs-sessions">
+            <span className="font-medium">Best Scout: not ranked yet</span>
+            <span className="text-xs text-[var(--muted-foreground)]">
+              Complete {standing.needed - standing.sessions} more practice {standing.needed - standing.sessions === 1 ? "session" : "sessions"} this game to be ranked ({standing.sessions} of {standing.needed} so far).
+            </span>
+          </div>
+        )}
+      </GlassPanel>
+    </section>
   );
 }
 

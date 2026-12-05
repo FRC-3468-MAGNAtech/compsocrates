@@ -23,7 +23,7 @@ export default function AchievementsPage() {
               Your team&apos;s custom achievements couldn&apos;t be loaded, so only the built-in ones are shown.
             </p>
           )}
-          <AchievementsView items={state.items} noTeam={state.noTeam} streaks={state.streaks} />
+          <AchievementsView items={state.items} noTeam={state.noTeam} streaks={state.streaks} showcase={state.showcase} />
         </>
       )}
     </div>
