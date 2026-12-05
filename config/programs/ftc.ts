@@ -35,7 +35,7 @@ export const FTC_PROGRAM: ProgramConfig = {
   event: {
     allianceSize: 2,
     seasonKind: "start-year",
-    hasEpa: false,
+    hasEpa: true,
     keyShape: "season-code",
     codeLabel: "Event Code",
     eventCopy: {

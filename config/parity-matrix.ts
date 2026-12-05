@@ -30,7 +30,6 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   d("event.allianceSize", "FTC alliances have 2 robots, FRC alliances have 3."),
   d("event.seasonKind", "FRC names a season for the calendar year of its game; FTC names it for the year the season starts in."),
   d("event.unspecifiedGameId", "Old CS (FRC) records with no game field count as one game; FTC has no such legacy data."),
-  p("event.hasEpa", "T-007:epa", "EPA is to be calculated the Statbotics way for both programs; the flag is declared but read by no code, and FTC has no EPA column yet."),
   d("event.keyShape", "FRC event keys come from The Blue Alliance (2026lake); FTC event codes are the season, a hyphen and the code (2025-USCALAB)."),
   d("event.codeLabel", "What the event's key is called on screen follows the key shape."),
   d("event.otherGames", "Games that have events but no scouting config are listed per program; FTC lists none."),

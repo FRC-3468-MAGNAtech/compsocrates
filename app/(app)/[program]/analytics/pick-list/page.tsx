@@ -17,6 +17,7 @@ import { useAnalyticsFilters, useSingleEventMode } from "@/lib/analytics/filter-
 import { buildAllTeamStats } from "@/lib/analytics/team-stats";
 import { useEventMatches, useEventRankingsStatus, useEventTeams } from "@/lib/analytics/use-event-data";
 import { useAuth } from "@/lib/auth";
+import { useProgramConfig } from "@/lib/program/context";
 import { computeEpa, epaMatchesFromOfficial } from "@/lib/epa";
 import { buildPickBoard, pickRowMatches, PICK_SORTS, sortPickRows, type PickSortKey } from "@/lib/pick-list/rows";
 import { useEpaMode, usePickList } from "@/lib/pick-list/store";
@@ -48,8 +49,10 @@ export default function PickListPage() {
   const { matches, loading: matchesLoading } = useEventMatches(requests);
   const rankings = useMemo(() => (eventCode ? (rankingMap.get(eventCode) ?? []) : []), [rankingMap, eventCode]);
 
+  // EPA is a program capability (`ProgramEventRules.hasEpa`): when false the column and the Columns toggle are hidden, never greyed out.
+  const { event: eventRules } = useProgramConfig();
   const [epaMode, setEpaMode] = useEpaMode(user?.uid ?? null);
-  const showEpa = epaMode === "calculated";
+  const showEpa = eventRules.hasEpa && epaMode === "calculated";
   const epa = useMemo(() => (showEpa ? computeEpa(epaMatchesFromOfficial(matches)).epa : null), [showEpa, matches]);
 
   // --- scouted data: the shared filters, but pinned to this page's one event ----------------------
@@ -162,7 +165,7 @@ export default function PickListPage() {
                 ))}
               </SelectContent>
             </Select>
-            <ColumnSettings epaMode={epaMode} onEpaModeChange={setEpaMode} />
+            {eventRules.hasEpa && <ColumnSettings epaMode={epaMode} onEpaModeChange={setEpaMode} />}
             <div className="ml-auto flex flex-wrap items-center gap-3">
               <LastEdited name={list?.updatedByName ?? null} atMs={list?.updatedAtMs ?? null} />
               {canEdit && picked.length > 0 && (

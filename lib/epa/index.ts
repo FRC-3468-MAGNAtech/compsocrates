@@ -22,7 +22,8 @@ export type EpaResult = {
   matchesPlayed: Map<number, number>;
 };
 
-export const DEFAULT_EPA_PASSES = 2;
+/** One forward pass, as Statbotics does (T-007, EPA plan step 3). `passes` above 1 replays the schedule and is kept only for comparison in tests. */
+export const DEFAULT_EPA_PASSES = 1;
 
 /**
  * The configured alliance size (FRC: 3): the fallback prior divisor when no alliance
@@ -31,15 +32,18 @@ export const DEFAULT_EPA_PASSES = 2;
  */
 export const DEFAULT_ALLIANCE_SIZE = ALLIANCE_SIZE;
 
-/** `max(0.1, 1 / (n + 1))` — the first match moves a rating all the way to fit, later ones nudge it, and it never stops learning. */
+/**
+ * The Statbotics learning rate (its public code, years after 2015): `2/3 * clamp(0.5 - 0.2/6 * (N - 6), 0.3, 0.5)` where N is how many matches the
+ * team has already played. 0.333 up to 6 matches, falling to 0.2 by 12, then fixed at 0.2.
+ */
 export function learningRate(matchesAlreadyPlayed: number): number {
-  return Math.max(0.1, 1 / (matchesAlreadyPlayed + 1));
+  return (2 / 3) * Math.min(0.5, Math.max(0.3, 0.5 - (0.2 / 6) * (matchesAlreadyPlayed - 6)));
 }
 
 /**
- * Online rating update over `matches` **in the order given** (chronological):
+ * Online rating update over `matches` **in the order given** (chronological), the same core update as Statbotics:
  *
- * - every team starts at (average alliance score) / (alliance size);
+ * - every team starts at (average alliance score) / (alliance size) of the event;
  * - for each alliance in each match, `predicted` = the sum of its teams'
  *   ratings *before* this match, `error = actual - predicted`, and each team
  *   gets `epa += learningRate(n) * error / allianceSize`, where `n` is how many
@@ -47,13 +51,10 @@ export function learningRate(matchesAlreadyPlayed: number): number {
  * - both alliances of a match are predicted from the ratings as they stood
  *   before the match, so the order of red/blue can't matter.
  *
- * **Two passes by default** (`DEFAULT_EPA_PASSES`): the second replays the
- * schedule starting from the first pass's ratings, with match counts reset so
- * early matches get the large learning rate again. One pass already meets the
- * accuracy bar (median Spearman 0.946 against hidden strengths, 24 teams × 12
- * matches, noise 8); the second pass measurably helps (minimum over 20 seeds
- * 0.899 → 0.937, and 0.783 → 0.861 for a 6-match event), which is the
- * condition the spec set for allowing it. `passes: 1` gives the plain forward pass.
+ * **One forward pass by default** (`DEFAULT_EPA_PASSES`), like Statbotics (T-007, EPA plan steps 2 and 3: on simulated events, 2- and 3-robot alliances,
+ * 30 seeds each, this update matched the earlier two-pass `1 / (n + 1)` update within 0.015 mean Spearman, ahead for 3-robot alliances, at half the work).
+ * `passes` above 1 replays the schedule from the previous pass's ratings with match counts reset; it is kept for tests only. Not done (deliberately):
+ * the cross-season prior, component ratings, elimination matches at weight 1/3 (step 5, not approved).
  */
 export function computeEpa(matches: EpaMatch[], options: { passes?: number } = {}): EpaResult {
   const passes = Math.max(1, Math.floor(options.passes ?? DEFAULT_EPA_PASSES));

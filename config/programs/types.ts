@@ -32,7 +32,7 @@ export type ProgramEventRules = {
   seasonKind: "calendar" | "start-year";
   /** The season id a stored record with no `game` field counts as (old CS data). Absent: the program's default game. */
   unspecifiedGameId?: string;
-  /** Does this program have EPA (Statbotics) data? */
+  /** Does the Pick List show EPA (an in-house, Statbotics-style rating from the event's official scores, `lib/epa`)? False hides the column and the Columns toggle. */
   hasEpa: boolean;
   /**
    * Games that have events but no scouting config: `upcoming` ones (not announced yet) are a place in Analytics' Game list for the season's registered events and
