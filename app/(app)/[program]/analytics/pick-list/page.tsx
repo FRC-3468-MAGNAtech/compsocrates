@@ -137,7 +137,7 @@ export default function PickListPage() {
             <div className="flex items-center gap-2 rounded-2xl border border-sky-400/30 bg-sky-500/10 px-4 py-2.5 text-xs font-medium text-sky-200">
               <Eye className="h-4 w-4 shrink-0" />
               <span>
-                View only — admins, Lead Strategists, Lead Scouts, Team Coaches, and Drive Team members can edit the list. You&apos;ll still see changes the moment they&apos;re made.
+                View only — admins, Lead Strategists, Lead Scouts, Team Coaches, Team Mentors, and Drive Team members can edit the list. You&apos;ll still see changes the moment they&apos;re made.
               </span>
             </div>
           )}

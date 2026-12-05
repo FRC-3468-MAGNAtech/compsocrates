@@ -52,13 +52,13 @@ export const PAGES: PageDef[] = [
   { id: "match-strategy-form", formType: "match-strategy", title: "Match Strategy Form", routes: ["/match-strategy-form"], access: "restricted", defaultRoles: ["lead-strategist"] },
   { id: "drive-reflection-form", formType: "drive-reflection", title: "Drive Reflection Form", routes: ["/drive-reflection-form"], access: "restricted", defaultRoles: ["drive-team"] },
   { id: "helper-form", formType: "helper", title: "Helper Form", routes: ["/helper-form"], access: "restricted", defaultRoles: ["pit-scout", "pit-team"] },
-  { id: "scout-status", title: "Scout Status", routes: ["/analytics/scout-status"], access: "restricted", defaultRoles: ["lead-scout", "team-coach"] },
+  { id: "scout-status", title: "Scout Status", routes: ["/analytics/scout-status"], access: "restricted", defaultRoles: ["lead-scout", "team-coach", "team-mentor"] },
   // CS gated both of these to team-coach (`canAccessForm("accuracy-verification")`); the longer routes win over the open `/analytics`.
-  { id: "accuracy-verification", title: "Accuracy Verification", routes: ["/analytics/accuracy-verification", "/analytics/accuracy-compare"], access: "restricted", defaultRoles: ["team-coach"] },
-  { id: "scout-accuracy", title: "Scout Accuracy", routes: ["/scout-accuracy"], access: "restricted", defaultRoles: ["lead-scout", "team-coach"] },
+  { id: "accuracy-verification", title: "Accuracy Verification", routes: ["/analytics/accuracy-verification", "/analytics/accuracy-compare"], access: "restricted", defaultRoles: ["team-coach", "team-mentor"] },
+  { id: "scout-accuracy", title: "Scout Accuracy", routes: ["/scout-accuracy"], access: "restricted", defaultRoles: ["lead-scout", "team-coach", "team-mentor"] },
   { id: "assignments", title: "Assignments", routes: ["/assignments"], access: "restricted", defaultRoles: ["lead-scout"] },
-  { id: "event-selection", title: "Event Selection", routes: ["/event"], access: "restricted", defaultRoles: ["lead-scout", "lead-strategist", "team-coach"] },
-  { id: "team-management", title: "Team Management", routes: ["/team-management"], access: "restricted", defaultRoles: ["team-coach"] },
+  { id: "event-selection", title: "Event Selection", routes: ["/event"], access: "restricted", defaultRoles: ["lead-scout", "lead-strategist", "team-coach", "team-mentor"] },
+  { id: "team-management", title: "Team Management", routes: ["/team-management"], access: "restricted", defaultRoles: ["team-coach", "team-mentor"] },
 
   // --- admin only (not grantable) ----------------------------------------------------------------------------
   // The whole Admin Panel: Forms, Page Access and the other tabs.

@@ -24,6 +24,8 @@ const ROLE_PAGES: Record<RoleId, string[]> = {
   "lead-scout": ["lead-scout-form", "scout-status", "scout-accuracy", "assignments", "event-selection"],
   "lead-strategist": ["team-strategy-form", "match-strategy-form", "event-selection"],
   "team-coach": ["accuracy-verification", "scout-status", "scout-accuracy", "event-selection", "team-management"],
+  // T-049: a Team Mentor opens exactly what a Team Coach opens.
+  "team-mentor": ["accuracy-verification", "scout-status", "scout-accuracy", "event-selection", "team-management"],
   media: [],
   "judge-awards": [],
 };

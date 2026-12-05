@@ -6,6 +6,7 @@ export type RoleId =
   | "lead-scout"
   | "lead-strategist"
   | "team-coach"
+  | "team-mentor"
   | "media"
   | "judge-awards";
 
@@ -32,6 +33,7 @@ export const ROLES: Role[] = [
     className: "bg-orange-500/15 text-orange-300 border border-orange-400/30",
   },
   { id: "team-coach", label: "Team Coach", className: "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30" },
+  { id: "team-mentor", label: "Team Mentor", className: "bg-teal-500/15 text-teal-300 border border-teal-400/30" },
   { id: "media", label: "Media", className: "bg-pink-500/15 text-pink-300 border border-pink-400/30" },
   { id: "judge-awards", label: "Judge Awards", className: "bg-lime-500/15 text-lime-300 border border-lime-400/30" },
 ];
@@ -44,13 +46,20 @@ export function getRole(id: string): Role {
 
 const ROLE_IDS: readonly string[] = ROLES.map((r) => r.id);
 
-/** True for one of the nine canonical role ids. */
+/**
+ * The roles that carry a Team Coach's permissions (T-049, owner decision 2026-12-05: a Team Mentor has no permission differences from a Team Coach).
+ * Every permission list that names `team-coach` (page access defaults, the Pick List and Judge Book editors, the dashboard) names the mentor beside it;
+ * firestore.rules spells the same pair out. Neither role is an admin: only the legacy `coach` VALUE counts as an admin to the rules.
+ */
+export const COACH_LEVEL_ROLE_IDS: readonly RoleId[] = ["team-coach", "team-mentor"];
+
+/** True for one of the ten canonical role ids. */
 export function isRoleId(value: unknown): value is RoleId {
   return typeof value === "string" && ROLE_IDS.includes(value);
 }
 
 /**
- * CS `normalizeLegacyRole` (app/utils/roles.ts): the nine canonical ids pass through; the legacy values CS data still
+ * CS `normalizeLegacyRole` (app/utils/roles.ts): the ten canonical ids (nine from CS plus Team Mentor) pass through; the legacy values CS data still
  * holds (`coach`, `scout`, `lead_scout`, `lead_strategist`, `pit_scout`, `judge_awards`) map to their canonical id;
  * anything else is a Match Scout.
  */

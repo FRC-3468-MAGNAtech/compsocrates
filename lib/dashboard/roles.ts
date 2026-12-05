@@ -56,6 +56,7 @@ export const ROLE_SOURCES: Record<RoleId, DashboardSource[]> = {
   "lead-scout": ["members", "sessions", "attendance", "assignments"],
   "lead-strategist": ["pickList", "formEntries", "teamAssignments"],
   "team-coach": ["members", "sessions", "attendance"],
+  "team-mentor": ["members", "sessions", "attendance"],
   media: [],
   "judge-awards": [],
 };

@@ -124,8 +124,8 @@ describe("canEditPickList", () => {
     expect(canEditPickList(undefined)).toBe(false);
   });
 
-  it("names exactly the four roles from the spec", () => {
-    expect([...PICK_LIST_EDITOR_ROLES].sort()).toEqual(["drive-team", "lead-scout", "lead-strategist", "team-coach"]);
+  it("names exactly the four roles from the spec plus the Team Mentor (T-049: same as the Team Coach)", () => {
+    expect([...PICK_LIST_EDITOR_ROLES].sort()).toEqual(["drive-team", "lead-scout", "lead-strategist", "team-coach", "team-mentor"]);
   });
 });
 

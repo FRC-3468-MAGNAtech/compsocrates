@@ -164,7 +164,7 @@ service cloud.firestore {
 
     // Mirrors lib/pick-list/permissions.ts PICK_LIST_EDITOR_ROLES: keep in sync.
     function canEditPickList() {
-      return signedIn() && (isAdmin() || hasAnyRoleOf(['lead-strategist', 'lead-scout', 'team-coach', 'drive-team']));
+      return signedIn() && (isAdmin() || hasAnyRoleOf(['lead-strategist', 'lead-scout', 'team-coach', 'team-mentor', 'drive-team']));
     }
 
     // Page access. `canAccessPage()` in lib/page-access/access.ts is the twin of this (keep both in sync): an admin can
@@ -203,10 +203,10 @@ service cloud.firestore {
 
     function validOpenRestrictions(m) {
       return m is map
-        && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'media', 'judge-awards'])
+        && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards'])
         && openRestrictionListOk(m, 'match-scout') && openRestrictionListOk(m, 'pit-scout') && openRestrictionListOk(m, 'pit-team')
         && openRestrictionListOk(m, 'drive-team') && openRestrictionListOk(m, 'lead-scout') && openRestrictionListOk(m, 'lead-strategist')
-        && openRestrictionListOk(m, 'team-coach') && openRestrictionListOk(m, 'media') && openRestrictionListOk(m, 'judge-awards');
+        && openRestrictionListOk(m, 'team-coach') && openRestrictionListOk(m, 'team-mentor') && openRestrictionListOk(m, 'media') && openRestrictionListOk(m, 'judge-awards');
     }
 
     function validPageAccessDoc(d) {
@@ -440,12 +440,12 @@ service cloud.firestore {
     match /scoutingFlagStates/{docId} {
       allow get: if signedIn() && (resource == null || sameTeam(resource.data.teamId));
       allow list: if sameTeam(resource.data.teamId);
-      allow create: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach'])
+      allow create: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach', 'team-mentor'])
         && sameTeam(request.resource.data.teamId);
-      allow update: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach'])
+      allow update: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach', 'team-mentor'])
         && sameTeam(resource.data.teamId)
         && request.resource.data.teamId == resource.data.teamId;
-      allow delete: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach'])
+      allow delete: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach', 'team-mentor'])
         && sameTeam(resource.data.teamId);
     }
 
@@ -954,11 +954,11 @@ service cloud.firestore {
       allow get: if idInMyTeam(id);
       allow list: if sameTeam(resource.data.teamId);
 
-      allow create: if pageAccessAllowed('scout-status', ['lead-scout', 'team-coach'])
+      allow create: if pageAccessAllowed('scout-status', ['lead-scout', 'team-coach', 'team-mentor'])
         && sameTeam(request.resource.data.teamId)
         && validScoutTargets(id, request.resource.data);
 
-      allow update: if pageAccessAllowed('scout-status', ['lead-scout', 'team-coach'])
+      allow update: if pageAccessAllowed('scout-status', ['lead-scout', 'team-coach', 'team-mentor'])
         && sameTeam(resource.data.teamId)
         && request.resource.data.teamId == resource.data.teamId
         && request.resource.data.eventCode == resource.data.eventCode
@@ -1148,7 +1148,7 @@ service cloud.firestore {
       // FIX1: the ids in lib/roles.ts's ROLES — keep in sync when a role is added.
       function ftc_validRoleIds() {
         return ['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout',
-                'lead-strategist', 'team-coach', 'media', 'judge-awards'];
+                'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards'];
       }
 
       // FIX1: a team can have several active events. `activeEventCode` stays
@@ -1218,7 +1218,7 @@ service cloud.firestore {
       // PICK_LIST_EDITOR_ROLES: keep both in sync.
       function ftc_canEditPickList() {
         let p = ftc_myProfile();
-        let editors = ['lead-strategist', 'lead-scout', 'team-coach', 'drive-team'];
+        let editors = ['lead-strategist', 'lead-scout', 'team-coach', 'team-mentor', 'drive-team'];
         return ftc_isSignedIn() && (p.isAdmin == true || p.primaryRole in editors || p.secondaryRoles.hasAny(editors));
       }
 
@@ -1262,10 +1262,10 @@ service cloud.firestore {
 
       function ftc_validOpenRestrictions(m) {
         return m is map
-          && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'media', 'judge-awards'])
+          && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards'])
           && ftc_openRestrictionListOk(m, 'match-scout') && ftc_openRestrictionListOk(m, 'pit-scout') && ftc_openRestrictionListOk(m, 'pit-team')
           && ftc_openRestrictionListOk(m, 'drive-team') && ftc_openRestrictionListOk(m, 'lead-scout') && ftc_openRestrictionListOk(m, 'lead-strategist')
-          && ftc_openRestrictionListOk(m, 'team-coach') && ftc_openRestrictionListOk(m, 'media') && ftc_openRestrictionListOk(m, 'judge-awards');
+          && ftc_openRestrictionListOk(m, 'team-coach') && ftc_openRestrictionListOk(m, 'team-mentor') && ftc_openRestrictionListOk(m, 'media') && ftc_openRestrictionListOk(m, 'judge-awards');
       }
 
       function ftc_validPageAccessDoc(d) {
@@ -2183,11 +2183,11 @@ service cloud.firestore {
         allow read: if ftc_sameTeam(resource.data.teamId);
 
         // P26: gated by the Scout Status page's access (admins always; by default Lead Scouts and Team Coaches; configurable).
-        allow create: if ftc_pageAccessAllowed('scout-status', ['lead-scout', 'team-coach'])
+        allow create: if ftc_pageAccessAllowed('scout-status', ['lead-scout', 'team-coach', 'team-mentor'])
           && ftc_sameTeam(request.resource.data.teamId)
           && ftc_validScoutTargets(id, request.resource.data);
 
-        allow update: if ftc_pageAccessAllowed('scout-status', ['lead-scout', 'team-coach'])
+        allow update: if ftc_pageAccessAllowed('scout-status', ['lead-scout', 'team-coach', 'team-mentor'])
           && ftc_sameTeam(resource.data.teamId)
           && request.resource.data.teamId == resource.data.teamId
           && request.resource.data.eventCode == resource.data.eventCode

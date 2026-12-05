@@ -21,7 +21,7 @@ export type PermissionAction = "manageTeam" | "manageScoutData" | "manageForms" 
  * ticked for the page, an explicit grant, minus a deny): the same check as firestore.rules' `pageAccessAllowed()` for those writes.
  *
  * `editPickList` (P12) is admins plus anyone whose primary *or* secondary role
- * is Lead Strategist, Lead Scout, Team Coach, or Drive Team — see
+ * is Lead Strategist, Lead Scout, Team Coach, Team Mentor, or Drive Team — see
  * lib/pick-list/permissions.ts; firestore.rules enforces the same set.
  */
 export function usePermissions() {

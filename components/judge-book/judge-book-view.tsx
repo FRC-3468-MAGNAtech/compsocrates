@@ -40,7 +40,7 @@ export function JudgeBookView() {
 
       {book.loaded && !book.canEdit && book.hasTeam && (
         <GlassPanel className="py-4 text-sm text-[var(--muted-foreground)]">
-          Read-only access. Only Judge Awards, Team Coach, Team Admin, or members granted Permissions access can add or edit cards.
+          Read-only access. Only Judge Awards, Team Coach, Team Mentor, Team Admin, or members granted Permissions access can add or edit cards.
         </GlassPanel>
       )}
 

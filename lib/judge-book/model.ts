@@ -37,7 +37,7 @@ export type CardPatch = Pick<JudgeBookCard, "prompt" | "answer" | "imageUrl" | "
 export const JUDGE_BOOK_EDIT_KEY = "judge-book-edit";
 
 /** Roles that may edit without a grant. CS also treats a legacy `coach` role as `team-coach`; the profile already holds the canonical id. */
-const EDITOR_ROLES: readonly RoleId[] = ["team-coach", "judge-awards"];
+const EDITOR_ROLES: readonly RoleId[] = ["team-coach", "team-mentor", "judge-awards"];
 
 export const emptyDraft = (): CardDraft => ({ prompt: "", answer: "", imageUrl: "" });
 

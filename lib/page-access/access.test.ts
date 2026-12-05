@@ -28,12 +28,12 @@ const DEFAULTS: Record<string, string[]> = {
   "match-strategy-form": ["lead-strategist"],
   "drive-reflection-form": ["drive-team"],
   "helper-form": ["pit-scout", "pit-team"],
-  "scout-status": ["lead-scout", "team-coach"],
-  "accuracy-verification": ["team-coach"],
-  "scout-accuracy": ["lead-scout", "team-coach"],
+  "scout-status": ["lead-scout", "team-coach", "team-mentor"],
+  "accuracy-verification": ["team-coach", "team-mentor"],
+  "scout-accuracy": ["lead-scout", "team-coach", "team-mentor"],
   assignments: ["lead-scout"],
-  "event-selection": ["lead-scout", "lead-strategist", "team-coach"],
-  "team-management": ["team-coach"],
+  "event-selection": ["lead-scout", "lead-strategist", "team-coach", "team-mentor"],
+  "team-management": ["team-coach", "team-mentor"],
 };
 
 describe("the PAGES registry", () => {
@@ -178,7 +178,7 @@ describe("editing and parsing", () => {
     const mirror = pageRolesOf(defaultPageAccessConfig());
     expect(Object.keys(mirror).sort()).toEqual(RESTRICTED_PAGES.map((p) => p.id).sort());
     expect(mirror["helper-form"]).toEqual(["pit-scout", "pit-team"]);
-    expect(mirror["team-management"]).toEqual(["team-coach"]);
+    expect(mirror["team-management"]).toEqual(["team-coach", "team-mentor"]);
     expect(pageRolesOf(setRoleGrant(defaultPageAccessConfig(), "media", "assignments", true)).assignments).toEqual(["media", "lead-scout"].sort((a, b) => ROLES.findIndex((r) => r.id === a) - ROLES.findIndex((r) => r.id === b)));
   });
 
