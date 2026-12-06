@@ -1,6 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo } from "react";
+import { currentFlagStates } from "@/lib/flag-states";
+import { rescoutChecks, withRescoutFlags } from "@/lib/analytics/rescout-checks";
+import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
+import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
 import { useActiveEvents } from "@/lib/active-event";
 import { useAuth } from "@/lib/auth";
 import { orderPrimaryFirst } from "@/lib/active-events";
@@ -107,7 +111,18 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
 
   // T-005: an admin also gets the team's App Testing entries; `isInScope` keeps them out of every selection unless App Testing is the chosen event.
   const isAdmin = profile?.isAdmin ?? false;
-  const { entries: allEntries, loaded: entriesLoaded } = useTeamScoutEntries(teamId, { includeTest: isAdmin });
+  const { entries: feedEntries, loaded: entriesLoaded } = useTeamScoutEntries(teamId, { includeTest: isAdmin });
+  // T-099: a re-scout whose similarity check failed flags the live entries of its alliance (derived, nothing stored) and leaves them out of stats until a re-scout passes or an
+  // admin dismisses the flag. Only a program that has Accuracy Verification reads the team's re-scouts (one query, remembered for a few minutes; no listener).
+  const rescoutsOffered = !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
+  const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
+  const allEntries = useMemo(() => {
+    if (teamRescouts.length === 0) return feedEntries;
+    const checks = rescoutChecks(teamRescouts, feedEntries);
+    const states = teamId ? currentFlagStates(teamId) : new Map();
+    const dismissed = new Set(feedEntries.filter((e) => states.get(e.id)?.dismissed === true).map((e) => e.id));
+    return withRescoutFlags(feedEntries, checks, dismissed);
+  }, [feedEntries, teamRescouts, teamId]);
   const { sessions, loaded: sessionsLoaded } = useAllTeamPracticeSessions(filters.practice && practiceConnected ? teamId : null);
   const { matches: libraryMatches } = useAllLibraryMatches(libraryConnected);
 

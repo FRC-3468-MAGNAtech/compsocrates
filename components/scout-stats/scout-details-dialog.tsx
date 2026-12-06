@@ -31,6 +31,7 @@ export function ScoutDetailsDialog({
   actorUid,
   actorName,
   allSessionsForScout,
+  rescoutLines,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -43,6 +44,8 @@ export function ScoutDetailsDialog({
   actorName: string;
   /** Every raw session for this scout in this category — what Hard Reset deletes. */
   allSessionsForScout: PracticeSession[];
+  /** T-099 (Real Event, for Team Mentors, Team Coaches and admins): one line per alliance whose re-scout check failed with this scout among its live scouts. */
+  rescoutLines?: string[];
 }) {
   const [showAll, setShowAll] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -199,6 +202,16 @@ export function ScoutDetailsDialog({
                   Match Analytics <ArrowUpRight className="h-3 w-3" />
                 </Link>
               </div>
+              {rescoutLines && rescoutLines.length > 0 && (
+                <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200" data-testid="rescout-flag-lines">
+                  <p className="font-semibold">Re-scout check failed (this scout may be skewing data)</p>
+                  <ul className="mt-1 list-disc pl-4">
+                    {rescoutLines.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {shownEntries.length === 0 ? (
                 <p className="text-sm text-[var(--muted-foreground)]">No real-event entries yet.</p>
               ) : (

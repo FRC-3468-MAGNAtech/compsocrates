@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { getRole } from "@/lib/roles";
 import { getPercentColor } from "@/lib/accuracy/engine";
+import type { ScoutRescoutMarks } from "@/lib/analytics/rescout-checks";
+import { flagSummary } from "@/lib/scout-stats/rescout-marks";
 import type { ScoutCategory, ScoutLeaderboardRow } from "@/lib/scout-stats/types";
 import { cn } from "@/lib/utils";
 
@@ -43,14 +45,40 @@ function SortHeader({
   );
 }
 
+/** T-099 (Real Event): the re-scout "verified" mark, and, for those who may see them, the failed-check flag with the scout's highest suspicion share. */
+function RescoutBadges({ marks, showFlags }: { marks: ScoutRescoutMarks | undefined; showFlags: boolean }) {
+  if (!marks) return null;
+  const flags = showFlags ? flagSummary(marks) : null;
+  return (
+    <>
+      {marks.verified > 0 && (
+        <Badge variant="success" title="A re-scout of an alliance this scout was on matched the live scouting closely enough" data-testid="rescout-verified">
+          Verified x{marks.verified}
+        </Badge>
+      )}
+      {flags && flags.count > 0 && (
+        <Badge variant="warning" title={flags.lines.join("\n")} data-testid="rescout-flagged">
+          Re-scout flag{flags.count > 1 ? ` x${flags.count}` : ""}
+          {flags.topSuspicion !== null ? ` (${flags.topSuspicion}% likely)` : ""}
+        </Badge>
+      )}
+    </>
+  );
+}
+
 export function LeaderboardTable({
   category,
   rows,
   onViewDetails,
+  rescoutMarks,
+  showRescoutFlags = false,
 }: {
   category: ScoutCategory;
   rows: ScoutLeaderboardRow[];
   onViewDetails: (uid: string) => void;
+  /** Real Event only: the re-scout verdicts per scout uid. */
+  rescoutMarks?: ReadonlyMap<string, ScoutRescoutMarks>;
+  showRescoutFlags?: boolean;
 }) {
   const [sort, setSort] = useState<SortState>({ column: "rank", direction: "asc" });
 
@@ -122,6 +150,7 @@ export function LeaderboardTable({
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Avatar name={row.name} size="sm" />
                   <span className="font-medium">{row.name}</span>
+                  {category === "real-event" && <RescoutBadges marks={rescoutMarks?.get(row.uid)} showFlags={showRescoutFlags} />}
                 </div>
               </TD>
               <TD>

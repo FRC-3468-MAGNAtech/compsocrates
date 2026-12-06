@@ -1,6 +1,7 @@
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import { eventCodesIncludeTest, isTestEntry } from "@/lib/events/app-testing";
+import { isRescoutExcluded } from "@/lib/analytics/rescout-flag";
 import { eventCodeIn, resolveEventCodes, type AnalyticsFilters } from "@/lib/analytics/filters";
 
 // Pure selection logic for the shared Analytics dataset (P10). The realtime
@@ -32,7 +33,7 @@ export function toAnalyticsEntry(entry: ScoutEntry, session?: SessionAccuracy | 
   if (entry.source === "event") {
     const acc = entry.accuracy;
     const allianceAccuracy = acc && acc.status === "complete" && acc.value !== null ? acc.value * 100 : null;
-    return { ...entry, allianceAccuracy, isExcluded: entry.excluded };
+    return { ...entry, allianceAccuracy, isExcluded: entry.excluded || isRescoutExcluded(entry) };
   }
 
   if (!session || session.accuracy === null) {

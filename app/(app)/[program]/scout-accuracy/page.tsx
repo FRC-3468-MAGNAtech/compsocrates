@@ -10,6 +10,11 @@ import { LeaderboardTable } from "@/components/scout-stats/leaderboard-table";
 import { ScoutDetailsDialog } from "@/components/scout-stats/scout-details-dialog";
 import { UnassignedRow } from "@/components/scout-stats/unassigned-row";
 import { useAuth } from "@/lib/auth";
+import { rescoutChecks, scoutRescoutMarks } from "@/lib/analytics/rescout-checks";
+import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
+import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
+import { useProgramConfig } from "@/lib/program/context";
+import { canSeeRescoutFlags, flagSummary } from "@/lib/scout-stats/rescout-marks";
 import { usePermissions } from "@/lib/permissions";
 import type { RoleId } from "@/lib/roles";
 import { teamRoleOptions } from "@/lib/scout-stats/team-roles";
@@ -69,6 +74,13 @@ export default function ScoutAccuracyPage() {
   const roleOptions = useMemo(() => teamRoleOptions(sources.members), [sources.members]);
 
   const sessionsById = useMemo(() => new Map(sources.sessions.map((s) => [s.id, s])), [sources.sessions]);
+
+  // T-099: the re-scout checks, on Real Event only and only in a program that has Accuracy Verification (one query of the team's re-scouts, remembered for a few minutes).
+  const programConfig = useProgramConfig();
+  const rescoutsOffered = category === "real-event" && !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
+  const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
+  const rescoutMarks = useMemo(() => (teamRescouts.length === 0 ? undefined : scoutRescoutMarks(rescoutChecks(teamRescouts, sources.entries))), [teamRescouts, sources.entries]);
+  const showRescoutFlags = canSeeRescoutFlags(profile);
 
   const selectedDetail = selectedUid ? (result?.detailsByUid.get(selectedUid) ?? null) : null;
   const allSessionsForSelectedScout = useMemo(
@@ -132,7 +144,7 @@ export default function ScoutAccuracyPage() {
           )}
 
           <GlassPanel>
-            <LeaderboardTable category={category} rows={result.rows} onViewDetails={setSelectedUid} />
+            <LeaderboardTable category={category} rows={result.rows} onViewDetails={setSelectedUid} rescoutMarks={rescoutMarks} showRescoutFlags={showRescoutFlags} />
           </GlassPanel>
 
           {result.unassigned && (result.unassigned.sessions > 0 || result.unassigned.entries > 0) && <UnassignedRow category={category} stats={result.unassigned} />}
@@ -151,6 +163,7 @@ export default function ScoutAccuracyPage() {
           actorUid={user.uid}
           actorName={profile?.name ?? ""}
           allSessionsForScout={allSessionsForSelectedScout}
+          rescoutLines={showRescoutFlags && selectedUid ? flagSummary(rescoutMarks?.get(selectedUid)).lines : undefined}
         />
       )}
     </div>
