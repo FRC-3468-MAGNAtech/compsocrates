@@ -37,6 +37,8 @@ export type NavItem = {
   formType?: FormType;
   icon: LucideIcon;
   matchPrefix?: boolean;
+  /** The sidebar hides this page from anyone who can open the page with this id (it is reached from that page instead). Display only: the route stays open to whoever has access. */
+  hideWhenCan?: string;
 };
 
 export const mainNav: NavItem[] = [
@@ -54,7 +56,8 @@ export const mainNav: NavItem[] = [
   { id: "analytics", href: "/analytics", label: "Analytics", icon: BarChart3, matchPrefix: true },
   { id: "practice-scouting", href: "/practice-scouting", label: "Practice Scouting", icon: FlaskConical },
   { id: "scout-accuracy", href: "/scout-accuracy", label: "Scout Accuracy", icon: Target },
-  { id: "guest-scout-accuracy", href: "/scout-accuracy/guests", label: "Guest Scout Accuracy", icon: Target },
+  // T-102: reached through a link on Scout Accuracy, so it has a sidebar item only for someone who cannot open Scout Accuracy (a guest account).
+  { id: "guest-scout-accuracy", href: "/scout-accuracy/guests", label: "Guest Scout Accuracy", icon: Target, hideWhenCan: "scout-accuracy" },
   { id: "my-scouting", href: "/my-scouting", label: "My Scouting", icon: UserCircle },
   { id: "judge-book", href: "/judge-book", label: "Judge Book", icon: BookOpen, matchPrefix: true },
   { id: "people", href: "/people", label: "People", icon: Users },

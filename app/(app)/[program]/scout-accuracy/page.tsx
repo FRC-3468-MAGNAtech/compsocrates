@@ -9,7 +9,9 @@ import { FiltersBar } from "@/components/scout-stats/filters-bar";
 import { LeaderboardTable } from "@/components/scout-stats/leaderboard-table";
 import { ScoutDetailsDialog } from "@/components/scout-stats/scout-details-dialog";
 import { UnassignedRow } from "@/components/scout-stats/unassigned-row";
+import Link from "@/components/program/link";
 import { useAuth } from "@/lib/auth";
+import { usePageAccess } from "@/lib/page-access/store";
 import { rescoutChecks, scoutRescoutMarks } from "@/lib/analytics/rescout-checks";
 import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
 import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
@@ -25,9 +27,13 @@ import { useForms } from "@/lib/forms/forms-context";
 import { orderPrimaryFirst } from "@/lib/active-events";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory } from "@/lib/scout-stats/types";
 
+const GUEST_ACCURACY_PAGE_ID = "guest-scout-accuracy";
+const GUEST_ACCURACY_PATH = "/scout-accuracy/guests";
+
 export default function ScoutAccuracyPage() {
   const { user, profile } = useAuth();
   const { can } = usePermissions();
+  const pageAccess = usePageAccess();
   const teamId = profile?.teamId ?? null;
 
   const [category, setCategory] = useState<ScoutCategory>("trial");
@@ -97,10 +103,16 @@ export default function ScoutAccuracyPage() {
         <span className="flex h-11 w-11 items-center justify-center rounded-2xl" style={{ background: "rgba(var(--glow), 0.16)" }}>
           <Target className="h-5 w-5" style={{ color: "var(--color-primary)" }} />
         </span>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-lg font-semibold">Scout Accuracy</h1>
           <p className="text-sm text-[var(--muted-foreground)]">How consistent each scout&apos;s data has been.</p>
         </div>
+        {/* T-102: Guest Scout Accuracy has no sidebar item for the team; it is reached from here (shown only to someone who can open it). */}
+        {pageAccess.can(GUEST_ACCURACY_PAGE_ID) && (
+          <Link href={GUEST_ACCURACY_PATH} className="shrink-0 rounded-xl px-3 py-2 text-sm font-medium text-[var(--color-primary)] underline-offset-2 hover:underline">
+            Guest Scout Accuracy
+          </Link>
+        )}
       </GlassPanel>
 
       <div className="flex flex-wrap items-center gap-3">

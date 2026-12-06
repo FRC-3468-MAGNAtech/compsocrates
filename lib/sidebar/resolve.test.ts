@@ -40,13 +40,28 @@ describe("default layout (no config)", () => {
 
   it("keeps non-form pages (Analytics, Practice Scouting, Judge Book) outside the group, and today's order otherwise", () => {
     const out = resolveSidebar(input());
-    expect(topIds(out.main)).toEqual(["event-selection", "assignments", "dashboard", "match-list", "forms", "analytics", "practice-scouting", "scout-accuracy", "guest-scout-accuracy", "my-scouting", "judge-book", "people", "achievements", "recap", "team-management"]);
+    expect(topIds(out.main)).toEqual(["event-selection", "assignments", "dashboard", "match-list", "forms", "analytics", "practice-scouting", "scout-accuracy", "my-scouting", "judge-book", "people", "achievements", "recap", "team-management"]);
     expect(topIds(out.footer)).toEqual(secondaryNav.map((i) => i.id));
   });
 
-  it("shows exactly the code's pages for an admin who can open everything", () => {
+  it("shows exactly the code's pages for an admin who can open everything, except a page reached from another page (T-102)", () => {
     const out = resolveSidebar(input());
-    expect(ids([...out.main, ...out.footer]).filter((id) => id !== FORMS_GROUP_ID).sort()).toEqual(NAV_PAGES.map((p) => p.id).sort());
+    const reachedElsewhere = NAV_PAGES.filter((p) => p.hideWhenCan).map((p) => p.id);
+    expect(reachedElsewhere).toEqual(["guest-scout-accuracy"]);
+    expect(ids([...out.main, ...out.footer]).filter((id) => id !== FORMS_GROUP_ID).sort()).toEqual(NAV_PAGES.map((p) => p.id).filter((id) => !reachedElsewhere.includes(id)).sort());
+  });
+
+  it("T-102: Guest Scout Accuracy has a sidebar item only for someone who cannot open Scout Accuracy (a guest account)", () => {
+    const sidebarFor = (primaryRole: AccessUser["primaryRole"]) => {
+      const u: AccessUser = { uid: "u1", isAdmin: false, isOwner: false, primaryRole, secondaryRoles: [] };
+      return ids(resolveSidebar(input({ isAdmin: false, can: (id) => canAccessPage(u, id, null) })).main);
+    };
+    expect(sidebarFor("guest")).toContain("guest-scout-accuracy");
+    for (const role of ["lead-scout", "team-coach", "team-mentor"] as const) {
+      const shown = sidebarFor(role);
+      expect(shown, role).toContain("scout-accuracy");
+      expect(shown, role).not.toContain("guest-scout-accuracy");
+    }
   });
 
   it("is the same for every team that never customized (null, an empty config, an unreadable one)", () => {
@@ -86,7 +101,7 @@ describe("config handling", () => {
       { id: "admin-panel", kind: "page", parent: FOOTER_ZONE, order: 0 },
     ]);
     const out = resolveSidebar(input({ config }));
-    expect(ids([...out.main, ...out.footer]).sort()).toEqual(NAV_PAGES.map((p) => p.id).sort());
+    expect(ids([...out.main, ...out.footer]).sort()).toEqual(NAV_PAGES.filter((p) => !p.hideWhenCan).map((p) => p.id).sort());
     expect(out.main[0].id).toBe("dashboard");
     // Footer pages come back in the footer; a form page with no Forms group in the config lands at the top level.
     expect(topIds(out.footer)).toContain("changelog");
@@ -233,6 +248,6 @@ describe("active route", () => {
 
   it("matches the code list: every main page of the old list is reachable", () => {
     const out = resolveSidebar(input());
-    for (const item of mainNav) expect(ids(out.main)).toContain(item.id);
+    for (const item of mainNav.filter((p) => !p.hideWhenCan)) expect(ids(out.main)).toContain(item.id);
   });
 });

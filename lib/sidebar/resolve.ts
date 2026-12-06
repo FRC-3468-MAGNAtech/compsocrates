@@ -58,6 +58,7 @@ export function canShowPage(page: NavItem, input: Pick<ResolveInput, "isAdmin" |
   if (input.program && isUnavailableInProgram(input.program, page.href)) return false;
   if (page.id === ADMIN_PAGE_ID && !input.isAdmin) return false;
   if (!input.can) return true;
+  if (page.hideWhenCan && input.can(page.hideWhenCan)) return false;
   const owner = pageForPath(page.href);
   return !owner || input.can(owner.id);
 }
