@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OfficialAlliance, OfficialMatch } from "@/lib/analytics/match-breakdown";
 import { mulberry32, seededShuffle } from "@/lib/scheduler/rng";
-import { DEFAULT_EPA_PASSES, computeEpa, epaMatchesFromOfficial, learningRate, rankEpa, type EpaMatch } from "./index";
+import { DEFAULT_EPA_PASSES, ELIMINATION_WEIGHT, computeEpa, epaMatchesFromOfficial, learningRate, rankEpa, type EpaMatch } from "./index";
 
 /** Spearman rank correlation (average ranks for ties). */
 function spearman(a: number[], b: number[]): number {
@@ -137,6 +137,36 @@ describe("computeEpa", () => {
     expect(matches).toEqual(copy);
   });
 
+  it("counts an elimination match at one third of the step and does not raise the team's match count", () => {
+    // Qualification: red 60, blue 20 -> prior 20 each -> red 70/3, blue 50/3 after one match (rate 1/3).
+    // Elimination, same alliances, same scores: red predicted 140/3, error 60 - 140/3 = 40/3, the team has played 1 match so the rate is learningRate(1) = 1/3,
+    // weight 1/3, shared over 2 teams: each red team gains (1/3) * (1/3) * (40/3) / 2.
+    const quals: EpaMatch = { red: { teams: [1, 2], score: 60 }, blue: { teams: [3, 4], score: 20 } };
+    const r = computeEpa([quals, { ...quals, elimination: true }]);
+    const redGain = (ELIMINATION_WEIGHT * learningRate(1) * (60 - 140 / 3)) / 2;
+    expect(r.epa.get(1)).toBeCloseTo(70 / 3 + redGain);
+    // Blue was predicted from its pre-match 50/3 each (100/3), scored 20: error -40/3.
+    expect(r.epa.get(3)).toBeCloseTo(50 / 3 + (ELIMINATION_WEIGHT * learningRate(1) * (20 - 100 / 3)) / 2);
+    expect(r.matchesPlayed.get(1)).toBe(1);
+    expect(ELIMINATION_WEIGHT).toBeCloseTo(1 / 3);
+  });
+
+  it("starts teams from the qualification average only, so a lopsided playoff does not move the prior", () => {
+    const quals: EpaMatch = { red: { teams: [1, 2], score: 60 }, blue: { teams: [3, 4], score: 20 } };
+    // Teams 5 to 8 appear only in an elimination match (prior 20 each, from the qualification average of 40 per alliance).
+    const r = computeEpa([quals, { red: { teams: [5, 6], score: 1000 }, blue: { teams: [7, 8], score: 0 }, elimination: true }]);
+    expect(r.epa.get(5)).toBeCloseTo(20 + (ELIMINATION_WEIGHT * learningRate(0) * (1000 - 40)) / 2);
+    expect(r.epa.get(7)).toBeCloseTo(20 + (ELIMINATION_WEIGHT * learningRate(0) * (0 - 40)) / 2);
+    expect(r.matchesPlayed.has(5)).toBe(false);
+  });
+
+  it("falls back to all matches for the prior when only elimination matches exist", () => {
+    const r = computeEpa([{ red: { teams: [1, 2], score: 60 }, blue: { teams: [3, 4], score: 20 }, elimination: true }]);
+    // prior 20; red predicted 40, error 20; weight 1/3 and rate 1/3 over 2 teams: +20/18 each.
+    expect(r.epa.get(1)).toBeCloseTo(20 + 20 / 18);
+    expect(r.matchesPlayed.size).toBe(0);
+  });
+
   it("ratings of a made-up all-equal event stay equal", () => {
     const matches: EpaMatch[] = [
       { red: { teams: [1, 2], score: 40 }, blue: { teams: [3, 4], score: 40 } },
@@ -235,18 +265,30 @@ describe("epaMatchesFromOfficial", () => {
     expect(epaMatchesFromOfficial([m({ red: { score: 5, penaltyPoints: 20 } })])[0].red.score).toBe(0);
   });
 
-  it("keeps only played qualification matches with teams and scores, in match-number order", () => {
+  it("keeps only played qualification and playoff matches with teams and scores, qualifications first in match-number order", () => {
     const result = epaMatchesFromOfficial([
       m({ matchNumber: 3 }),
       m({ matchNumber: 1, red: { teams: [9, 8] } }),
-      m({ matchNumber: 2, matchType: "Playoff" }),
+      m({ matchNumber: 2, matchType: "Playoff", red: { teams: [7, 6] } }),
       m({ matchNumber: 4, matchType: "Practice" }),
       m({ matchNumber: 5, played: false }),
       m({ matchNumber: 6, red: { score: null } }),
       m({ matchNumber: 7, blue: { teams: [] } }),
+      m({ matchNumber: 8, matchType: "Playoff", played: false }),
     ]);
-    expect(result).toHaveLength(2);
+    expect(result).toHaveLength(3);
     expect(result[0].red.teams).toEqual([9, 8]); // match 1 before match 3
     expect(result[1].red.teams).toEqual([1, 2]);
+    expect(result[2].red.teams).toEqual([7, 6]); // the playoff match comes after every qualification match
+    expect(result.map((r) => r.elimination ?? false)).toEqual([false, false, true]);
+  });
+
+  it("sorts playoff matches by match number and puts them after later-numbered qualifications", () => {
+    const result = epaMatchesFromOfficial([
+      m({ matchNumber: 2, matchType: "Playoff", red: { teams: [20, 21] } }),
+      m({ matchNumber: 1, matchType: "Playoff", red: { teams: [10, 11] } }),
+      m({ matchNumber: 90 }),
+    ]);
+    expect(result.map((r) => r.red.teams[0])).toEqual([1, 10, 20]);
   });
 });
