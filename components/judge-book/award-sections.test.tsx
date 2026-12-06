@@ -58,3 +58,54 @@ describe("the award picker", () => {
     expect(html).toContain("Not in the list any more");
   });
 });
+
+describe("award questions (T-109)", () => {
+  const save = async () => ({ ok: true as const });
+  const count = (html: string, needle: string) => html.split(needle).length - 1;
+
+  it("a reader sees an award's questions under its heading and nothing for awards with none", () => {
+    const html = renderToStaticMarkup(
+      <ProgramProvider program="frc">
+        <AwardSections cards={[]} canEdit={false} onEdit={noop} onDelete={noop} guidelines={{ byAward: { quality: ["How do you test the robot?"] }, canEdit: false, onSave: save }} />
+      </ProgramProvider>,
+    );
+    expect(html).toContain("How do you test the robot?");
+    expect(html).toContain("Questions to prepare (1)");
+    expect(count(html, 'data-testid="award-guidelines-')).toBe(1);
+    expect(html).not.toContain("Write questions");
+    expect(html).not.toContain("Add as a card");
+  });
+
+  it("an editor gets a panel under every award, in both programs, with 'Add as a card' only when they can add cards", () => {
+    for (const [program, awardId, total] of [["frc", "quality", 17], ["ftc", "inspire", 11]] as const) {
+      const html = renderToStaticMarkup(
+        <ProgramProvider program={program}>
+          <AwardSections cards={[]} canEdit onEdit={noop} onDelete={noop} guidelines={{ byAward: { [awardId]: ["One?"] }, canEdit: true, onSave: save, onAddCard: noop }} />
+        </ProgramProvider>,
+      );
+      expect(count(html, 'data-testid="award-guidelines-'), program).toBe(total);
+      expect(html).toContain(`data-testid="award-guidelines-${awardId}"`);
+      expect(count(html, "Write questions")).toBe(total - 1);
+      expect(count(html, "Edit questions")).toBe(1);
+      expect(count(html, "Add as a card: One?")).toBe(1);
+    }
+  });
+
+  it("an award the list no longer has keeps its questions visible", () => {
+    const html = renderToStaticMarkup(
+      <ProgramProvider program="ftc">
+        <AwardSections cards={[card("a", ["retired-award"])]} canEdit={false} onEdit={noop} onDelete={noop} guidelines={{ byAward: { "retired-award": ["Still asked?"] }, canEdit: false, onSave: save }} />
+      </ProgramProvider>,
+    );
+    expect(html).toContain("Still asked?");
+  });
+
+  it("without the guidelines prop nothing about questions renders (the card views are unchanged)", () => {
+    const html = renderToStaticMarkup(
+      <ProgramProvider program="frc">
+        <AwardSections cards={[card("a", ["quality"])]} canEdit onEdit={noop} onDelete={noop} />
+      </ProgramProvider>,
+    );
+    expect(html).not.toContain("Questions to prepare");
+  });
+});

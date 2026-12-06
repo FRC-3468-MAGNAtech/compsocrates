@@ -1,13 +1,15 @@
 "use client";
 
 import { useMemo } from "react";
+import { AwardGuidelines, type GuidelinesProps } from "@/components/judge-book/award-guidelines";
 import { CardTile } from "@/components/judge-book/card-tile";
 import { layoutByAward, type AwardSection, type JudgeBookCard } from "@/lib/judge-book/model";
 import { useProgramConfig } from "@/lib/program/context";
 
-type Handlers = { canEdit: boolean; onEdit: (card: JudgeBookCard) => void; onDelete: (card: JudgeBookCard) => void };
+type Handlers = { canEdit: boolean; onEdit: (card: JudgeBookCard) => void; onDelete: (card: JudgeBookCard) => void; guidelines?: GuidelinesProps };
 
-function Grid({ cards, ...handlers }: { cards: JudgeBookCard[] } & Handlers) {
+function Grid({ cards, canEdit, onEdit, onDelete }: { cards: JudgeBookCard[] } & Handlers) {
+  const handlers = { canEdit, onEdit, onDelete };
   return (
     <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       {cards.map((card) => (
@@ -19,7 +21,7 @@ function Grid({ cards, ...handlers }: { cards: JudgeBookCard[] } & Handlers) {
   );
 }
 
-function Section({ section, ...handlers }: { section: AwardSection } & Handlers) {
+function Section({ section, guidelines, ...handlers }: { section: AwardSection } & Handlers) {
   const count = section.cards.length;
   return (
     <section aria-labelledby={`award-${section.id}`} className="flex flex-col gap-3" data-testid={`award-section-${section.id}`}>
@@ -27,6 +29,7 @@ function Section({ section, ...handlers }: { section: AwardSection } & Handlers)
         {section.label}
         <span className="text-xs font-normal text-[var(--muted-foreground)]">{count === 0 ? "no cards" : `${count} card${count === 1 ? "" : "s"}`}</span>
       </h3>
+      {guidelines && <AwardGuidelines awardId={section.id} label={section.label} guidelines={guidelines} />}
       {count > 0 && <Grid cards={section.cards} {...handlers} />}
     </section>
   );

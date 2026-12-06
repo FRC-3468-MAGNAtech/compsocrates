@@ -10,7 +10,8 @@ import { CreateCardsDialog } from "@/components/judge-book/create-dialog";
 import { DeleteCardDialog } from "@/components/judge-book/delete-card-dialog";
 import { EditCardDialog } from "@/components/judge-book/edit-card-dialog";
 import { ListSkeleton, LoadError, NoTeamNotice } from "@/components/judge-book/load-state";
-import { searchCards, type JudgeBookCard } from "@/lib/judge-book/model";
+import type { GuidelinesProps } from "@/components/judge-book/award-guidelines";
+import { searchCards, type CardDraft, type JudgeBookCard } from "@/lib/judge-book/model";
 import { useJudgeBookSession } from "@/lib/judge-book/use-judge-book-session";
 
 /** The Judge Book list: search, the card grid, and (for editors) add, edit and delete. */
@@ -18,12 +19,28 @@ export function JudgeBookView() {
   const book = useJudgeBookSession();
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
+  // An award question turned into a card starts the create dialog from it; a new key makes the dialog start over from that card (and from nothing for "Add").
+  const [createStart, setCreateStart] = useState<{ key: number; draft: CardDraft | null }>({ key: 0, draft: null });
   const [editing, setEditing] = useState<JudgeBookCard | null>(null);
   const [deleting, setDeleting] = useState<JudgeBookCard | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [view, setView] = useState<"awards" | "all">("awards");
 
   const visible = useMemo(() => searchCards(book.cards, search), [book.cards, search]);
+  const guidelines: GuidelinesProps = useMemo(
+    () => ({
+      byAward: book.guidelines,
+      canEdit: book.canEditGuidelines,
+      onSave: book.saveGuidelines,
+      onAddCard: book.canEdit
+        ? (awardId, question) => {
+            setCreateStart((prev) => ({ key: prev.key + 1, draft: { prompt: question, answer: "", imageUrl: "", awards: [awardId] } }));
+            setCreating(true);
+          }
+        : undefined,
+    }),
+    [book.guidelines, book.canEditGuidelines, book.saveGuidelines, book.canEdit]
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -33,7 +50,14 @@ export function JudgeBookView() {
           <p className="text-sm text-[var(--muted-foreground)]">Build award interview notes with fast-edit cards and optional charts/images.</p>
         </div>
         {book.canEdit && (
-          <Button onClick={() => setCreating(true)} className="shrink-0 gap-2" aria-label="Create Judge Book cards">
+          <Button
+            onClick={() => {
+              setCreateStart((prev) => ({ key: prev.key + 1, draft: null }));
+              setCreating(true);
+            }}
+            className="shrink-0 gap-2"
+            aria-label="Create Judge Book cards"
+          >
             <Plus className="h-4 w-4" /> Add
           </Button>
         )}
@@ -87,14 +111,21 @@ export function JudgeBookView() {
       ) : visible.length === 0 ? (
         <GlassPanel className="py-10 text-center text-sm text-[var(--muted-foreground)]">No Judge Book cards match your search.</GlassPanel>
       ) : view === "awards" ? (
-        <AwardSections cards={visible} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} />
+        <AwardSections cards={visible} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} guidelines={guidelines} />
       ) : (
         <AllCards cards={visible} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} />
+      )}
+
+      {/* With no card yet the book still lists the awards, so a team can write its questions before it has a single card. */}
+      {book.loaded && !book.error && book.hasTeam && book.cards.length === 0 && (book.canEditGuidelines || Object.keys(book.guidelines).length > 0) && (
+        <AwardSections cards={[]} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} guidelines={guidelines} />
       )}
 
       {book.canEdit && (
         <>
           <CreateCardsDialog
+            key={createStart.key}
+            initial={createStart.draft}
             open={creating}
             onOpenChange={setCreating}
             onCreate={book.create}
