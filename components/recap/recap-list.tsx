@@ -1,6 +1,6 @@
 "use client";
 
-import { Clapperboard } from "lucide-react";
+import { Clapperboard, Trophy } from "lucide-react";
 import Link from "@/components/program/link";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { GlassSkeletonGrid } from "@/components/ui/glass-skeleton";
@@ -46,6 +46,13 @@ export function RecapList({ state }: { state: MyRecaps }) {
           ))}
         </ul>
       )}
+      <Link href="/recap/awards" data-testid="recap-awards-link" className="glass-card flex min-h-11 items-center gap-3 p-4">
+        <Trophy className="h-5 w-5 shrink-0 text-[var(--muted-foreground)]" aria-hidden />
+        <span className="flex-1">
+          <span className="block font-medium">Awards</span>
+          <span className="block text-xs text-[var(--muted-foreground)]">Your team&apos;s awards, including banquet awards</span>
+        </span>
+      </Link>
       {recaps.length > 0 && (
         <p data-testid="recap-forms-hint" className="text-xs text-[var(--muted-foreground)]">
           Screens for the forms you filled in are added when you open a recap.

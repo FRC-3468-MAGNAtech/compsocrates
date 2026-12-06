@@ -45,3 +45,10 @@ describe("RecapList (T-093)", () => {
     expect(html(<RecapList state={ready({ eligible: false })} />)).toContain('data-testid="recap-ineligible"');
   });
 });
+
+describe("RecapList awards link (T-113)", () => {
+  it("links to the team's awards page for an eligible person", () => {
+    const out = html(<RecapList state={{ status: "ready", eligible: true, recaps: [], pending: [], notes: [] }} />);
+    expect(out).toContain('href="/recap/awards"');
+  });
+});
