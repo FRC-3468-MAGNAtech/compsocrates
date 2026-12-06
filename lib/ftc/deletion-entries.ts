@@ -49,6 +49,7 @@ export const FTC_DELETION_ENTRIES: readonly RegistryEntry[] = [
     note: "found by reading the team's assignment documents (uids inside slots cannot be queried); each published schedule keeps its slots under the opaque id",
   },
   { id: "formTemplates", collection: "formTemplates", action: "rewrite", fields: ["createdBy"], finders: [{ kind: "equals", field: "createdBy" }], rewrite: { pairs: [pair("createdBy")] }, note: "authorName is the team's label here, not a person: kept" },
+  { id: "teamAnnouncements", collection: "teamAnnouncements", action: "rewrite", fields: ["authorId", "authorName"], finders: [{ kind: "equals", field: "authorId" }], rewrite: { pairs: [pair("authorId", "authorName")] }, note: "announcements stay with the team" },
   {
     id: "rateLimitsExtra", collection: "rateLimits", scope: "site", action: "delete", fields: ["key"],
     finders: [{ kind: "idPrefix", prefixes: ["ftc-field-teams_", "ftc-templates_", "ftcjoin_"] }], note: "this program's counters whose id embeds the uid",

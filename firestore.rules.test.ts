@@ -486,6 +486,56 @@ describe("teamAnnouncements/{id}", () => {
   });
 });
 
+// T-007: the FTC twin of teamAnnouncements (programs/ftc/teamAnnouncements): the same four rules over the FTC profile.
+describe("programs/ftc/teamAnnouncements/{id}", () => {
+  const FT1 = "FTEAMONE";
+  const FT2 = "FTEAMTWO";
+  const F_SCOUT = "ftc-ann-scout";
+  const F_SCOUT2 = "ftc-ann-scout2";
+  const F_ADMIN = "ftc-ann-admin";
+  const F_OTHER_ADMIN = "ftc-ann-other-admin";
+  const F_NO_TEAM = "ftc-ann-noteam";
+  const COL = "programs/ftc/teamAnnouncements";
+  const ftcUser = (teamId: string | null, isAdmin = false) => ({ email: "f@example.com", teamId, primaryRole: isAdmin ? "team-coach" : "match-scout", secondaryRoles: [], isAdmin });
+  const post = (over: Record<string, unknown> = {}) => ({ teamId: FT1, authorId: F_SCOUT, authorName: "Scout", body: "Meet at 9", type: "info", createdAt: Date.now(), ...over });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      for (const [uid, u] of [[F_SCOUT, ftcUser(FT1)], [F_SCOUT2, ftcUser(FT1)], [F_ADMIN, ftcUser(FT1, true)], [F_OTHER_ADMIN, ftcUser(FT2, true)], [F_NO_TEAM, ftcUser(null)]] as const) {
+        await setDoc(doc(db, "programs/ftc/users", uid), u);
+      }
+      await setDoc(doc(db, COL, "n1"), post());
+    });
+  });
+
+  it("is read by the team only", async () => {
+    await assertSucceeds(getDocs(query(collection(as(F_SCOUT2), COL), where("teamId", "==", FT1))));
+    await assertSucceeds(getDoc(doc(as(F_SCOUT2), COL, "n1")));
+    await assertFails(getDoc(doc(as(F_OTHER_ADMIN), COL, "n1")));
+    await assertFails(getDoc(doc(as(NO_TEAM), COL, "n1")));
+    await assertFails(getDoc(doc(anon(), COL, "n1")));
+  });
+
+  it("is posted by a teammate as themselves, in their own team", async () => {
+    await assertSucceeds(addDoc(collection(as(F_SCOUT2), COL), post({ authorId: F_SCOUT2 })));
+    await assertFails(addDoc(collection(as(F_SCOUT2), COL), post({ authorId: F_SCOUT })));
+    await assertFails(addDoc(collection(as(F_SCOUT2), COL), post({ teamId: FT2, authorId: F_SCOUT2 })));
+    await assertFails(addDoc(collection(as(F_NO_TEAM), COL), post({ authorId: F_NO_TEAM })));
+  });
+
+  it("is deleted by a team admin only, and never edited", async () => {
+    await assertFails(deleteDoc(doc(as(F_SCOUT), COL, "n1")));
+    await assertFails(deleteDoc(doc(as(F_OTHER_ADMIN), COL, "n1")));
+    await assertFails(updateDoc(doc(as(F_ADMIN), COL, "n1"), { body: "edited" }));
+    await assertSucceeds(deleteDoc(doc(as(F_ADMIN), COL, "n1")));
+  });
+
+  it("is closed to an FRC account whose team code matches, and the root collection is not reached from here", async () => {
+    await assertFails(getDoc(doc(as(SCOUT), COL, "n1")));
+    await assertFails(addDoc(collection(as(SCOUT), COL), post({ teamId: TEAM1, authorId: SCOUT })));
+  });
+});
+
 describe("subInRequests/{id} (D7)", () => {
   const open = (over: Record<string, unknown> = {}) => ({
     teamId: TEAM1,

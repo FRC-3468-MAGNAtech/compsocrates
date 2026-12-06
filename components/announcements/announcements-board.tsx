@@ -18,6 +18,7 @@ import {
   type TeamAnnouncement,
 } from "@/lib/announcements/model";
 import { deleteAnnouncement, postAnnouncement, type AnnouncementsState } from "@/lib/announcements/store";
+import { useProgram } from "@/lib/program/context";
 import { cn } from "@/lib/utils";
 
 const timeOf = (ms: number): string => (ms > 0 ? new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -74,6 +75,7 @@ export function AnnouncementsError({ message, onRetry }: { message: string; onRe
 
 /** CS's compose form: the type pills (a radio group), the message and Post. Clears on success; a refusal or failure shows under the box. */
 export function AnnouncementComposer({ teamId, actor }: { teamId: string | null; actor: AnnouncementActor | null }) {
+  const program = useProgram();
   const bodyId = useId();
   const errorId = useId();
   const [body, setBody] = useState("");
@@ -86,7 +88,7 @@ export function AnnouncementComposer({ teamId, actor }: { teamId: string | null;
     if (!teamId || !actor) return;
     setPosting(true);
     setError(null);
-    const result = await postAnnouncement({ teamId, actor, body, type });
+    const result = await postAnnouncement({ program, teamId, actor, body, type });
     setPosting(false);
     if (result.ok) setBody("");
     else setError(result.reason);
@@ -142,12 +144,13 @@ export function AnnouncementComposer({ teamId, actor }: { teamId: string | null;
 
 /** The posts, newest first, each with its type pill, author, time and message; a team admin also sees Delete. */
 export function AnnouncementList({ posts, canDelete, className }: { posts: readonly TeamAnnouncement[]; canDelete: boolean; className?: string }) {
+  const program = useProgram();
   const [pending, setPending] = useState<TeamAnnouncement | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const remove = (post: TeamAnnouncement) => {
     setError(null);
-    void deleteAnnouncement(post.id).then((result) => {
+    void deleteAnnouncement(program, post.id).then((result) => {
       if (!result.ok) setError(result.reason);
     });
   };

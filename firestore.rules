@@ -2205,6 +2205,16 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // T-007: teamAnnouncements/{id}: the FTC twin of the root rule (the Team Communication board). Every teammate reads their own team's posts and posts as
+      // themselves; a team admin deletes; a post is never edited.
+      match /teamAnnouncements/{docId} {
+        allow read: if ftc_sameTeam(resource.data.teamId);
+        allow create: if ftc_sameTeam(request.resource.data.teamId)
+          && request.resource.data.get('authorId', null) == request.auth.uid;
+        allow update: if false;
+        allow delete: if ftc_sameTeam(resource.data.teamId) && ftc_isAdmin();
+      }
+
       // P6: assignments/{teamId}_{eventCode} — the published scouting
       // schedule, `current` + one level of `previous` for undo (see
       // lib/assignments.ts). Admin-only write (generating/publishing/manual

@@ -30,7 +30,7 @@ describe("program connection config", () => {
 
   it("only the data features FTC has a program-aware layer for are on", () => {
     const on = Object.entries(PROGRAMS.ftc.connection.features).filter(([, enabled]) => enabled).map(([name]) => name);
-    expect(on).toEqual(["assignments", "practice", "live", "lobby", "library", "pickList", "accuracy", "csvImport", "changelog", "joinRequests", "eventLookup"]);
+    expect(on).toEqual(["assignments", "practice", "live", "lobby", "library", "pickList", "accuracy", "csvImport", "changelog", "joinRequests", "announcements", "eventLookup"]);
     // live and lobby went on in Batch 6 (their presence and lobby data layers read by path, never by collection group)
     for (const on of ["live", "lobby"] as const) expect(PROGRAMS.ftc.connection.features[on], on).toBe(true);
     // the default program has live and lobby on, as before

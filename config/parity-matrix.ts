@@ -45,7 +45,6 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   // ---- features ----
   p("connection.features.subIns", "T-007:sub-ins", "Sub-in requests exist for FRC only; same store pattern as announcements, built second."),
   p("connection.features.applications", "T-007:applications", "Team applications and the applications switch exist for FRC only."),
-  p("connection.features.announcements", "T-007:announcements", "Team Communication (announcements, strategy notes, match alerts) exists for FRC only."),
 
   // ---- admin panel ----
   p("admin.platformSettings", "T-007:applications", "The platform owner's Allow team creation card reads root collections; FTC has no applications switch yet."),
