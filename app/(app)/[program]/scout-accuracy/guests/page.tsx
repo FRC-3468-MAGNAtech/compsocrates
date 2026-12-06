@@ -4,11 +4,16 @@ import { useMemo, useState } from "react";
 import { Target } from "lucide-react";
 import { GameSelect } from "@/components/scout-stats/game-select";
 import { GuestLeaderboard } from "@/components/scout-stats/guest-leaderboard";
+import { OutreachEditor, OutreachFilter, windowRange } from "@/components/scout-stats/outreach-windows";
+import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth";
 import { useForms } from "@/lib/forms/forms-context";
+import { useProgram } from "@/lib/program/context";
 import { guestLeaderboard } from "@/lib/scout-stats/guests";
+import { sessionsInWindow } from "@/lib/scout-stats/outreach";
+import { useOutreachSettings } from "@/lib/scout-stats/use-outreach";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
 
 type GuestMode = "trial" | "competitive";
@@ -24,7 +29,16 @@ export default function GuestScoutAccuracyPage() {
   const { seasons, defaultSeasonId } = useForms();
   const [seasonId, setSeasonId] = useState<string>(defaultSeasonId);
   const sources = useScoutStatsSources(teamId, "only");
-  const rows = useMemo(() => guestLeaderboard(sources.sessions, { mode, seasonId: seasonId || null }), [sources.sessions, mode, seasonId]);
+  // T-048: outreach events (admin-defined windows) limit the table to one event's days. A failed read leaves every date showing, and says so.
+  const program = useProgram();
+  const outreach = useOutreachSettings(!!teamId);
+  const [windowId, setWindowId] = useState("");
+  const [manage, setManage] = useState(false);
+  const chosen = outreach.settings.windows.find((w) => w.id === windowId) ?? null;
+  const rows = useMemo(
+    () => guestLeaderboard(chosen ? sessionsInWindow(sources.sessions, chosen) : sources.sessions, { mode, seasonId: seasonId || null }),
+    [sources.sessions, mode, seasonId, chosen]
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,7 +60,18 @@ export default function GuestScoutAccuracyPage() {
           </TabsList>
         </Tabs>
         <GameSelect id="guest-accuracy-game" value={seasonId} onChange={setSeasonId} seasons={seasons} />
+        {outreach.settings.windows.length > 0 && <OutreachFilter windows={outreach.settings.windows} value={chosen ? chosen.id : ""} onChange={setWindowId} />}
       </div>
+      {outreach.status === "error" && (
+        <p role="status" className="text-xs text-[var(--muted-foreground)]" data-testid="outreach-load-error">
+          The outreach events could not be loaded, so every date is shown. {outreach.error}
+        </p>
+      )}
+      {chosen && (
+        <p className="text-xs text-[var(--muted-foreground)]" data-testid="outreach-chosen">
+          Showing sessions finished {windowRange(chosen)}.
+        </p>
+      )}
 
       {sources.sourceErrors.map((e) => (
         <GlassPanel key={e.source} role="alert" className="flex flex-col gap-1 text-sm">
@@ -58,6 +83,15 @@ export default function GuestScoutAccuracyPage() {
       ))}
 
       {!sources.loaded ? <div className="glass-card h-40 animate-pulse" /> : <GuestLeaderboard rows={rows} />}
+
+      {outreach.canEdit && (
+        <div className="flex flex-col gap-3">
+          <Button variant="outline" className="min-h-11 self-start" aria-expanded={manage} onClick={() => setManage((m) => !m)} data-testid="outreach-manage">
+            {manage ? "Hide outreach events" : "Manage outreach events"}
+          </Button>
+          {manage && <OutreachEditor key={outreach.settings.version} program={program} settings={outreach.settings} onSaved={outreach.adopt} onReload={outreach.reload} />}
+        </div>
+      )}
     </div>
   );
 }

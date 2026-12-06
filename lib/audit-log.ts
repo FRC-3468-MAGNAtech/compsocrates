@@ -76,6 +76,8 @@ export type AuditAction =
   // T-046: a team admin changed the Best Scout settings (who is eligible, the weights, the minimum sessions)
   | "edit-showcase"
   // T-046: a team admin recorded or cleared a season's Best Scout winner
+  // T-048: a team admin changed the outreach event windows of the Guest Scout Accuracy page
+  | "edit-outreach"
   | "record-showcase-winner"
   | "clear-showcase-winner"
   | "remove-member-photo"
