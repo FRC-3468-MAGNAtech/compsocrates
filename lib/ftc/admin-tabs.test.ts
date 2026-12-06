@@ -50,7 +50,13 @@ describe("admin tab resolver", () => {
       expect(shown, tab).toContain(tab);
       expect(resolveAdminTabs(PROGRAMS.ftc.admin, plainAdmin), tab).toContain(tab);
     }
-    expect(PROGRAMS.ftc.admin.platformSettings).toBe(false);
+  });
+
+  it("T-007: the platform owner's settings card (the Accept team applications switch, one flag for both programs) shows in BOTH programs, and team applications are on in both", () => {
+    for (const id of ["frc", "ftc"] as const) {
+      expect(PROGRAMS[id].admin.platformSettings, id).toBe(true);
+      expect(PROGRAMS[id].connection.features.applications, id).toBe(true);
+    }
   });
 
   it("Memberships build 3: the shared Applications panel is in BOTH programs' lists, for the platform owner only; a teamless owner sees the platform tabs only", () => {

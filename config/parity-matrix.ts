@@ -42,11 +42,7 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   d("deletion", "Account deletion lists each program's own collections and fields."),
   d("membership", "How a membership maps onto each program's own user and team documents (field names, join requests, owner fields)."),
 
-  // ---- features ----
-  p("connection.features.applications", "T-007:applications", "Team applications and the applications switch exist for FRC only."),
-
   // ---- admin panel ----
-  p("admin.platformSettings", "T-007:applications", "The platform owner's Allow team creation card reads root collections; FTC has no applications switch yet."),
   p("admin.templateSharing", "T-007:templates-recovery", "Public templates, request to publish and the owner's review exist for FRC only."),
   p("admin.tab:templates", "T-007:templates-recovery", "Template Review (platform owner) is not ported to FTC."),
   p("admin.tab:recovery", "T-007:templates-recovery", "Recovery (restore from backup, platform owner) is not ported to FTC."),
