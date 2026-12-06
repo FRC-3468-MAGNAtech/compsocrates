@@ -5,6 +5,7 @@ import Link from "@/components/program/link";
 import { Crown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
+import { useProgram } from "@/lib/program/context";
 import { useTeamDoc } from "@/lib/team";
 import { livePendingTransfer } from "@/lib/team-owner";
 import { acceptOwnershipTransfer, declineOwnershipTransfer } from "@/lib/team-transfer-client";
@@ -17,6 +18,7 @@ import { cn } from "@/lib/utils";
  */
 export function OwnershipTransferBanner({ className }: { className?: string }) {
   const { user, profile } = useAuth();
+  const program = useProgram();
   const { team } = useTeamDoc(profile?.teamId ?? null);
   const [now] = useState(() => Date.now());
   const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
@@ -29,7 +31,7 @@ export function OwnershipTransferBanner({ className }: { className?: string }) {
     setBusy(kind);
     setError(null);
     try {
-      await (kind === "accept" ? acceptOwnershipTransfer() : declineOwnershipTransfer());
+      await (kind === "accept" ? acceptOwnershipTransfer(program) : declineOwnershipTransfer(program));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {

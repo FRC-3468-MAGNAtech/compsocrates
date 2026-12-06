@@ -9,6 +9,7 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ReauthField } from "@/components/team/reauth-field";
+import { useProgram } from "@/lib/program/context";
 import { reauthenticate } from "@/lib/reauth";
 import { fetchRecoveryTeams, forceOwnershipTransfer, type RecoveryTeam } from "@/lib/team-transfer-client";
 
@@ -20,6 +21,7 @@ import { fetchRecoveryTeams, forceOwnershipTransfer, type RecoveryTeam } from "@
  * and nothing else: no scouting data, no join codes, no non-admin members.
  */
 export function RecoveryPanel() {
+  const program = useProgram();
   const [teams, setTeams] = useState<RecoveryTeam[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [target, setTarget] = useState<RecoveryTeam | null>(null);
@@ -51,7 +53,7 @@ export function RecoveryPanel() {
     setError(null);
     try {
       await reauthenticate(password);
-      await forceOwnershipTransfer(target.teamId, toUid, confirm, reason);
+      await forceOwnershipTransfer(program, target.teamId, toUid, confirm, reason);
       setDone(`Ownership of team ${target.teamNumber ?? target.teamId} was transferred.`);
       setTarget(null);
       await load();

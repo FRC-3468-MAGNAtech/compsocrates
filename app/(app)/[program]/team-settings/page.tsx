@@ -110,7 +110,7 @@ export default function TeamSettingsPage() {
   const { profile } = useAuth();
   const { isAdmin } = usePermissions();
   const { number, name, loaded } = useOurTeam();
-  const { multiTeam, teamSettings } = useProgramConfig();
+  const { multiTeam } = useProgramConfig();
   const teamId = profile?.teamId ?? null;
 
   return (
@@ -119,7 +119,7 @@ export default function TeamSettingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Team Settings</h1>
         <p className="text-sm text-[var(--muted-foreground)]">
           {multiTeam ? "The teams your account scouts for and who sees which" : "Your team's name and number"}
-          {teamSettings.ownershipTransfer ? ", and who owns the account." : "."}
+          , and who owns the account.
         </p>
       </div>
       {multiTeam ? (
@@ -132,7 +132,7 @@ export default function TeamSettingsPage() {
       )}
       {teamId && <RoleChoiceSection teamId={teamId} canEdit={isAdmin} />}
       {teamId && <OrganizationNameSection teamId={teamId} canEdit={isAdmin} />}
-      {teamSettings.ownershipTransfer && <OwnershipSection />}
+      <OwnershipSection />
     </div>
   );
 }

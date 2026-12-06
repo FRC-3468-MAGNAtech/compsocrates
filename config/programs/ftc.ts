@@ -127,8 +127,6 @@ export const FTC_PROGRAM: ProgramConfig = {
       requests: { layout: "perTeam", collection: "joinRequests", userId: "uid", name: "name", email: null, teamId: null, role: "requestedRole", alsoRole: null, timeKind: "timestamp", approvedExtras: {}, outcomeFields: null },
     },
   },
-  // Team Settings: the season's form is chosen in Admin Panel > Forms (as in the other program); ownership transfer is a root-only server route, so its card is not shown.
-  teamSettings: { ownershipTransfer: false },
   library: { scoresRequired: false, importKind: "schedule", scheduledTime: true, editImportedScores: true, backfill: false, placeholderVideoSwitch: false, videoCsv: false },
   practice: { noScoreIsResult: true, liveTileText: "Scout a real, livestreamed FTC match." },
   // The practice difficulty cut-offs come from each game's own config (its alliance score thresholds), read by `lib/difficulty.ts` for this program.

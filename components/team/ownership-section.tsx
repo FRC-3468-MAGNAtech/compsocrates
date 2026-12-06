@@ -12,6 +12,7 @@ import { ReauthField } from "@/components/team/reauth-field";
 import { useAuth } from "@/lib/auth";
 import { ApiError } from "@/lib/api-client";
 import { usePermissions } from "@/lib/permissions";
+import { useProgram } from "@/lib/program/context";
 import { reauthenticate } from "@/lib/reauth";
 import { useTeamDoc } from "@/lib/team";
 import { useTeamMembers } from "@/lib/team-members";
@@ -30,6 +31,7 @@ const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { mon
 export function OwnershipSection() {
   const { user, profile } = useAuth();
   const { isOwner } = usePermissions();
+  const program = useProgram();
   const teamId = profile?.teamId ?? null;
   const { team, loaded } = useTeamDoc(teamId);
   const { members } = useTeamMembers(teamId, { live: true });
@@ -66,7 +68,7 @@ export function OwnershipSection() {
   const submit = () =>
     run(async () => {
       await reauthenticate(password);
-      await requestOwnershipTransfer(toUid, confirm);
+      await requestOwnershipTransfer(program, toUid, confirm);
       setOpen(false);
       setPassword("");
       setConfirm("");
@@ -120,16 +122,16 @@ export function OwnershipSection() {
           <div className="flex flex-wrap gap-2">
             {isRecipient && (
               <>
-                <Button size="sm" disabled={busy} onClick={() => run(acceptOwnershipTransfer)}>
+                <Button size="sm" disabled={busy} onClick={() => run(() => acceptOwnershipTransfer(program))}>
                   Accept ownership
                 </Button>
-                <Button size="sm" variant="glass" disabled={busy} onClick={() => run(declineOwnershipTransfer)}>
+                <Button size="sm" variant="glass" disabled={busy} onClick={() => run(() => declineOwnershipTransfer(program))}>
                   Decline
                 </Button>
               </>
             )}
             {mayCancel && (
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(cancelOwnershipTransfer)}>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => cancelOwnershipTransfer(program))}>
                 Cancel transfer
               </Button>
             )}

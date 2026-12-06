@@ -53,7 +53,6 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
 
   // ---- accounts and teams ----
   d("multiTeam", "An FTC account may scout for several robot teams (field teams) and assign a member to some of them; an FRC account is one robot team."),
-  p("teamSettings.ownershipTransfer", "T-007:ownership-transfer", "Ownership transfer is a root-only server route; FTC has no card for it."),
 
   // ---- the match library ----
   d("library.scoresRequired", "FRC hand-made matches are played matches and need both scores; FTC matches are scheduled, so a blank score means no official score yet."),

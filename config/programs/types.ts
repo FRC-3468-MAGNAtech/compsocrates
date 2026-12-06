@@ -160,11 +160,6 @@ export type ProgramConfig = {
   /** May one account hold several teams and switch between them (lib/our-team.ts)? Off: one team per account, and no switcher is shown. */
   multiTeam: boolean;
   /**
-   * What Team Settings shows beyond the team's name and number (a multi-team program edits its teams list instead of the single name/number).
-   * `ownershipTransfer`: the Ownership card (its actions call a server route that only knows the default program's teams).
-   */
-  teamSettings: { ownershipTransfer: boolean };
-  /**
    * Practice Scouting copy and rules that differ by program (the screens themselves are shared).
    * `noScoreIsResult`: a finished session whose library match has no official score yet shows its result (no accuracy) instead of a loading skeleton.
    * `liveTileText`: the sentence under the "Live" tile (only shown where `connection.features.live` is on).
