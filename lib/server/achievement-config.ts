@@ -6,6 +6,7 @@ import { EMPTY_ACHIEVEMENT_CONFIG, parseAchievementConfig, validateConfigInput, 
 import { teamAuditDoc } from "@/lib/server/audit";
 import { blobUserFromAppDoc, blobUserFromCsDoc } from "@/lib/server/blob-auth";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
+import { DEFAULT_ROLE_ID, isRoleId, type RoleId } from "@/lib/roles";
 import type { CsUserDoc } from "@/data/cs/types";
 
 /**
@@ -40,15 +41,15 @@ export const achievementConfigPath = (program: ProgramId, teamId: string) => `${
 const auditPath = (program: ProgramId) => `${PROGRAMS[program].firestorePrefix}auditLog`;
 
 /** The caller's own team, admin flag and name, from THEIR user document in the program's namespace. */
-export async function callerMembership(db: Firestore, program: ProgramId, uid: string): Promise<{ teamId: string; isAdmin: boolean; name: string | null }> {
+export async function callerMembership(db: Firestore, program: ProgramId, uid: string): Promise<{ teamId: string; isAdmin: boolean; name: string | null; primaryRole: RoleId }> {
   const prefix = PROGRAMS[program].firestorePrefix;
   const snap = await db.doc(`${prefix}users/${uid}`).get();
-  if (!snap.exists) return { teamId: "", isAdmin: false, name: null };
+  if (!snap.exists) return { teamId: "", isAdmin: false, name: null, primaryRole: DEFAULT_ROLE_ID };
   const data = (snap.data() ?? {}) as Record<string, unknown>;
   const user = prefix === "" ? blobUserFromCsDoc(uid, data as CsUserDoc) : blobUserFromAppDoc(data);
   const teamId = typeof user.teamId === "string" ? user.teamId : "";
   const name = typeof data.displayName === "string" ? data.displayName : typeof data.name === "string" ? data.name : null;
-  return { teamId: TEAM_ID.test(teamId) ? teamId : "", isAdmin: user.isAdmin === true || user.isOwner === true, name };
+  return { teamId: TEAM_ID.test(teamId) ? teamId : "", isAdmin: user.isAdmin === true || user.isOwner === true, name, primaryRole: isRoleId(user.primaryRole) ? user.primaryRole : DEFAULT_ROLE_ID };
 }
 
 export async function readAchievementConfig(db: Firestore, caller: AchievementCaller, programInput: unknown): Promise<RouteResult> {

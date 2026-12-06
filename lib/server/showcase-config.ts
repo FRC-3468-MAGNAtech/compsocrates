@@ -35,7 +35,18 @@ export async function readShowcaseConfig(db: Firestore, caller: AchievementCalle
   return { status: 200, body: { ok: true, teamId: member.teamId, canEdit: member.isAdmin || caller.isPlatformOwner, settings: snap.exists ? parseShowcaseSettings(snap.data()) : EMPTY_SHOWCASE_SETTINGS } };
 }
 
-export type ShowcaseSaveInput = { program?: unknown; expectedVersion?: unknown; eligibleRoles?: unknown; includeUids?: unknown; excludeUids?: unknown; weights?: unknown; minSessions?: unknown };
+export type ShowcaseSaveInput = {
+  program?: unknown;
+  expectedVersion?: unknown;
+  eligibleRoles?: unknown;
+  includeUids?: unknown;
+  excludeUids?: unknown;
+  weights?: unknown;
+  minSessions?: unknown;
+  recommenderRoles?: unknown;
+  recommenderUids?: unknown;
+  recommendationBonus?: unknown;
+};
 
 export async function saveShowcaseConfig(db: Firestore, caller: AchievementCaller, input: ShowcaseSaveInput, now: () => number = Date.now): Promise<RouteResult> {
   const p = programOf(input.program);
@@ -67,12 +78,25 @@ export async function saveShowcaseConfig(db: Firestore, caller: AchievementCalle
       excludeUids: valid.excludeUids,
       weights: valid.weights,
       minSessions: valid.minSessions,
+      recommenderRoles: valid.recommenderRoles,
+      recommenderUids: valid.recommenderUids,
+      recommendationBonus: valid.recommendationBonus,
       updatedAt: now(),
       updatedBy: caller.uid,
     };
     txn.set(ref, next);
     // The audit entry names counts, never the people on the lists.
-    const summary = (s: ShowcaseSettings) => ({ version: s.version, roles: s.eligibleRoles, included: s.includeUids.length, excluded: s.excludeUids.length, weights: s.weights, minSessions: s.minSessions });
+    const summary = (s: ShowcaseSettings) => ({
+      version: s.version,
+      roles: s.eligibleRoles,
+      included: s.includeUids.length,
+      excluded: s.excludeUids.length,
+      weights: s.weights,
+      minSessions: s.minSessions,
+      recommenderRoles: s.recommenderRoles,
+      recommenders: s.recommenderUids.length,
+      recommendationBonus: s.recommendationBonus,
+    });
     txn.set(db.collection(auditPath(program)).doc(), teamAuditDoc(teamId, caller.uid, caller.name ?? member.name ?? "Admin", "edit-showcase", { teamId }, summary(current), summary(next)));
     return { saved: next };
   });

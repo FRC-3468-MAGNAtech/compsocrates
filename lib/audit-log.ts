@@ -75,6 +75,9 @@ export type AuditAction =
   | "edit-achievements"
   // T-046: a team admin changed the Best Scout settings (who is eligible, the weights, the minimum sessions)
   | "edit-showcase"
+  // T-046: a team admin recorded or cleared a season's Best Scout winner
+  | "record-showcase-winner"
+  | "clear-showcase-winner"
   | "remove-member-photo"
   // Memberships build 1: an account switched its active team (server route /api/team/switch)
   | "switch-team";

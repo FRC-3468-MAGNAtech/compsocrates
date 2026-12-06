@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Input } from "@/components/ui/input";
+import { ShowcaseWinnerBlock } from "@/components/admin/showcase-winner-block";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, authedApi } from "@/lib/api-client";
 import {
@@ -25,8 +26,17 @@ import type { RoleId } from "@/lib/roles";
 import { useTeamMembers } from "@/lib/team-members";
 
 /** The part of the settings an admin edits (the rest is the stored version and who saved it). */
-type Draft = Pick<ShowcaseSettings, "eligibleRoles" | "includeUids" | "excludeUids" | "weights" | "minSessions">;
-const toDraft = (s: ShowcaseSettings): Draft => ({ eligibleRoles: s.eligibleRoles, includeUids: s.includeUids, excludeUids: s.excludeUids, weights: s.weights, minSessions: s.minSessions });
+type Draft = Pick<ShowcaseSettings, "eligibleRoles" | "includeUids" | "excludeUids" | "weights" | "minSessions" | "recommenderRoles" | "recommenderUids" | "recommendationBonus">;
+const toDraft = (s: ShowcaseSettings): Draft => ({
+  eligibleRoles: s.eligibleRoles,
+  includeUids: s.includeUids,
+  excludeUids: s.excludeUids,
+  weights: s.weights,
+  minSessions: s.minSessions,
+  recommenderRoles: s.recommenderRoles,
+  recommenderUids: s.recommenderUids,
+  recommendationBonus: s.recommendationBonus,
+});
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -40,6 +50,7 @@ export function ShowcaseSettingsPanel() {
   const [saved, setSaved] = useState<ShowcaseSettings | null>(null);
   const [draft, setDraft] = useState<Draft>(toDraft(EMPTY_SHOWCASE_SETTINGS));
   const [minText, setMinText] = useState(String(EMPTY_SHOWCASE_SETTINGS.minSessions));
+  const [bonusText, setBonusText] = useState(String(EMPTY_SHOWCASE_SETTINGS.recommendationBonus));
   const [weightText, setWeightText] = useState<Record<ShowcaseInput, string>>(() => textOfWeights(EMPTY_SHOWCASE_SETTINGS));
   const [canEdit, setCanEdit] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -53,6 +64,7 @@ export function ShowcaseSettingsPanel() {
     setSaved(s);
     setDraft(toDraft(s));
     setMinText(String(s.minSessions));
+    setBonusText(String(s.recommendationBonus));
     setWeightText(textOfWeights(s));
   }, []);
 
@@ -82,8 +94,8 @@ export function ShowcaseSettingsPanel() {
   const candidate = useMemo(() => {
     const weights = {} as Draft["weights"];
     for (const k of SHOWCASE_INPUTS) weights[k] = weightText[k].trim() === "" ? Number.NaN : Number(weightText[k]);
-    return { ...draft, weights, minSessions: minText.trim() === "" ? Number.NaN : Number(minText) };
-  }, [draft, weightText, minText]);
+    return { ...draft, weights, minSessions: minText.trim() === "" ? Number.NaN : Number(minText), recommendationBonus: bonusText.trim() === "" ? Number.NaN : Number(bonusText) };
+  }, [draft, weightText, minText, bonusText]);
   const check = useMemo(() => validateShowcaseInput(candidate), [candidate]);
   const dirty = saved ? !sameDraft(candidate, toDraft(saved)) : false;
   const disabled = !canEdit || saving;
@@ -97,6 +109,9 @@ export function ShowcaseSettingsPanel() {
     setDraft((d) => ({ ...d, [list]: d[list].includes(uid) ? d[list] : [...d[list], uid], [other]: d[other].filter((u) => u !== uid) }));
   };
   const removeFrom = (list: "includeUids" | "excludeUids", uid: string) => setDraft((d) => ({ ...d, [list]: d[list].filter((u) => u !== uid) }));
+  const toggleRecommenderRole = (id: RoleId, on: boolean) => setDraft((d) => ({ ...d, recommenderRoles: on ? [...new Set([...d.recommenderRoles, id])] : d.recommenderRoles.filter((r) => r !== id) }));
+  const addRecommender = (uid: string) => setDraft((d) => ({ ...d, recommenderUids: d.recommenderUids.includes(uid) ? d.recommenderUids : [...d.recommenderUids, uid] }));
+  const removeRecommender = (uid: string) => setDraft((d) => ({ ...d, recommenderUids: d.recommenderUids.filter((u) => u !== uid) }));
 
   const save = async () => {
     if (!saved || !check.ok) return;
@@ -106,7 +121,7 @@ export function ShowcaseSettingsPanel() {
     try {
       const res = await authedApi<{ settings?: unknown }>("/api/achievements/showcase", {
         method: "PUT",
-        body: { program, expectedVersion: saved.version, eligibleRoles: check.eligibleRoles, includeUids: check.includeUids, excludeUids: check.excludeUids, weights: check.weights, minSessions: check.minSessions },
+        body: { program, expectedVersion: saved.version, eligibleRoles: check.eligibleRoles, includeUids: check.includeUids, excludeUids: check.excludeUids, weights: check.weights, minSessions: check.minSessions, recommenderRoles: check.recommenderRoles, recommenderUids: check.recommenderUids, recommendationBonus: check.recommendationBonus },
       });
       adopt(parseShowcaseSettings(res.settings));
       setJustSaved(true);
@@ -138,7 +153,8 @@ export function ShowcaseSettingsPanel() {
         <h2 className="text-sm font-semibold">Best Scout</h2>
         <p className="max-w-xl text-sm text-[var(--muted-foreground)]">
           Each eligible scout sees only their own rank among the ranked scouts, for the current game. Nobody sees anyone else&apos;s number. Scores are worked out from practice accuracy, sessions
-          completed, and real-event accuracy and matches scouted. A scout needs the minimum practice sessions before they are ranked. Mentor recommendations and season winners are not part of this yet.
+          completed, and real-event accuracy and matches scouted. A scout needs the minimum practice sessions before they are ranked. Mentors can recommend scouts, which adds points to
+          their score, and an admin can record each game&apos;s winner at the end of the season.
         </p>
         {!canEdit && <p className="text-xs text-[var(--muted-foreground)]">Only team admins can change these. You are seeing them as they are.</p>}
       </div>
@@ -201,6 +217,52 @@ export function ShowcaseSettingsPanel() {
         <Input inputMode="numeric" value={minText} disabled={disabled} onChange={(e) => setMinText(e.target.value)} data-testid="showcase-min-sessions" />
       </label>
 
+      <fieldset className="flex flex-col gap-2" disabled={disabled}>
+        <legend className="mb-1 text-xs font-medium text-[var(--muted-foreground)]">Roles that can recommend a scout (primary role)</legend>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {SHOWCASE_ROLE_CHOICES.map((r) => (
+            <label key={r.id} className="flex min-h-11 items-center gap-2 text-sm">
+              <Checkbox checked={draft.recommenderRoles.includes(r.id)} onCheckedChange={(v) => toggleRecommenderRole(r.id, v === true)} disabled={disabled} aria-label={`${r.label} can recommend`} data-testid={`showcase-recommender-role-${r.id}`} />
+              {r.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="flex flex-col gap-2" data-testid="showcase-recommenderUids">
+        <span className="text-xs font-medium text-[var(--muted-foreground)]">Members who can recommend (whatever their role)</span>
+        <div className="flex flex-wrap gap-2">
+          {draft.recommenderUids.length === 0 && <span className="text-xs text-[var(--muted-foreground)]">Nobody named.</span>}
+          {draft.recommenderUids.map((uid) => (
+            <span key={uid} className="glass-pill inline-flex min-h-9 items-center gap-1.5 px-3 text-xs">
+              {nameOf(uid)}
+              <button type="button" className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-40" aria-label={`Remove ${nameOf(uid)}`} disabled={disabled} onClick={() => removeRecommender(uid)}>
+                <X className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </span>
+          ))}
+        </div>
+        <Select key={`recommenders-${draft.recommenderUids.length}`} onValueChange={addRecommender} disabled={disabled || draft.recommenderUids.length >= SHOWCASE_LIMITS.listMax}>
+          <SelectTrigger className="max-w-xs" aria-label="Add a member who can recommend">
+            <SelectValue placeholder="Add a member…" />
+          </SelectTrigger>
+          <SelectContent>
+            {members
+              .filter((m) => !draft.recommenderUids.includes(m.uid))
+              .map((m) => (
+                <SelectItem key={m.uid} value={m.uid}>
+                  {m.name || m.email}
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <label className="flex max-w-xs flex-col gap-1 text-xs text-[var(--muted-foreground)]">
+        Points a recommended scout adds to their score (0 to {SHOWCASE_LIMITS.bonusMax}; a score is out of 100, once however many people recommend them)
+        <Input inputMode="numeric" value={bonusText} disabled={disabled} onChange={(e) => setBonusText(e.target.value)} data-testid="showcase-bonus" />
+      </label>
+
       {!check.ok && dirty && (
         <p role="alert" className="text-sm text-red-400" data-testid="showcase-invalid">
           {check.error}
@@ -232,6 +294,8 @@ export function ShowcaseSettingsPanel() {
           Discard changes
         </Button>
       </div>
+
+      {canEdit && <ShowcaseWinnerBlock settings={saved} teamId={profile?.teamId || null} />}
     </GlassPanel>
   );
 }

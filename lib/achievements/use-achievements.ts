@@ -14,7 +14,7 @@ import { useTeamAssignmentSlots } from "@/lib/scout-status/use-assignments";
 import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 import { EMPTY_ACHIEVEMENT_CONFIG, parseAchievementConfig, type AchievementConfig } from "./config";
 import type { AchievementFacts } from "./metrics";
-import { parseShowcaseSettings, showcaseFor, type ShowcaseSettings, type ShowcaseStanding } from "./showcase";
+import { SHOWCASE_LIMITS, parseShowcaseSettings, recommendableMembers, showcaseFor, type ShowcaseCandidate, type ShowcaseSettings, type ShowcaseStanding, type ShowcaseWinner } from "./showcase";
 import { buildShowcaseCandidates } from "./showcase-data";
 import { buildStreakCards, type StreakCard } from "./streaks";
 import { buildItems, type AchievementItem } from "./view";
@@ -76,16 +76,114 @@ export function useShowcaseSettings(enabled: boolean): ShowcaseSettings | null {
   return enabled ? settings : null;
 }
 
+/**
+ * T-046: the season's Best Scout records for the caller's own team (server route): the SET of recommended scouts (no recommender is named), the caller's own picks,
+ * whether they may recommend, and the recorded winners. `settled` turns true once the read answered OR failed: a failed read leaves empty records (the standing then
+ * just has no bonus) and `error` says so; it never turns the achievements into an error.
+ */
+export type ShowcaseRecords = { recommended: ReadonlySet<string>; mine: string[]; canRecommend: boolean; winners: ShowcaseWinner[] };
+export type ShowcaseRecordsState = { records: ShowcaseRecords; settled: boolean; error: string | null; reload: () => void };
+const NO_RECORDS: ShowcaseRecords = { recommended: new Set(), mine: [], canRecommend: false, winners: [] };
+
+export function parseShowcaseRecords(raw: unknown): ShowcaseRecords {
+  if (typeof raw !== "object" || raw === null) return NO_RECORDS;
+  const r = raw as Record<string, unknown>;
+  const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length > 0) : []);
+  const winners = Array.isArray(r.winners)
+    ? r.winners.flatMap((w): ShowcaseWinner[] => {
+        if (typeof w !== "object" || w === null) return [];
+        const x = w as Record<string, unknown>;
+        if (typeof x.uid !== "string" || !x.uid || typeof x.seasonId !== "string") return [];
+        return [{ seasonId: x.seasonId, uid: x.uid, score: typeof x.score === "number" ? x.score : null, recordedAt: typeof x.recordedAt === "number" ? x.recordedAt : null }];
+      })
+    : [];
+  return { recommended: new Set(strings(r.recommended)), mine: strings(r.mine), canRecommend: r.canRecommend === true, winners };
+}
+
+export function useShowcaseRecords(enabled: boolean, seasonId: string): ShowcaseRecordsState {
+  const program = useProgram();
+  const [state, setState] = useState<{ records: ShowcaseRecords; settled: boolean; error: string | null }>({ records: NO_RECORDS, settled: false, error: null });
+  const [nonce, setNonce] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    authedApi<unknown>(`/api/achievements/showcase/records?program=${encodeURIComponent(program)}&season=${encodeURIComponent(seasonId)}`)
+      .then((res) => {
+        if (!cancelled) setState({ records: parseShowcaseRecords(res), settled: true, error: null });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setState({ records: NO_RECORDS, settled: true, error: err instanceof Error ? err.message : "Couldn't load the recommendations." });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, program, seasonId, nonce]);
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
+  return enabled ? { ...state, reload } : { records: NO_RECORDS, settled: true, error: null, reload };
+}
+
+/** Replace the caller's own recommendations for a season (the route checks the role, the team and eligibility; this only sends). */
+export async function saveMyRecommendations(program: string, seasonId: string, scoutUids: string[]): Promise<void> {
+  await authedApi("/api/achievements/showcase/records", { method: "PUT", body: { program, seasonId, scoutUids } });
+}
+
+/** Record a season's winner (team admin; the route checks). */
+export async function recordShowcaseWinner(program: string, seasonId: string, uid: string, score: number | null): Promise<void> {
+  await authedApi("/api/achievements/showcase/records", { method: "POST", body: { program, seasonId, uid, score } });
+}
+
+/** Clear a season's recorded winner (team admin; the route checks). */
+export async function clearShowcaseWinner(program: string, seasonId: string): Promise<void> {
+  await authedApi("/api/achievements/showcase/records", { method: "DELETE", body: { program, seasonId } });
+}
+
+/**
+ * The Best Scout inputs of the whole team for the program's CURRENT game, from the scouting sources a page already loaded (null while they load). Shared by the Achievements page
+ * and the Admin Panel's season-winner block so the two work the same way (a program with its own data port tells an entry's game by its form and counts entries alone).
+ */
+export function useShowcaseCandidates(sources: ReturnType<typeof useScoutStatsSources>, enabled: boolean): ShowcaseCandidate[] | null {
+  const { defaultSeasonId } = useForms();
+  const port = useProgramData();
+  const seasonOfEntry = useMemo(() => (port ? seasonOfEntryFor(port.games.seasons) : undefined), [port]);
+  return useMemo(() => {
+    if (!enabled || !sources.loaded) return null;
+    return buildShowcaseCandidates({
+      members: sources.members,
+      sessions: sources.sessions,
+      entries: sources.entries,
+      libraryMatchesById: sources.libraryMatchesById,
+      attendance: sources.attendance,
+      seasonId: defaultSeasonId,
+      seasonOfEntry,
+      entriesOnlyCount: port != null,
+    });
+  }, [enabled, sources.loaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, defaultSeasonId, seasonOfEntry, port]);
+}
+
 /** Items for given facts (null facts = still loading). */
 export function useAchievementItems(facts: AchievementFacts | null, config: AchievementConfig): AchievementItem[] | null {
   const { achievementMetrics } = useProgramConfig();
   return useMemo(() => (facts ? buildItems(config, facts, achievementMetrics) : null), [facts, config, achievementMetrics]);
 }
 
+/** What a recommender sees on the Achievements page: the scouts they may pick (eligible, not themselves), their current picks and how to save them. */
+export type RecommendTools = { choices: { uid: string; name: string }[]; selected: string[]; limit: number; save: (uids: string[]) => Promise<void> };
+
 export type MyAchievements =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; items: AchievementItem[]; streaks: StreakCard[]; settingsError: string | null; noTeam: boolean; showcase: ShowcaseStanding | null };
+  | {
+      status: "ready";
+      items: AchievementItem[];
+      streaks: StreakCard[];
+      settingsError: string | null;
+      noTeam: boolean;
+      showcase: ShowcaseStanding | null;
+      /** Null unless the person may recommend. */
+      recommend: RecommendTools | null;
+      /** The seasons (games) this person was recorded as Best Scout, by game name. */
+      titles: string[];
+    };
 
 /**
  * The signed-in person's own achievements, with progress. No team: nothing is read from a team and every achievement shows at zero
@@ -98,10 +196,11 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
   const [nowMs] = useState(() => Date.now());
   const hasTeam = !!teamId;
   const showcaseSettings = useShowcaseSettings(hasTeam);
-  const { defaultSeasonId } = useForms();
-  // A program with its own data port tells an entry's game by its form and counts entries alone (the same rules Scout Accuracy uses).
-  const port = useProgramData();
-  const seasonOfEntry = useMemo(() => (port ? seasonOfEntryFor(port.games.seasons) : undefined), [port]);
+  const { defaultSeasonId, seasonFor } = useForms();
+  const program = useProgram();
+  const recordsState = useShowcaseRecords(hasTeam, defaultSeasonId);
+  const { records, reload: reloadRecords } = recordsState;
+  const candidates = useShowcaseCandidates(sources, hasTeam);
   // "Events attended" follows Assignments here exactly as it does on the profile (T-054), so the two pages never disagree.
   const { slotsByEvent, loaded: slotsLoaded } = useTeamAssignmentSlots(teamId);
   const { docs: teamAssignmentDocs, loaded: teamDocsLoaded } = useTeamAssignmentDocs(teamId);
@@ -128,19 +227,28 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
 
   // Only this person's own standing leaves this block: nobody else's number is kept.
   const showcase = useMemo<ShowcaseStanding | null>(() => {
-    if (!uid || !hasTeam || !sources.loaded || !showcaseSettings) return null;
-    const candidates = buildShowcaseCandidates({
-      members: sources.members,
-      sessions: sources.sessions,
-      entries: sources.entries,
-      libraryMatchesById: sources.libraryMatchesById,
-      attendance: sources.attendance,
-      seasonId: defaultSeasonId,
-      seasonOfEntry,
-      entriesOnlyCount: port != null,
-    });
-    return showcaseFor(uid, sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole })), candidates, showcaseSettings);
-  }, [uid, hasTeam, sources.loaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, showcaseSettings, defaultSeasonId, seasonOfEntry, port]);
+    if (!uid || !hasTeam || !candidates || !showcaseSettings || !recordsState.settled) return null;
+    return showcaseFor(uid, sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole })), candidates, showcaseSettings, records.recommended);
+  }, [uid, hasTeam, candidates, sources.members, showcaseSettings, recordsState.settled, records.recommended]);
+
+  // A recommender picks from the eligible members (never themselves); the route checks all of it again.
+  const recommend = useMemo<RecommendTools | null>(() => {
+    if (!uid || !hasTeam || !sources.loaded || !showcaseSettings || !records.canRecommend) return null;
+    const me = sources.members.find((m) => m.uid === uid);
+    if (!me) return null;
+    const byUid = new Map(sources.members.map((m) => [m.uid, m]));
+    const choices = recommendableMembers(uid, sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole })), showcaseSettings).map((m) => ({ uid: m.uid, name: byUid.get(m.uid)?.name || "Team member" }));
+    return {
+      choices,
+      selected: records.mine.filter((u) => choices.some((c) => c.uid === u)),
+      limit: SHOWCASE_LIMITS.recommendationsPerRecommender,
+      save: async (uids) => {
+        await saveMyRecommendations(program, defaultSeasonId, uids);
+        reloadRecords();
+      },
+    };
+  }, [uid, hasTeam, sources.loaded, sources.members, showcaseSettings, records.canRecommend, records.mine, program, defaultSeasonId, reloadRecords]);
+  const titles = useMemo(() => (uid ? records.winners.filter((w) => w.uid === uid).map((w) => seasonFor(w.seasonId).name) : []), [uid, records.winners, seasonFor]);
 
   const facts: AchievementFacts | null = stats?.achievementFacts ?? null;
   const streaks = useMemo(() => (stats ? buildStreakCards({ practice: { current: stats.streak, longest: stats.longestStreak }, perfectTrial: stats.perfectTrialStreak }) : null), [stats]);
@@ -148,5 +256,5 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
   const sourceError = hasTeam ? (sources.sourceErrors[0] ?? null) : null;
   if (sourceError) return { status: "error", message: `${sourceError.title}. Check your connection and reload the page.` };
   if (!items || !streaks || settings.status === "loading") return { status: "loading" };
-  return { status: "ready", items, streaks, settingsError: settings.status === "error" ? settings.error : null, noTeam: !hasTeam, showcase };
+  return { status: "ready", items, streaks, settingsError: settings.status === "error" ? settings.error : null, noTeam: !hasTeam, showcase, recommend, titles };
 }

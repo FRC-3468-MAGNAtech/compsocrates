@@ -11,7 +11,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { AchievementIcon } from "@/components/achievements/achievement-icon";
 import { dayWord, type StreakCard } from "@/lib/achievements/streaks";
+import { RecommendPanel } from "@/components/achievements/recommend-panel";
 import type { ShowcaseStanding } from "@/lib/achievements/showcase";
+import type { RecommendTools } from "@/lib/achievements/use-achievements";
 import { bestEarned } from "@/lib/achievements/compare";
 import { earnedOnly, filterAndSort, groupByCategory, summarize, type AchievementFilter, type AchievementItem } from "@/lib/achievements/view";
 import { progressText } from "@/components/achievements/achievement-card";
@@ -26,7 +28,23 @@ const FILTERS: { id: AchievementFilter; label: string }[] = [
  * The Achievements page body, as plain props (the connected page fetches; the browser-test fixture can render this). Grouped by category, a filter, "Next up"
  * order (the closest unearned first). `noTeam` adds the note that explains what unlocks them.
  */
-export function AchievementsView({ items, noTeam, streaks, showcase }: { items: AchievementItem[]; noTeam: boolean; streaks?: StreakCard[]; showcase?: ShowcaseStanding | null }) {
+export function AchievementsView({
+  items,
+  noTeam,
+  streaks,
+  showcase,
+  recommend,
+  titles,
+}: {
+  items: AchievementItem[];
+  noTeam: boolean;
+  streaks?: StreakCard[];
+  showcase?: ShowcaseStanding | null;
+  /** T-046: shown only to a person who may recommend. */
+  recommend?: RecommendTools | null;
+  /** T-046: the games this person was recorded as Best Scout. */
+  titles?: string[];
+}) {
   const [filter, setFilter] = useState<AchievementFilter>("all");
   const shown = filterAndSort(items, filter);
   const { earned, total } = summarize(items);
@@ -49,7 +67,11 @@ export function AchievementsView({ items, noTeam, streaks, showcase }: { items: 
         </Tabs>
       </div>
 
+      {titles && titles.length > 0 && <BestScoutTitles titles={titles} />}
+
       {showcase && showcase.status !== "not-eligible" && <ShowcasePanel standing={showcase} />}
+
+      {recommend && <RecommendPanel tools={recommend} />}
 
       {streaks && streaks.length > 0 && <StreaksPanel streaks={streaks} />}
 
@@ -108,6 +130,25 @@ export function ShowcasePanel({ standing }: { standing: Exclude<ShowcaseStanding
           </div>
         )}
       </GlassPanel>
+    </section>
+  );
+}
+
+/** T-046: the titles an admin recorded for this person: Best Scout of a game (the title outlives the season). */
+export function BestScoutTitles({ titles }: { titles: string[] }) {
+  return (
+    <section aria-label="Best Scout titles" className="flex flex-col gap-3" data-testid="achievements-titles">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Titles</h2>
+      <ul className="flex flex-col gap-2">
+        {titles.map((game) => (
+          <li key={game}>
+            <GlassPanel className="flex items-center gap-3 text-sm">
+              <Trophy className="h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
+              <span className="font-medium">Best Scout: {game}</span>
+            </GlassPanel>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
