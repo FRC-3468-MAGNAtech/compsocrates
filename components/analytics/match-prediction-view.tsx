@@ -3,7 +3,6 @@
 import { withoutTestEntries } from "@/lib/events/app-testing";
 import { useMemo, useState } from "react";
 import { CalendarX2, TriangleAlert } from "lucide-react";
-import { CURRENT_GAME_ID } from "@/config/games";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Label } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -14,20 +13,28 @@ import {
   CONFIDENCE_TIERS,
   DEFAULT_CONFIDENCE_TIER,
   PREDICTION_SOURCES,
+  allianceObjectives,
   isPredictionSource,
   predictTeams,
+  predictionGame,
+  predictionFactsSentence,
   predictionHistory,
+  predictionShapeFor,
   scheduleMatches,
   teamsInSchedule,
   type ScheduleMatch,
 } from "@/lib/analytics/match-prediction";
 import { useEventMatches } from "@/lib/analytics/use-event-data";
+import { useProgramData } from "@/lib/program/data";
 import { cn } from "@/lib/utils";
-import type { ConfidenceTier, PredictionSource, TacticalPrediction } from "@/lib/games/types";
+import type { ConfidenceTier, FullGamePlugin, PredictionShape, PredictionSource, TacticalPrediction } from "@/lib/games/types";
+
+const NO_PLUGINS: readonly FullGamePlugin<string>[] = [];
 
 /**
- * Match Prediction: auto-filled tactical projections (start, role, climb %, points) for every team in the chosen event's schedule,
- * from the team's scouting history. The numbers come from the game plugin's `predict`; the Event is the shared filter bar's.
+ * Match Prediction: auto-filled tactical projections for every team in the chosen event's schedule, from the team's scouting history. The numbers come from the
+ * game plugin's `predict`; the Event is the shared filter bar's. What a robot row shows (start, role, a success percent, points) and the alliance objectives
+ * line follow the program's game (`PredictionShape`); the history is the program's current game only, whatever the Game filter says.
  */
 export function MatchPredictionView() {
   useSingleEventMode();
@@ -35,13 +42,21 @@ export function MatchPredictionView() {
   const single = useSingleEvent();
   const [source, setSource] = useState<PredictionSource>("combined");
   const [tier, setTier] = useState<ConfidenceTier>(DEFAULT_CONFIDENCE_TIER);
+  const programData = useProgramData();
+  const gamePlugins = programData?.games.plugins ?? NO_PLUGINS;
+  const defaultSeasonId = programData?.games.defaultSeasonId;
+  const game = useMemo(() => predictionGame(gamePlugins, defaultSeasonId), [gamePlugins, defaultSeasonId]);
+  const shape = useMemo(() => predictionShapeFor(game.id, gamePlugins), [game.id, gamePlugins]);
 
   const requests = useMemo(() => (single.code ? [{ code: single.code, season: single.event?.season ?? data.season }] : []), [single.code, single.event?.season, data.season]);
   const { matches: official, loading: matchesLoading, error: matchesError } = useEventMatches(requests);
 
   const schedule = useMemo(() => scheduleMatches(official), [official]);
-  const history = useMemo(() => predictionHistory(withoutTestEntries(data.allEntries)), [data.allEntries]);
-  const predictions = useMemo(() => predictTeams(teamsInSchedule(schedule), history.docs, source, tier), [schedule, history.docs, source, tier]);
+  const history = useMemo(() => predictionHistory(withoutTestEntries(data.allEntries), game.id, gamePlugins), [data.allEntries, game.id, gamePlugins]);
+  const predictions = useMemo(
+    () => predictTeams(teamsInSchedule(schedule), history.docs, source, tier, game.id, gamePlugins),
+    [schedule, history.docs, source, tier, game.id, gamePlugins]
+  );
 
   const loading = !data.loaded || (single.code !== null && matchesLoading);
 
@@ -51,8 +66,7 @@ export function MatchPredictionView() {
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Match Prediction</h2>
           <p className="max-w-2xl text-sm text-[var(--muted-foreground)]">
-            Auto-filled tactical projections for every match in the selected event: predicted starting position, role, climb probability and estimated points, from
-            historical scouting data.
+            Auto-filled tactical projections for every match in the selected event: {predictionFactsSentence(shape)}, from historical scouting data.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -91,7 +105,7 @@ export function MatchPredictionView() {
 
       {history.skipped > 0 && (
         <p className="text-xs text-[var(--muted-foreground)]">
-          {history.skipped} {history.skipped === 1 ? "entry" : "entries"} from other games {history.skipped === 1 ? "is" : "are"} not used: predictions are built for {CURRENT_GAME_ID} only.
+          {history.skipped} {history.skipped === 1 ? "entry" : "entries"} from other games {history.skipped === 1 ? "is" : "are"} not used: predictions are built for {game.label} only.
         </p>
       )}
 
@@ -120,7 +134,7 @@ export function MatchPredictionView() {
       ) : (
         <ul className="flex flex-col gap-4">
           {schedule.map((match) => (
-            <MatchCard key={match.key} match={match} predictions={predictions} />
+            <MatchCard key={match.key} match={match} predictions={predictions} shape={shape} />
           ))}
         </ul>
       )}
@@ -128,21 +142,22 @@ export function MatchPredictionView() {
   );
 }
 
-function MatchCard({ match, predictions }: { match: ScheduleMatch; predictions: ReadonlyMap<string, TacticalPrediction> }) {
+function MatchCard({ match, predictions, shape }: { match: ScheduleMatch; predictions: ReadonlyMap<string, TacticalPrediction>; shape: PredictionShape }) {
   return (
     <li>
       <GlassPanel className="p-4">
         <h3 className="mb-3 text-base font-semibold">{match.title}</h3>
         <div className="grid gap-4 md:grid-cols-2">
-          <Alliance label="Red Alliance" tone="red" teams={match.red} predictions={predictions} />
-          <Alliance label="Blue Alliance" tone="blue" teams={match.blue} predictions={predictions} />
+          <Alliance label="Red Alliance" tone="red" teams={match.red} predictions={predictions} shape={shape} />
+          <Alliance label="Blue Alliance" tone="blue" teams={match.blue} predictions={predictions} shape={shape} />
         </div>
       </GlassPanel>
     </li>
   );
 }
 
-function Alliance({ label, tone, teams, predictions }: { label: string; tone: "red" | "blue"; teams: string[]; predictions: ReadonlyMap<string, TacticalPrediction> }) {
+function Alliance({ label, tone, teams, predictions, shape }: { label: string; tone: "red" | "blue"; teams: string[]; predictions: ReadonlyMap<string, TacticalPrediction>; shape: PredictionShape }) {
+  const objectives = allianceObjectives(teams, predictions, shape);
   return (
     <div>
       <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
@@ -151,14 +166,27 @@ function Alliance({ label, tone, teams, predictions }: { label: string; tone: "r
       </p>
       <ul className="flex flex-col gap-2">
         {teams.map((team) => (
-          <PredictionRow key={team} team={team} prediction={predictions.get(team)} />
+          <PredictionRow key={team} team={team} prediction={predictions.get(team)} shape={shape} />
         ))}
       </ul>
+      {objectives.length > 0 && (
+        <div className="mt-2 rounded-2xl border border-dashed border-[var(--glass-border)] p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Alliance objectives</p>
+          <dl className="mt-1 grid grid-cols-2 gap-2 text-sm">
+            {objectives.map((o) => (
+              <Fact key={o.id} label={o.label} value={o.points === null ? "No data yet" : `${o.points} pts`} />
+            ))}
+          </dl>
+          <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+            Scored by the alliance, so shown here and not inside a robot&apos;s estimate: the mean over the matches where each was recorded.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
 
-function PredictionRow({ team, prediction }: { team: string; prediction?: TacticalPrediction }) {
+function PredictionRow({ team, prediction, shape }: { team: string; prediction?: TacticalPrediction; shape: PredictionShape }) {
   const samples = prediction?.sampleSize ?? 0;
   return (
     <li className="rounded-2xl border border-[var(--glass-border)] p-3">
@@ -170,9 +198,9 @@ function PredictionRow({ team, prediction }: { team: string; prediction?: Tactic
       </div>
       {prediction && samples > 0 ? (
         <dl className="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-          <Fact label="Start" value={prediction.startingPosition} />
-          <Fact label="Role" value={prediction.role} />
-          <Fact label="Climb %" value={`${prediction.climbProbability}%`} />
+          {shape.startingPosition && <Fact label="Start" value={prediction.startingPosition} />}
+          {shape.role && <Fact label="Role" value={prediction.role} />}
+          {shape.successLabel !== null && <Fact label={shape.successLabel} value={`${prediction.climbProbability}%`} />}
           <Fact label="Est. points" value={String(prediction.estimatedPoints)} emphasized />
         </dl>
       ) : (

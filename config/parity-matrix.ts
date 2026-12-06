@@ -66,7 +66,4 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   d("achievementMetrics", "Each program's list adds the practice-accuracy measures of its own games."),
   d("radar", "Each program's Robot Radar profiles belong to its own games."),
   d("gameDifficulty", "FTC practice difficulty cut-offs come from each FTC game's own thresholds; FRC's come from the default registry."),
-
-  // ---- pages ----
-  p("path:/analytics/match-prediction", "T-007:match-prediction", "Match Prediction exists for FRC only (it needs a predict for the FTC game plugin and the EPA decision)."),
 ];

@@ -80,7 +80,14 @@ export function predictTeams(
   return out;
 }
 
-export type AllianceObjective = { id: string; label: string; /** Mean of the alliance's teams that have a figure; null when none has. */ points: number | null; /** Teams with a figure. */ teams: number };
+/** The page's intro list of what a robot row shows, only the columns the game has: "predicted starting position, role, climb probability and estimated points". */
+export function predictionFactsSentence(shape: PredictionShape): string {
+  const success = shape.successLabel === null ? null : shape.successLabel === DEFAULT_PREDICTION_SHAPE.successLabel ? "climb probability" : `${shape.successLabel.replace(/\s*%$/, "").toLowerCase()} probability`;
+  const parts = [shape.startingPosition ? "predicted starting position" : null, shape.role ? "role" : null, success, "estimated points"].filter((p): p is string => p !== null);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+}
+
+export type AllianceObjective ={ id: string; label: string; /** Mean of the alliance's teams that have a figure; null when none has. */ points: number | null; /** Teams with a figure. */ teams: number };
 
 /**
  * One line per alliance objective of the game: the mean over the alliance's teams of each team's own mean (so a two-robot alliance does not count an objective

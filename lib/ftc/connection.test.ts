@@ -17,13 +17,13 @@ describe("program connection config", () => {
       "/dashboard", "/my-scouting", "/people", "/team-management", "/account", "/profile", "/achievements", "/recap", "/credits", "/analytics",
       "/analytics/match-scout", "/analytics/lead-scout", "/analytics/pit-scout", "/analytics/team-strategy", "/analytics/match-strategy", "/analytics/drive-reflection", "/analytics/helper",
       "/practice-scouting", "/scout-accuracy", "/team-settings", "/changelog", "/analytics/pick-list", "/analytics/scout-status", "/analytics/match-breakdown", "/analytics/teams", "/analytics/team-averages", "/analytics/team-breakdown", "/analytics/rankings", "/admin",
-      "/events/[eventKey]", "/analytics/performance-reliability", "/analytics/robot-radar", "/analytics/accuracy-verification", "/analytics/accuracy-compare",
+      "/events/[eventKey]", "/analytics/performance-reliability", "/analytics/robot-radar", "/analytics/accuracy-verification", "/analytics/accuracy-compare", "/analytics/match-prediction",
     ];
     expect(PROGRAMS.ftc.multiTeam).toBe(true);
     expect([...(PROGRAMS.ftc.connection.paths as readonly string[])].sort()).toEqual([...connected].sort());
     for (const path of [...connected, "/scout/anything", "/pit-scout-form/x", "/analytics/teams/4242", "/events/2025-USCALAB"]) expect(isPathConnected("ftc", path), path).toBe(true);
     // everything else shows the notice, including the neighbours of a connected path
-    for (const path of ["/", "/dashboards", "/match-lists", "/events", "/eventual", "/scouting", "/scoutish", "/analytics-x", "/analytics/match-prediction", "/my-scouting-x", "/judge-bookish", "/pit-scout-forms"]) {
+    for (const path of ["/", "/dashboards", "/match-lists", "/events", "/eventual", "/scouting", "/scoutish", "/analytics-x", "/my-scouting-x", "/judge-bookish", "/pit-scout-forms"]) {
       expect(isPathConnected("ftc", path), path).toBe(false);
     }
   });
@@ -54,9 +54,9 @@ describe("unavailable pages", () => {
     expect(isUnavailableInProgram("ftc", "/event")).toBe(false);
   });
 
-  it("the analytics index is connected for FTC but the FRC-only analytics pages under it are not", () => {
+  it("the analytics index and every analytics page are connected for FTC (Match Prediction too, T-007)", () => {
     expect(isPathConnected("ftc", "/analytics")).toBe(true);
-    expect(isPathConnected("ftc", "/analytics/match-prediction")).toBe(false);
+    expect(isPathConnected("ftc", "/analytics/match-prediction")).toBe(true);
     expect(isPathConnected("ftc", "/analytics/rankings")).toBe(true);
   });
 });

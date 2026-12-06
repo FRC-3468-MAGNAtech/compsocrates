@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ftcDocToScoutEntry } from "@/data/ftc/scouting";
 import { rebuiltEntry } from "@/lib/analytics/cs-test-fixtures";
-import { allianceObjectives, predictionGame, predictionHistory, predictionShapeFor, predictTeams } from "@/lib/analytics/match-prediction";
+import { allianceObjectives, predictionFactsSentence, predictionGame, predictionHistory, predictionShapeFor, predictTeams } from "@/lib/analytics/match-prediction";
 import { entryPredictionDoc } from "@/lib/analytics/rescout-docs";
 import { ftcProgramData } from "@/lib/ftc/program-data";
 import { DEFAULT_PREDICTION_SHAPE } from "@/lib/games/common";
@@ -116,6 +116,14 @@ describe("predictionShapeFor", () => {
         { id: "garden", label: "Garden" },
       ],
     });
+  });
+});
+
+describe("predictionFactsSentence", () => {
+  it("lists only the columns the game has, and the default sentence is the page's original wording", () => {
+    expect(predictionFactsSentence(DEFAULT_PREDICTION_SHAPE)).toBe("predicted starting position, role, climb probability and estimated points");
+    expect(predictionFactsSentence(predictionShapeFor(GAME, plugins))).toBe("park probability and estimated points");
+    expect(predictionFactsSentence({ startingPosition: false, role: false, successLabel: null, objectives: [] })).toBe("estimated points");
   });
 });
 

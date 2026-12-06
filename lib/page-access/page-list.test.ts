@@ -28,7 +28,7 @@ describe("accessPageGroups", () => {
     expect(row("practice-scouting").kind).toBe("always");
     expect(row("admin-panel")).toMatchObject({ kind: "admin" });
   });
-  it("lists the pages a program has through the same unavailablePaths rule as the sidebar (the one FTC still lacks, Match Prediction, has no access id)", () => {
+  it("lists the pages a program has through the same unavailablePaths rule as the sidebar (no page is FRC-only now)", () => {
     expect(ids(frc)).toContain("judge-book");
     expect(ids(ftc)).toContain("judge-book"); // built for both programs (T-007)
     expect(ids(ftc)).toContain("accuracy-verification"); // built for both programs (T-125)
