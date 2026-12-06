@@ -13,7 +13,7 @@ describe("program connection config", () => {
   it("the FTC program connects exactly the pages that have a program-aware data layer, and allows several teams per account", () => {
     const connected = [
       "/scout", "/event", "/assignments", "/match-list",
-      "/lead-scout-form", "/pit-scout-form", "/team-strategy-form", "/match-strategy-form", "/drive-reflection-form", "/helper-form",
+      "/lead-scout-form", "/pit-scout-form", "/team-strategy-form", "/match-strategy-form", "/drive-reflection-form", "/helper-form", "/judge-book",
       "/dashboard", "/my-scouting", "/people", "/team-management", "/account", "/profile", "/achievements", "/credits", "/analytics",
       "/analytics/match-scout", "/analytics/lead-scout", "/analytics/pit-scout", "/analytics/team-strategy", "/analytics/match-strategy", "/analytics/drive-reflection", "/analytics/helper",
       "/practice-scouting", "/scout-accuracy", "/team-settings", "/changelog", "/analytics/pick-list", "/analytics/scout-status", "/analytics/match-breakdown", "/analytics/teams", "/analytics/team-averages", "/analytics/team-breakdown", "/analytics/rankings", "/admin",
@@ -23,7 +23,7 @@ describe("program connection config", () => {
     expect([...(PROGRAMS.ftc.connection.paths as readonly string[])].sort()).toEqual([...connected].sort());
     for (const path of [...connected, "/scout/anything", "/pit-scout-form/x", "/analytics/teams/4242", "/events/2025-USCALAB"]) expect(isPathConnected("ftc", path), path).toBe(true);
     // everything else shows the notice, including the neighbours of a connected path
-    for (const path of ["/", "/dashboards", "/match-lists", "/events", "/eventual", "/scouting", "/scoutish", "/analytics-x", "/analytics/accuracy-compare", "/my-scouting-x", "/judge-book", "/pit-scout-forms"]) {
+    for (const path of ["/", "/dashboards", "/match-lists", "/events", "/eventual", "/scouting", "/scoutish", "/analytics-x", "/analytics/accuracy-compare", "/my-scouting-x", "/judge-bookish", "/pit-scout-forms"]) {
       expect(isPathConnected("ftc", path), path).toBe(false);
     }
   });

@@ -30,7 +30,7 @@ describe("accessPageGroups", () => {
   });
   it("leaves out the pages a program does not have (never greyed out), through the same unavailablePaths rule as the sidebar", () => {
     expect(ids(frc)).toContain("judge-book");
-    expect(ids(ftc)).not.toContain("judge-book");
+    expect(ids(ftc)).toContain("judge-book"); // built for both programs (T-007)
     expect(ids(ftc)).not.toContain("accuracy-verification");
     expect(ids(ftc)).toContain("assignments");
   });

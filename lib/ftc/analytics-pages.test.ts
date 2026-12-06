@@ -21,7 +21,7 @@ describe("the three pages are connected and available for both programs", () => 
   });
 
   it("the greyed-out list keeps only the pages that still do not exist in FTC", () => {
-    expect([...FTC_UNAVAILABLE_PATHS]).toEqual(["/analytics/accuracy-compare", "/analytics/accuracy-verification", "/analytics/match-prediction", "/judge-book"]);
+    expect([...FTC_UNAVAILABLE_PATHS]).toEqual(["/analytics/accuracy-compare", "/analytics/accuracy-verification", "/analytics/match-prediction"]);
   });
 });
 

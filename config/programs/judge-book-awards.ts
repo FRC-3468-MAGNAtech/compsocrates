@@ -1,11 +1,12 @@
 import type { ProgramConfig } from "./types";
 
 /**
- * Each program's Judge Book award list (T-007): groups of awards, each with a stable id that cards store, so an id is never renamed or reused (a label may change).
- * The lists are the owner's own groupings, kept as data so adding or moving an award touches only this file.
+ * The FRC Judge Book award list (T-007; the other program keeps its list in its own folder): groups of awards, each with a stable id that cards store, so an id is never renamed or reused (a label may change).
+ * The list is the owner's own grouping, kept as data so adding or moving an award touches only this file.
  */
 
 export const FRC_JUDGE_BOOK: ProgramConfig["judgeBook"] = {
+  legacyCollection: true,
   groups: [
     {
       id: "machine",
@@ -40,46 +41,6 @@ export const FRC_JUDGE_BOOK: ProgramConfig["judgeBook"] = {
         { id: "first-impact", label: "FIRST Impact" },
         { id: "first-leadership", label: "FIRST Leadership" },
         { id: "woodie-flowers", label: "Woodie Flowers" },
-      ],
-    },
-  ],
-};
-
-export const FTC_JUDGE_BOOK: ProgramConfig["judgeBook"] = {
-  groups: [
-    {
-      id: "machine",
-      label: "Machine",
-      awards: [
-        { id: "machine", label: "Machine" },
-        { id: "creativity", label: "Creativity" },
-      ],
-    },
-    {
-      id: "innovation",
-      label: "Innovation",
-      awards: [
-        { id: "design", label: "Design" },
-        { id: "control", label: "Control" },
-        { id: "innovate", label: "Innovate" },
-      ],
-    },
-    {
-      id: "team",
-      label: "Team Attributes",
-      awards: [
-        { id: "connect", label: "Connect" },
-        { id: "reach", label: "Reach" },
-        { id: "sustain", label: "Sustain" },
-      ],
-    },
-    {
-      id: "excellence",
-      label: "Excellence",
-      awards: [
-        { id: "think", label: "Think" },
-        { id: "judges-choice", label: "Judges' Choice" },
-        { id: "inspire", label: "Inspire" },
       ],
     },
   ],

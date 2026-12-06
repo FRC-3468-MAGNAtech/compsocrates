@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { collection, deleteDoc, doc, getDocs, onSnapshot, query, runTransaction, updateDoc, where } from "@/lib/firebase/metered";
+import { PROGRAMS } from "@/config/programs";
+import type { ProgramId } from "@/config/programs/types";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
+import { programPath } from "@/lib/firebase/paths";
 import { describeFirestoreError, reportFirestoreError, type FirestoreFailure } from "@/lib/firestore-errors";
 import {
   addCardsToRaw,
@@ -30,8 +33,10 @@ import {
 // ported (a denied team-doc write is reported instead), so only cards that were *read* from the legacy collection are
 // written back there.
 
-const TEAMS = "teams";
 const LEGACY = "judgeBookCards";
+
+/** Where a program keeps its teams (`teams` for the root program, a namespaced path for the other): the cards live on the team document. */
+const teamsPath = (program: ProgramId): string => programPath(program, "teams");
 
 export type WriteResult = { ok: true } | { ok: false; message: string };
 
@@ -44,8 +49,8 @@ function writeFailureMessage(err: unknown, action: string): string {
 }
 
 /** Runs `change` on the latest `judgeBookCards` array of the team doc and merge-writes the result with a fresh `judgeBookUpdatedAt`. */
-async function mutateTeamCards(teamId: string, change: (raw: unknown) => unknown[]): Promise<void> {
-  const ref = doc(db, TEAMS, teamId);
+async function mutateTeamCards(program: ProgramId, teamId: string, change: (raw: unknown) => unknown[]): Promise<void> {
+  const ref = doc(db, teamsPath(program), teamId);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const next = change(snap.exists() ? snap.data().judgeBookCards : undefined);
@@ -53,17 +58,17 @@ async function mutateTeamCards(teamId: string, change: (raw: unknown) => unknown
   });
 }
 
-async function createCards(actor: Actor, cards: JudgeBookCard[]): Promise<void> {
-  await mutateTeamCards(actor.teamId, (raw) => addCardsToRaw(raw, cards));
+async function createCards(program: ProgramId, actor: Actor, cards: JudgeBookCard[]): Promise<void> {
+  await mutateTeamCards(program, actor.teamId, (raw) => addCardsToRaw(raw, cards));
 }
 
-async function updateCard(teamId: string, card: JudgeBookCard, patch: CardPatch): Promise<void> {
+async function updateCard(program: ProgramId, teamId: string, card: JudgeBookCard, patch: CardPatch): Promise<void> {
   if (card.source === "legacy-collection") {
     await updateDoc(doc(db, LEGACY, card.id), { ...patch });
     return;
   }
   let found = true;
-  await mutateTeamCards(teamId, (raw) => {
+  await mutateTeamCards(program, teamId, (raw) => {
     const result = updateCardInRaw(raw, card.id, patch);
     found = result.found;
     return result.rows;
@@ -71,12 +76,12 @@ async function updateCard(teamId: string, card: JudgeBookCard, patch: CardPatch)
   if (!found) throw new Error("That card no longer exists. Reload the Judge Book.");
 }
 
-async function deleteCard(teamId: string, card: JudgeBookCard): Promise<void> {
+async function deleteCard(program: ProgramId, teamId: string, card: JudgeBookCard): Promise<void> {
   if (card.source === "legacy-collection") {
     await deleteDoc(doc(db, LEGACY, card.id));
     return;
   }
-  await mutateTeamCards(teamId, (raw) => removeCardFromRaw(raw, card.id));
+  await mutateTeamCards(program, teamId, (raw) => removeCardFromRaw(raw, card.id));
 }
 
 /** Best-effort read of the legacy collection. Any failure (the production rules deny it) is an empty list, never an error. */
@@ -100,7 +105,8 @@ async function readLegacyCards(teamId: string): Promise<JudgeBookCard[]> {
  * pair it with `canEditJudgeBook` for the signed-in member. The write helpers return a result instead of throwing, so the
  * UI can show the reason inline.
  */
-export function useJudgeBook(teamId: string | null, actor: { uid: string; name: string } | null) {
+export function useJudgeBook(program: ProgramId, teamId: string | null, actor: { uid: string; name: string } | null) {
+  const legacyCollection = PROGRAMS[program].judgeBook.legacyCollection;
   const [teamCards, setTeamCards] = useState<JudgeBookCard[]>([]);
   const [legacyCards, setLegacyCards] = useState<JudgeBookCard[]>([]);
   const [grants, setGrants] = useState<string[]>([]);
@@ -124,7 +130,7 @@ export function useJudgeBook(teamId: string | null, actor: { uid: string; name: 
     let cancelled = false;
     let legacyRun = 0;
     const unsubscribe = onSnapshot(
-      doc(db, TEAMS, teamId),
+      doc(db, teamsPath(program), teamId),
       (snap) => {
         const data = snap.exists() ? snap.data() : {};
         const rows = cardsFromTeamDoc(data.judgeBookCards, teamId);
@@ -136,7 +142,12 @@ export function useJudgeBook(teamId: string | null, actor: { uid: string; name: 
           setLoaded(true);
           return;
         }
-        // The array is empty: look in the legacy collection (CS behavior). `legacyRun` drops a stale answer if a newer snapshot arrived.
+        // The array is empty: look in the legacy collection (CS behavior; only a program that has one). `legacyRun` drops a stale answer if a newer snapshot arrived.
+        if (!legacyCollection) {
+          setLegacyCards([]);
+          setLoaded(true);
+          return;
+        }
         const run = ++legacyRun;
         void readLegacyCards(teamId).then((legacy) => {
           if (cancelled || run !== legacyRun) return;
@@ -145,8 +156,8 @@ export function useJudgeBook(teamId: string | null, actor: { uid: string; name: 
         });
       },
       (err) => {
-        reportFirestoreError("judge book subscription failed", err, `teams/${teamId}`);
-        setError(describeFirestoreError("Couldn't load the Judge Book", err, `teams/${teamId}`));
+        reportFirestoreError("judge book subscription failed", err, `${teamsPath(program)}/${teamId}`);
+        setError(describeFirestoreError("Couldn't load the Judge Book", err, `${teamsPath(program)}/${teamId}`));
         setTeamCards([]);
         setLegacyCards([]);
         setGrants([]);
@@ -157,7 +168,7 @@ export function useJudgeBook(teamId: string | null, actor: { uid: string; name: 
       cancelled = true;
       unsubscribe();
     };
-  }, [teamId, attempt]);
+  }, [program, legacyCollection, teamId, attempt]);
 
   const cards = useMemo(() => (teamCards.length > 0 ? teamCards : legacyCards), [teamCards, legacyCards]);
 
@@ -167,14 +178,14 @@ export function useJudgeBook(teamId: string | null, actor: { uid: string; name: 
       const created = buildNewCards(drafts, { ...actor, teamId });
       if (created.length === 0) return { ok: false, message: "Add at least one card with a title/question." };
       try {
-        await createCards({ ...actor, teamId }, created);
+        await createCards(program, { ...actor, teamId }, created);
         return { ok: true, added: created.length };
       } catch (err) {
         console.error("judge book create failed:", err);
         return { ok: false, message: writeFailureMessage(err, "Unable to save Judge Book cards") };
       }
     },
-    [teamId, actor]
+    [program, teamId, actor]
   );
 
   const update = useCallback(
@@ -183,7 +194,7 @@ export function useJudgeBook(teamId: string | null, actor: { uid: string; name: 
       const patch = buildCardPatch(draft, actor);
       if (!patch) return { ok: false, message: "Question/title is required." };
       try {
-        await updateCard(teamId, card, patch);
+        await updateCard(program, teamId, card, patch);
         // A legacy card has no snapshot to refresh it, so reflect the edit locally.
         if (card.source === "legacy-collection") {
           setLegacyCards((prev) => sortJudgeBookCards(prev.map((c) => (c.id === card.id ? { ...c, ...patch } : c))));
@@ -194,14 +205,14 @@ export function useJudgeBook(teamId: string | null, actor: { uid: string; name: 
         return { ok: false, message: writeFailureMessage(err, "Unable to save this card") };
       }
     },
-    [teamId, actor]
+    [program, teamId, actor]
   );
 
   const remove = useCallback(
     async (card: JudgeBookCard): Promise<WriteResult> => {
       if (!teamId) return { ok: false, message: "You need to be on a team to delete cards." };
       try {
-        await deleteCard(teamId, card);
+        await deleteCard(program, teamId, card);
         if (card.source === "legacy-collection") setLegacyCards((prev) => prev.filter((c) => c.id !== card.id));
         return { ok: true };
       } catch (err) {
@@ -209,7 +220,7 @@ export function useJudgeBook(teamId: string | null, actor: { uid: string; name: 
         return { ok: false, message: writeFailureMessage(err, "Unable to delete this card") };
       }
     },
-    [teamId]
+    [program, teamId]
   );
 
   return { cards, grants, loaded, error, retry: () => setAttempt((n) => n + 1), create, update, remove };

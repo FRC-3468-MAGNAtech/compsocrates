@@ -65,14 +65,14 @@ describe("characterization: page types", () => {
     expect(canAccessPage(undefined, "dashboard", null)).toBe(false);
   });
   it("a page the program lacks (an unavailable path) is hidden by the shared resolver even though access allows it, and a program that has it shows it", () => {
-    const judgeBook = { id: "judge-book", href: "/judge-book", label: "Judge Book", icon: (() => null) as never };
+    const judgeBook = { id: "accuracy-verification", href: "/analytics/accuracy-verification", label: "Accuracy Verification", icon: (() => null) as never };
     const programs = Object.keys(PROGRAMS) as ProgramId[];
-    const lacking = programs.filter((id) => isUnavailableInProgram(id, "/judge-book"));
-    const having = programs.filter((id) => !isUnavailableInProgram(id, "/judge-book"));
+    const lacking = programs.filter((id) => isUnavailableInProgram(id, "/analytics/accuracy-verification"));
+    const having = programs.filter((id) => !isUnavailableInProgram(id, "/analytics/accuracy-verification"));
     expect(lacking.length).toBe(1);
-    expect(canAccessPage(user(), "judge-book", null)).toBe(true);
+    expect(canAccessPage(user({ primaryRole: "team-coach" }), "accuracy-verification", null)).toBe(true);
     for (const program of lacking) expect(canShowPage(judgeBook, { program, isAdmin: true, can: () => true })).toBe(false);
-    for (const program of having) expect(canShowPage(judgeBook, { program, isAdmin: false, can: (id) => canAccessPage(user(), id, null) })).toBe(true);
+    for (const program of having) expect(canShowPage(judgeBook, { program, isAdmin: false, can: (id) => canAccessPage(user({ primaryRole: "team-coach" }), id, null) })).toBe(true);
   });
 });
 

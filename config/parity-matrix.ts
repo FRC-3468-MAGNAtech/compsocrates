@@ -78,7 +78,6 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   d("gameDifficulty", "FTC practice difficulty cut-offs come from each FTC game's own thresholds; FRC's come from the default registry."),
 
   // ---- pages ----
-  p("path:/judge-book", "T-007:judge-book", "Judge Book exists for FRC only; the award categories become program data and the book is built for both."),
   p("path:/analytics/match-prediction", "T-007:match-prediction", "Match Prediction exists for FRC only (it needs a predict for the FTC game plugin and the EPA decision)."),
   p("path:/analytics/accuracy-compare", "T-007:accuracy", "Accuracy Compare exists for FRC only (rescouts are a root collection; needs the T-084 check of the re-scout flow first)."),
   p("path:/analytics/accuracy-verification", "T-007:accuracy", "Accuracy Verification exists for FRC only (rescouts are a root collection; needs the T-084 check and the T-042 accuracy basis first)."),

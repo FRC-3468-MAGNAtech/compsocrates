@@ -5,7 +5,7 @@ import { BASE_METRIC_IDS } from "@/lib/achievements/metrics";
 import { PRACTICE_METRIC_IDS_BY_PROGRAM } from "@/lib/achievements/practice-game-metrics";
 import { FTC_DELETION_ENTRIES } from "@/lib/ftc/deletion-entries";
 import { DEFAULT_ROLE_ID } from "@/lib/roles";
-import { FTC_JUDGE_BOOK } from "./judge-book-awards";
+import { FTC_JUDGE_BOOK } from "@/lib/ftc/judge-book-awards";
 import type { ProgramConfig } from "./types";
 
 /** Pages only the other program has so far. They are hidden here (never greyed out); each one is planned. */
@@ -13,7 +13,6 @@ export const FTC_UNAVAILABLE_PATHS = [
   "/analytics/accuracy-compare",
   "/analytics/accuracy-verification",
   "/analytics/match-prediction",
-  "/judge-book",
 ] as const;
 
 /** Each FTC game's radar profile (the axes it declares, with its fields' points filled in), by season id. */
@@ -65,6 +64,7 @@ export const FTC_PROGRAM: ProgramConfig = {
       "/match-strategy-form",
       "/drive-reflection-form",
       "/helper-form",
+      "/judge-book",
       "/dashboard",
       "/my-scouting",
       "/people",

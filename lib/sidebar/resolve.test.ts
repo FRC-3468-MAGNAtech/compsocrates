@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BarChart3, Star } from "lucide-react";
+import { PROGRAMS } from "@/config/programs";
 import { NAV_PAGES, mainNav, secondaryNav } from "@/lib/nav";
 import { canAccessPage, defaultPageAccessConfig, type AccessUser } from "@/lib/page-access/access";
 import { defaultEntries, normalizeEntries, parseSidebarConfig } from "@/lib/sidebar/layout";
@@ -14,6 +15,18 @@ const topIds = (nodes: SidebarNode[]) => nodes.map((n) => n.id);
 const FORM_IDS = ["match-scout-form", "lead-scout-form", "match-strategy-form", "drive-reflection-form", "pit-scout-form", "team-strategy-form", "helper-form"];
 /** The default entries with some entries replaced or added. */
 const withEntries = (change: (e: SidebarEntry[]) => SidebarEntry[]) => cfg(change(defaultEntries()));
+
+/** Runs `fn` while FTC lacks the Judge Book. No page is missing from FTC's sidebar any more (the Judge Book was built for both programs), so the "a program hides a page it lacks" rule is exercised with a stand-in. */
+function whileFtcLacksJudgeBook<T>(fn: () => T): T {
+  const ftc = PROGRAMS.ftc as unknown as { unavailablePaths: readonly string[] };
+  const was = ftc.unavailablePaths;
+  ftc.unavailablePaths = ["/judge-book"];
+  try {
+    return fn();
+  } finally {
+    ftc.unavailablePaths = was;
+  }
+}
 
 describe("default layout (no config)", () => {
   it("has a Forms group holding every form page, in the code's order", () => {
@@ -145,14 +158,17 @@ describe("gating is applied after the config (customization never grants access)
 
   it("HIDES a page the program does not have (FTC), in the default layout and under a config, and keeps it for FRC", () => {
     const has = (r: ReturnType<typeof resolveSidebar>) => flat([...r.main, ...r.footer]).some((n) => n.id === "judge-book");
-    expect(has(resolveSidebar(input({ program: "ftc" })))).toBe(false);
-    expect(has(resolveSidebar(input({ program: "ftc", config: withEntries((e) => e) })))).toBe(false);
+    whileFtcLacksJudgeBook(() => {
+      expect(has(resolveSidebar(input({ program: "ftc" })))).toBe(false);
+      expect(has(resolveSidebar(input({ program: "ftc", config: withEntries((e) => e) })))).toBe(false);
+    });
     expect(has(resolveSidebar(input({ program: "frc" })))).toBe(true);
+    expect(has(resolveSidebar(input({ program: "ftc" })))).toBe(true); // built for both programs
   });
 
   it("hides an FTC-unavailable page when the config hides it too", () => {
     const config = withEntries((e) => e.map((x) => (x.id === "judge-book" ? { ...x, hidden: true } : x)));
-    expect(ids(resolveSidebar(input({ program: "ftc", config })).main)).not.toContain("judge-book");
+    whileFtcLacksJudgeBook(() => expect(ids(resolveSidebar(input({ program: "ftc", config })).main)).not.toContain("judge-book"));
   });
 
   it("hides a group with no visible children (all denied by access, or all hidden by the config)", () => {

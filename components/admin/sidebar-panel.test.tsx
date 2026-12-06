@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { PROGRAMS } from "@/config/programs";
 import { SidebarEditor, SidebarPanelView, SidebarPreview, type SidebarPanelViewProps } from "./sidebar-panel";
 import { createGroup, setHidden } from "@/lib/sidebar/edit";
 import { NAV_PAGES } from "@/lib/nav";
@@ -10,6 +11,18 @@ const html = (node: React.ReactNode) => renderToString(node).replace(/<!-- -->/g
 const label = (item: { label: string }) => item.label;
 const noop = () => {};
 const pageCount = NAV_PAGES.length;
+
+/** Runs `fn` while FTC lacks the Judge Book. No page is missing from FTC's sidebar any more (the Judge Book was built for both programs), so the "a program hides a page it lacks" rule is exercised with a stand-in. */
+function whileFtcLacksJudgeBook<T>(fn: () => T): T {
+  const ftc = PROGRAMS.ftc as unknown as { unavailablePaths: readonly string[] };
+  const was = ftc.unavailablePaths;
+  ftc.unavailablePaths = ["/judge-book"];
+  try {
+    return fn();
+  } finally {
+    ftc.unavailablePaths = was;
+  }
+}
 
 /** The opening tag of the element carrying this aria-label (a button or a switch). */
 const tagOf = (out: string, ariaLabel: string): string => {
@@ -73,7 +86,9 @@ describe("SidebarEditor", () => {
     expect(ftc).toContain("Hidden from the sidebar");
     expect(ftc).toContain("Renamed (was Dashboard)");
     expect(ftc).not.toContain("Greyed out");
-    expect(ftc).not.toContain("Judge Book"); // not in this program: not listed at all
+    expect(ftc).toContain("Judge Book"); // built for both programs
+    const lacking = whileFtcLacksJudgeBook(() => html(<SidebarEditor entries={entries} onChange={noop} labelOf={label} program="ftc" />));
+    expect(lacking).not.toContain("Judge Book"); // a page the program lacks is not listed at all
     expect(isDisabled(tagOf(ftc, "Reset Home to its default"))).toBe(false);
     const frc = html(<SidebarEditor entries={entries} onChange={noop} labelOf={label} program="frc" />);
     expect(frc).not.toContain("Greyed out");

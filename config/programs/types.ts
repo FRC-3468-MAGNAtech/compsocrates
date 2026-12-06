@@ -198,7 +198,11 @@ export type ProgramConfig = {
    * The Judge Book's awards: groups of awards, each with a stable id (stored on cards, never renamed) and a label. The book shows one section per award and a card
    * can be filed under several. Adding an award is data only. Data only.
    */
-  judgeBook: { readonly groups: readonly { readonly id: string; readonly label: string; readonly awards: readonly { readonly id: string; readonly label: string }[] }[] };
+  judgeBook: {
+    /** The old top-level `judgeBookCards` collection is still read (while the team document holds no cards): only the program whose data came from the old site has one. */
+    readonly legacyCollection: boolean;
+    readonly groups: readonly { readonly id: string; readonly label: string; readonly awards: readonly { readonly id: string; readonly label: string }[] }[];
+  };
 };
 
 /**
