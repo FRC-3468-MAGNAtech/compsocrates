@@ -24,9 +24,9 @@ describe("admin tab resolver", () => {
     expect(PROGRAMS.frc.admin.platformSettings).toBe(true);
   });
 
-  it("FTC shows the nine ported tabs in FRC's order (Forms, Sessions, Rescore and Backups are the Batch 5b ones; templates live inside Forms)", () => {
+  it("FTC shows every ported tab in FRC's order (Forms, Sessions, Rescore and Backups are the Batch 5b ones; templates live inside Forms; T-007 added Entries, the two ID tools and Setup Check)", () => {
     const ftc = resolveAdminTabs(PROGRAMS.ftc.admin, plainAdmin);
-    expect(ftc).toEqual(["match-library", "forms", "page-access", "sidebar", "achievements", "submissions", "sessions", "rescore", "audit-log", "backups"]);
+    expect(ftc).toEqual(["match-library", "forms", "page-access", "sidebar", "achievements", "submissions", "entries", "sessions", "match-scout-ids", "practice-session-ids", "rescore", "audit-log", "backups", "setup-check"]);
     // the shared tabs keep the order FRC has them in
     const frc = resolveAdminTabs(PROGRAMS.frc.admin, plainAdmin);
     expect(frc.filter((t) => ftc.includes(t))).toEqual(ftc);
@@ -43,9 +43,13 @@ describe("admin tab resolver", () => {
     expect(PROGRAMS.frc.admin.templateSharing).toBe(true);
   });
 
-  it("FTC hides the unported and owner-only tabs even from a platform owner", () => {
+  it("FTC hides the unported owner-only tabs (Template Review, Recovery) even from a platform owner, and shows the four T-007 tabs to an admin", () => {
     const shown = resolveAdminTabs(PROGRAMS.ftc.admin, owner);
-    for (const hidden of ["templates", "recovery", "entries", "match-scout-ids", "practice-session-ids", "setup-check"]) expect(shown, hidden).not.toContain(hidden);
+    for (const hidden of ["templates", "recovery"]) expect(shown, hidden).not.toContain(hidden);
+    for (const tab of ["entries", "match-scout-ids", "practice-session-ids", "setup-check"]) {
+      expect(shown, tab).toContain(tab);
+      expect(resolveAdminTabs(PROGRAMS.ftc.admin, plainAdmin), tab).toContain(tab);
+    }
     expect(PROGRAMS.ftc.admin.platformSettings).toBe(false);
   });
 

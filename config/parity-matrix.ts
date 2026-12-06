@@ -48,10 +48,6 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   // ---- admin panel ----
   p("admin.platformSettings", "T-007:applications", "The platform owner's Allow team creation card reads root collections; FTC has no applications switch yet."),
   p("admin.templateSharing", "T-007:templates-recovery", "Public templates, request to publish and the owner's review exist for FRC only."),
-  p("admin.tab:entries", "T-007:admin-tabs", "The Entries tab (admin entry list and App Testing listing) is not ported to FTC."),
-  p("admin.tab:match-scout-ids", "T-007:admin-tabs", "The Match Scout IDs tool is not ported to FTC (it writes entry ids; owner care)."),
-  p("admin.tab:practice-session-ids", "T-007:admin-tabs", "The Practice Session IDs tool is not ported to FTC (it writes session ids; owner care)."),
-  p("admin.tab:setup-check", "T-007:admin-tabs", "Setup Check is not ported to FTC."),
   p("admin.tab:templates", "T-007:templates-recovery", "Template Review (platform owner) is not ported to FTC."),
   p("admin.tab:recovery", "T-007:templates-recovery", "Recovery (restore from backup, platform owner) is not ported to FTC."),
 

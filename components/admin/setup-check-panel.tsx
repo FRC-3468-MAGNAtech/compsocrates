@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { authedApi } from "@/lib/api-client";
+import { useProgram } from "@/lib/program/context";
 
 /** One variable the server reports as unset. Names and descriptions only: values never leave the server. */
 export type SetupCheckItem = { name: string; group: "cs" | "required" | "optional"; purpose: string; whenMissing: string };
@@ -107,17 +108,18 @@ export function SetupCheckPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const program = useProgram();
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    authedApi<SetupCheckData>("/api/admin/setup-check")
+    authedApi<SetupCheckData>(`/api/admin/setup-check?program=${encodeURIComponent(program)}`)
       .then((res) => setData({ missing: res.missing, optionalOff: res.optionalOff }))
       .catch((e: unknown) => {
         setData(null);
         setError(e instanceof Error ? e.message : "Something went wrong.");
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [program]);
 
   useEffect(() => {
     // Deliberate: the data-fetching effect itself; it moves the panel into its loading state on mount.
