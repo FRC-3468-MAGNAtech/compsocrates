@@ -7,7 +7,8 @@
 // To add a theme: add an entry here. The contrast guard (lib/theme-contrast.ts, run by the unit tests and by
 // `npm run build`) fails if any mode of it is illegible, and the picker, CSS and e2e test pick it up automatically.
 
-import { flagTheme, gradientTheme, solidTheme, type ThemeDefinition, type ThemeKind } from "./theme-tokens";
+import { flagTheme, gradientTheme, solidTheme, type ColorMode, type Surfaces, type ThemeDefinition, type ThemeKind } from "./theme-tokens";
+import { mix, rgbTriple } from "./theme-color";
 import type { HuePath } from "./oklab";
 import type { GradientStyle } from "./theme-gradient";
 
@@ -105,6 +106,88 @@ const solid: ThemeDefinition[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// Legacy (T-006 step 2): the colors of the previous app's own themes, read from the git tag `live-before-v2` (`app/utils/themes.ts`), not from memory. Each old theme was one flat
+// look: a page color, a card ("surface") color, text and muted text, one primary and one accent. A family that had a light AND a dark version there has both here; a family that had
+// only one gets the other mode from the same two accents on the standard surfaces (the old app had no such mode, so it is an addition, not a copy). The old app's layout, radius and
+// font stack are NOT copied: the Classic font (Settings > Appearance > Font) is its type. The old pride and layout presets are not repeated here (pride has its own group).
+
+type LegacyLook = { bg: string; surface: string; text: string; muted: string };
+
+const rgbaOf = (hex: string, alpha: number) => `rgba(${rgbTriple(hex)}, ${alpha})`;
+
+/** The old flat look as glass-layer surfaces: the page is the old page color, a card is the old surface color almost opaque, with a hairline of the text color. */
+function legacySurfaces(look: LegacyLook, tint: string, mode: ColorMode): Partial<Surfaces> {
+  const wash = mode === "light" ? 0.06 : 0.1;
+  return {
+    background: look.bg,
+    foreground: look.text,
+    mutedForeground: look.muted,
+    blobs: [mix(look.bg, tint, wash), mix(look.bg, look.surface, 0.6), mix(look.bg, tint, wash / 2)],
+    glassBg: rgbaOf(look.surface, mode === "light" ? 0.92 : 0.86),
+    glassBgStrong: rgbaOf(look.surface, mode === "light" ? 0.98 : 0.94),
+    glassBorder: rgbaOf(look.text, mode === "light" ? 0.12 : 0.14),
+    overlayColor: look.surface,
+    overlayBorder: rgbaOf(look.text, mode === "light" ? 0.18 : 0.2),
+    // The opaque chip (status dots sit on it) is the old surface lightened toward white in light mode: the old saturated mid-tones (Deep Purple, Deep Red) are too dark for a green dot to read.
+    surfaceSolid: mode === "light" ? mix(look.surface, "#ffffff", 0.45) : look.surface,
+  };
+}
+
+function legacyTheme(spec: { id: string; name: string; tagline: string; primary: string; accent: string; light?: LegacyLook; dark?: LegacyLook }): ThemeDefinition {
+  const def = solidTheme({
+    id: spec.id,
+    name: spec.name,
+    tagline: spec.tagline,
+    primary: spec.primary,
+    accent: spec.accent,
+    secondary: mix(spec.primary, "#ffffff", 0.35),
+    glow: spec.primary,
+    light: spec.light ? { surfaces: legacySurfaces(spec.light, spec.primary, "light") } : {},
+    dark: spec.dark ? { surfaces: legacySurfaces(spec.dark, spec.primary, "dark") } : {},
+  });
+  return { ...def, kind: "legacy" };
+}
+
+const OLD_LIGHT = { text: "#111827", surface: "#ffffff" };
+const OLD_DARK = { text: "#e5e7eb", muted: "#cbd5e1" };
+
+const legacy: ThemeDefinition[] = [
+  legacyTheme({
+    id: "legacy-red",
+    name: "Legacy Red",
+    tagline: "The old red, light or dark",
+    primary: "#c42221",
+    accent: "#8b1818",
+    light: { ...OLD_LIGHT, bg: "#f3f4f6", muted: "#4b5563" },
+    dark: { ...OLD_DARK, bg: "#0f1117", surface: "#171a22" },
+  }),
+  legacyTheme({ id: "legacy-atlantic", name: "Legacy Atlantic", tagline: "The old blue", primary: "#1463c2", accent: "#0c3f8a", light: { ...OLD_LIGHT, bg: "#eff6ff", muted: "#334155" } }),
+  legacyTheme({ id: "legacy-emerald", name: "Legacy Emerald", tagline: "The old green", primary: "#0f8a5f", accent: "#0b5d42", light: { ...OLD_LIGHT, bg: "#ecfdf5", muted: "#334155" } }),
+  legacyTheme({ id: "legacy-amber", name: "Legacy Amber", tagline: "The old amber", primary: "#b36b00", accent: "#7a4a00", light: { ...OLD_LIGHT, bg: "#fffbeb", muted: "#374151" } }),
+  legacyTheme({
+    id: "legacy-deep-purple",
+    name: "Legacy Deep Purple",
+    tagline: "The old purple, light or dark",
+    primary: "#5b2a86",
+    accent: "#3f1d63",
+    light: { bg: "#ddcbe9", surface: "#ceb5df", text: "#1f0e33", muted: "#3a1e56" },
+    dark: { bg: "#1a102a", surface: "#24163a", text: "#efe9ff", muted: "#d8c8ff" },
+  }),
+  legacyTheme({
+    id: "legacy-deep-red",
+    name: "Legacy Deep Red",
+    tagline: "The old crimson, light or dark",
+    primary: "#8a1f2d",
+    accent: "#621520",
+    light: { bg: "#e7c4cb", surface: "#dca7b1", text: "#2f0f14", muted: "#4a1a24" },
+    dark: { bg: "#1f0b0f", surface: "#2b1016", text: "#ffe7eb", muted: "#f0c7cf" },
+  }),
+  legacyTheme({ id: "legacy-indigo", name: "Legacy Indigo", tagline: "The old night blue", primary: "#7c87ff", accent: "#4953d8", dark: { ...OLD_DARK, bg: "#0d1326", surface: "#131b33" } }),
+  legacyTheme({ id: "legacy-forest", name: "Legacy Forest", tagline: "The old night green", primary: "#3ebd87", accent: "#20885e", dark: { ...OLD_DARK, bg: "#0f1e1a", surface: "#152823" } }),
+  legacyTheme({ id: "legacy-copper", name: "Legacy Copper", tagline: "The old night copper", primary: "#f48f4f", accent: "#c8642c", dark: { text: "#e5e7eb", muted: "#d1d5db", bg: "#1a1310", surface: "#241b16" } }),
+];
+
+// ---------------------------------------------------------------------------
 // Gradients
 
 // P32: the stops were retuned so the shift is plain to see: every pair is at least 0.22 apart in OKLab (lib/themes.test.ts enforces
@@ -161,7 +244,7 @@ const flags: ThemeDefinition[] = [
   flag("bigender", "Bigender", ["#c479a2", "#eda5cd", "#d5c7e8", "#ffffff", "#d5c7e8", "#9ac7e8", "#6d82d1"]),
 ];
 
-export const themes: ThemeDefinition[] = [...solid, ...gradients, ...flags];
+export const themes: ThemeDefinition[] = [...solid, ...legacy, ...gradients, ...flags];
 
 export const defaultThemeId = "team";
 
@@ -169,6 +252,7 @@ export type ThemeGroup = { kind: ThemeKind; label: string; themes: ThemeDefiniti
 
 export const themeGroups: ThemeGroup[] = [
   { kind: "solid", label: "Solid", themes: solid },
+  { kind: "legacy", label: "Legacy", themes: legacy },
   { kind: "gradient", label: "Gradients", themes: gradients },
   { kind: "flag", label: "Pride", themes: flags },
 ];

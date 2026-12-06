@@ -151,7 +151,7 @@ test.describe("theme and mode are separate settings", () => {
 test.describe("Settings > Appearance", () => {
   test("groups, previews and search", async ({ page }) => {
     await openFixture(page);
-    for (const kind of ["solid", "gradient", "flag"]) await expect(page.getByTestId(`theme-group-${kind}`)).toBeVisible();
+    for (const kind of ["solid", "legacy", "gradient", "flag"]) await expect(page.getByTestId(`theme-group-${kind}`)).toBeVisible();
     await expect(page.getByTestId("theme-card")).toHaveCount(themes.length);
     await page.getByLabel("Search themes").fill("bisexual");
     await expect(page.getByTestId("theme-card")).toHaveCount(1);

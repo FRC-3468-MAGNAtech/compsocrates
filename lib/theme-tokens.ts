@@ -26,7 +26,8 @@ import { DARK_TONE, INTENSITY_STRENGTH, LIGHT_TONE, paintGradient, toneColor, ty
 export type ColorMode = "light" | "dark";
 /** What the user picks: a mode, or "system" to follow the device. */
 export type ColorModePreference = ColorMode | "system";
-export type ThemeKind = "solid" | "gradient" | "flag";
+/** `legacy` is the previous app's own palettes (T-006 step 2): built like `solid` themes, listed in their own group. */
+export type ThemeKind = "solid" | "gradient" | "flag" | "legacy";
 
 /** Everything the app's CSS reads, resolved to concrete values for one theme in one mode. */
 export type ThemeTokens = {
