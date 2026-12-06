@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Shimmer } from "@/components/ui/shimmer";
-import { highAccuracyMatches, leadVerificationRows, rescoutGame, scheduleAlliances, type AllianceGroup, type HighAccuracyMatch } from "@/lib/analytics/accuracy-verification";
+import { entriesOfMatch, highAccuracyMatches, leadVerificationRows, rescoutGame, scheduleAlliances, type AllianceGroup, type HighAccuracyMatch } from "@/lib/analytics/accuracy-verification";
 import { entryMatchId, entryToDoc, formatMatchIdLong } from "@/lib/analytics/cs-docs";
 import { useAnalyticsData, useAnalyticsEntries } from "@/lib/analytics/data-context";
 import { useAnalyticsFilters } from "@/lib/analytics/filter-context";
@@ -124,7 +124,7 @@ export function AccuracyVerificationView() {
     setSaving(true);
     setProblem(null);
     try {
-      const allianceEntries = realEntries.filter((e) => e.eventCode === match.eventKey && entryMatchId(e) === match.matchKey);
+      const allianceEntries = entriesOfMatch(realEntries, match.eventKey, match.matchKey);
       const game = rescoutGame(allianceEntries);
       const id = await createRescout(program, {
         teamId,

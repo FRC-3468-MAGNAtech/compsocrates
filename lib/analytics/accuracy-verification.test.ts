@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highAccuracyMatches, leadVerificationRows, rescoutGame, scheduleAlliances, toLeadLog } from "@/lib/analytics/accuracy-verification";
+import { entriesOfMatch, highAccuracyMatches, leadVerificationRows, rescoutGame, scheduleAlliances, toLeadLog } from "@/lib/analytics/accuracy-verification";
 import { analyticsEntry, rebuiltEntry } from "@/lib/analytics/cs-test-fixtures";
 import { entryToDoc } from "@/lib/analytics/cs-docs";
 import type { OfficialMatch } from "@/lib/analytics/match-breakdown";
@@ -97,5 +97,16 @@ describe("rescoutGame", () => {
   it("uses the entries' game, else the current one", () => {
     expect(rescoutGame([{ game: undefined }, { game: "REBUILT" }])).toBe("REBUILT");
     expect(rescoutGame([])).toBe("REBUILT");
+  });
+});
+
+describe("entriesOfMatch", () => {
+  it("matches the event by its normalized key, so an uppercase stored code still counts (T-195)", () => {
+    const upper = { ...rebuiltEntry("a", { match: "q5" }), eventCode: "2026ARLI", game: "REBUILT" as const };
+    const other = { ...rebuiltEntry("b", { match: "q5" }), eventCode: "2026txds" };
+    const otherMatch = { ...rebuiltEntry("c", { match: "q6" }), eventCode: "2026arli" };
+    const found = entriesOfMatch([upper, other, otherMatch], "2026arli", "q5");
+    expect(found.map((e) => e.id)).toEqual(["a"]);
+    expect(rescoutGame(found)).toBe("REBUILT");
   });
 });

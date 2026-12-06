@@ -152,6 +152,12 @@ export function highAccuracyMatches(entries: readonly AnalyticsEntry[], schedule
     .sort((a, b) => (b.matchAccuracy ?? -1) - (a.matchAccuracy ?? -1) || a.eventName.localeCompare(b.eventName) || b.sortOrder - a.sortOrder);
 }
 
+/** The entries of one match at one event. The event is compared by its normalized key, because the stored `eventCode` may be uppercase or a legacy alias (T-195). */
+export function entriesOfMatch<T extends Pick<ScoutEntry, "eventCode" | "matchType" | "matchNumber" | "legacy">>(entries: readonly T[], eventKey: string, matchKey: string): T[] {
+  const event = normalizeEventKey(eventKey);
+  return entries.filter((e) => normalizeEventKey(e.eventCode) === event && entryMatchId(e) === matchKey);
+}
+
 /** The game a re-scout request is filed under: the alliance's entries' game. */
 export function rescoutGame(entries: readonly Pick<ScoutEntry, "game">[]): string {
   return entries.find((e) => e.game)?.game ?? CURRENT_GAME_ID;
