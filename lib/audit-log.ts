@@ -78,6 +78,8 @@ export type AuditAction =
   // T-046: a team admin recorded or cleared a season's Best Scout winner
   // T-048: a team admin changed the outreach event windows of the Guest Scout Accuracy page
   | "edit-outreach"
+  // T-113: a Judge Book editor changed the team's manual recap awards or recap dates
+  | "edit-recap-awards"
   | "record-showcase-winner"
   | "clear-showcase-winner"
   | "remove-member-photo"

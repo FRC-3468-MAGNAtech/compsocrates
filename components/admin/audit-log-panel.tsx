@@ -57,6 +57,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "edit-achievements": "Edit Achievements",
   "edit-showcase": "Edit Best Scout Settings",
   "edit-outreach": "Edit Outreach Events",
+  "edit-recap-awards": "Edit Recap Awards",
   "record-showcase-winner": "Record Best Scout Winner",
   "clear-showcase-winner": "Clear Best Scout Winner",
   "remove-member-photo": "Remove Member Photo",
