@@ -225,4 +225,14 @@ describe("the pure pieces", () => {
     expect(standingOnTeam("frc", "u", "T1", { teamId: "T2" }, undefined)).toBeNull();
     expect(standingOnTeam("ftc", "u", "T1", { teamId: "T1", primaryRole: "judge_awards" }, undefined)?.editor.primaryRole).toBe("judge-awards");
   });
+  it("standingOnTeam names the person by the first of the program's name fields that has text", () => {
+    for (const program of ["frc", "ftc"] as const) {
+      const fields = PROGRAMS[program].membership.nameFields;
+      expect(standingOnTeam(program, "u", "T1", { teamId: "T1", [fields[0]]: "  First Field " }, undefined)?.name).toBe("First Field");
+      if (fields.length > 1) {
+        expect(standingOnTeam(program, "u", "T1", { teamId: "T1", [fields[0]]: "  ", [fields[1]]: "Second Field" }, undefined)?.name).toBe("Second Field");
+      }
+      expect(standingOnTeam(program, "u", "T1", { teamId: "T1" }, undefined)?.name).toBe("");
+    }
+  });
 });

@@ -119,8 +119,8 @@ export function standingOnTeam(program: ProgramId, uid: string, teamId: string, 
   if (pointerOf(user) === teamId) {
     snapshot = readRoleSnapshot(program, user);
     isAdmin = userIsAdmin(program, user);
-    const field = PROGRAMS[program].membership.nameFields[0];
-    name = field && typeof user?.[field] === "string" ? (user[field] as string).trim() : "";
+    // The first of the program's name fields that holds text (FRC: `displayName`, then `name`).
+    name = PROGRAMS[program].membership.nameFields.map((field) => (typeof user?.[field] === "string" ? (user[field] as string).trim() : "")).find(Boolean) ?? "";
   } else {
     const m = readMembership(membership);
     if (!m || m.status !== "active" || m.teamId !== teamId || m.uid !== uid) return null;
