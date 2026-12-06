@@ -43,9 +43,12 @@ describe("admin tab resolver", () => {
     expect(PROGRAMS.frc.admin.templateSharing).toBe(true);
   });
 
-  it("FTC hides the unported owner-only tabs (Template Review, Recovery) even from a platform owner, and shows the four T-007 tabs to an admin", () => {
+  it("FTC hides the unported owner-only tab Template Review even from a platform owner, shows Recovery to the owner only (T-007), and shows the four T-007 tabs to an admin", () => {
     const shown = resolveAdminTabs(PROGRAMS.ftc.admin, owner);
-    for (const hidden of ["templates", "recovery"]) expect(shown, hidden).not.toContain(hidden);
+    expect(shown).not.toContain("templates");
+    expect(shown).toContain("recovery");
+    expect(shown.indexOf("recovery")).toBe(shown.indexOf("applications") + 1);
+    expect(resolveAdminTabs(PROGRAMS.ftc.admin, plainAdmin)).not.toContain("recovery");
     for (const tab of ["entries", "match-scout-ids", "practice-session-ids", "setup-check"]) {
       expect(shown, tab).toContain(tab);
       expect(resolveAdminTabs(PROGRAMS.ftc.admin, plainAdmin), tab).toContain(tab);
@@ -95,7 +98,7 @@ describe("admin tab resolver", () => {
   it("opens the first shown tab when the wanted one is not shown", () => {
     const ftc = resolveAdminTabs(PROGRAMS.ftc.admin, plainAdmin);
     expect(activeAdminTab(ftc, null)).toBe("match-library");
-    expect(activeAdminTab(ftc, "recovery")).toBe("match-library");
+    expect(activeAdminTab(ftc, "templates")).toBe("match-library");
     expect(activeAdminTab(ftc, "rescore")).toBe("rescore");
     expect(activeAdminTab(ftc, "sidebar")).toBe("sidebar");
     expect(activeAdminTab([], "sidebar")).toBeNull();

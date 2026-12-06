@@ -99,9 +99,9 @@ export const FTC_PROGRAM: ProgramConfig = {
     ],
     features: { assignments: true, subIns: true, practice: true, live: true, lobby: true, library: true, pickList: true, accuracy: true, csvImport: true, changelog: true, applications: true, joinRequests: true, announcements: true, eventLookup: true },
   },
-  // Only the tabs whose data layer is ported, in the shared order. Not listed, so they do not exist here: the platform-owner tabs Template Review and Recovery
-  // (the other platform-owner tabs, Team Applications included, are in the list). The team's own templates live inside the Forms tab (as in the other program), without public sharing.
-  admin: { tabs: ["match-library", "forms", "page-access", "sidebar", "achievements", "submissions", "entries", "sessions", "match-scout-ids", "practice-session-ids", "rescore", "audit-log", "backups", "applications", "platform-changelog", "platform-credits", "verify-admins", "account-deletions", "read-usage", "setup-check"], platformSettings: true, templateSharing: false },
+  // Only the tabs whose data layer is ported, in the shared order. Not listed, so they do not exist here: the platform-owner tab Template Review
+  // (the other platform-owner tabs, Team Applications and Recovery included, are in the list). The team's own templates live inside the Forms tab (as in the other program), without public sharing.
+  admin: { tabs: ["match-library", "forms", "page-access", "sidebar", "achievements", "submissions", "entries", "sessions", "match-scout-ids", "practice-session-ids", "rescore", "audit-log", "backups", "applications", "recovery", "platform-changelog", "platform-credits", "verify-admins", "account-deletions", "read-usage", "setup-check"], platformSettings: true, templateSharing: false },
   // The shared measures plus the practice-accuracy measures of this program's own games (T-044).
   achievementMetrics: [...BASE_METRIC_IDS, ...PRACTICE_METRIC_IDS_BY_PROGRAM.ftc],
   multiTeam: true,

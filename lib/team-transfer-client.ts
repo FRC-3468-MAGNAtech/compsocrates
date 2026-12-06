@@ -25,4 +25,5 @@ export type RecoveryTeam = {
   admins: { uid: string; name: string; email: string }[];
 };
 
-export const fetchRecoveryTeams = () => authedApi<{ teams: RecoveryTeam[] }>("/api/admin/teams").then((r) => r.teams);
+/** The program's own accounts (platform owner only). */
+export const fetchRecoveryTeams = (program: ProgramId) => authedApi<{ teams: RecoveryTeam[] }>(`/api/admin/teams?program=${encodeURIComponent(program)}`).then((r) => r.teams);

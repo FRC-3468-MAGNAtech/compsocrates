@@ -33,10 +33,11 @@ export function RecoveryPanel() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  const load = () => fetchRecoveryTeams().then(setTeams).catch((e: Error) => setLoadError(e.message));
+  const load = () => fetchRecoveryTeams(program).then(setTeams).catch((e: Error) => setLoadError(e.message));
   useEffect(() => {
     load();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [program]);
 
   const open = (t: RecoveryTeam) => {
     setTarget(t);
