@@ -165,7 +165,7 @@ function PracticeScoutingContent() {
     await beginSession(row, seasonId, mode, row.teams);
   };
 
-  /** Claims a solo session on `row` and opens it. `robots` is the alliance for a normal session, one robot for a re-scout. */
+  /** Claims a solo session on `row` and opens it. `robots` is the whole alliance, for a normal session and for a re-scout alike (T-042). */
   const beginSession = async (row: MatchRow, seasonId: string, mode: Exclude<SessionMode, null>, robots: number[]) => {
     if (claiming || !user || (!personal && (!teamId || !profile))) return;
     setClaiming(true);
@@ -251,7 +251,7 @@ function PracticeScoutingContent() {
   useEffect(() => {
     if (!rescoutTarget || !rescoutSeasonId || !rescoutRow || rescoutUnavailable || rescoutStarted.current) return;
     rescoutStarted.current = true;
-    void beginSession(rescoutRow, rescoutSeasonId, "trial", [rescoutTarget.teamNumber]);
+    void beginSession(rescoutRow, rescoutSeasonId, "trial", rescoutRow.teams);
   });
 
   // Every source that can insert a panel above the Season picker (presence,
@@ -523,7 +523,7 @@ function PracticeScoutingContent() {
             <h1 className="text-xl font-semibold tracking-tight">Re-scout submitted</h1>
           </div>
           <p className="text-sm text-[var(--muted-foreground)]">
-            Your re-scout of Team {rescoutTarget?.teamNumber} is saved. When every robot of the alliance has been re-scouted, Accuracy Verification shows the alliance&apos;s re-scout accuracy and a Compare link.
+            Your re-scout of the {rescoutTarget?.alliance === "blue" ? "blue" : "red"} alliance is saved. It was graded against the official alliance score and counts as a practice session in your practice accuracy. Accuracy Verification now shows the alliance&apos;s re-scout accuracy and a Compare link.
           </p>
           <div>
             <Link href={ACCURACY_VERIFICATION_PATH}>

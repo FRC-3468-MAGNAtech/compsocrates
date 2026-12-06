@@ -90,9 +90,15 @@ export function AccuracyVerificationView() {
   const [problem, setProblem] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Rescout | null>(null);
 
-  const startRescout = async (team: number) => {
+  // A re-scout is the whole alliance (T-042): one request for the alliance, anchored on its first robot, then one Practice Scouting session over every robot.
+  const startRescout = async () => {
     if (!active || !profile || !teamId || !uid || saving) return;
     const { match, alliance } = active;
+    const team = alliance.teams[0];
+    if (team === undefined) {
+      setProblem("That alliance has no robots to re-scout.");
+      return;
+    }
     if (!match.eventKey) {
       setProblem("Unable to determine the event for this match. Select a specific event and try again.");
       return;
@@ -229,21 +235,27 @@ export function AccuracyVerificationView() {
         <DialogContent>
           <DialogTitle>Re-scout match</DialogTitle>
           <DialogDescription>
-            {active ? `${withEventYear(active.match.eventName, active.match.eventKey)} -${active.match.matchLabel} - ${active.alliance.alliance === "red" ? "Red" : "Blue"} Alliance. Pick the robot to re-scout.` : ""}
+            {active ? `${withEventYear(active.match.eventName, active.match.eventKey)} -${active.match.matchLabel} - ${active.alliance.alliance === "red" ? "Red" : "Blue"} Alliance.` : ""}
           </DialogDescription>
-          <div className="mt-4 grid grid-cols-1 gap-2">
-            {active?.alliance.teams.map((team) => {
-              const exists = doneTeams.has(`${active.match.eventKey}::${active.match.matchKey}::${team}`);
-              return (
-                <Button key={team} variant="outline" size="lg" className="min-h-11 justify-start" disabled={exists || saving} onClick={() => void startRescout(team)}>
-                  Team {team} {exists ? "(Already re-scouted)" : ""}
-                </Button>
-              );
-            })}
-          </div>
-          <div className="mt-4 flex justify-end">
+          {active && (
+            <div className="mt-3 flex flex-col gap-2 text-sm" data-testid="rescout-dialog-body">
+              <p>
+                You will scout the whole alliance (Team {active.alliance.teams.join(", Team ")}) from the match video in one practice session. It is graded against the official alliance score and
+                counts toward your practice accuracy.
+              </p>
+              {active.alliance.teams.some((team) => doneTeams.has(`${active.match.eventKey}::${active.match.matchKey}::${team}`)) && (
+                <p className="text-[var(--muted-foreground)]">
+                  Some robots of this alliance already have a re-scout. Their earlier results stay as they are; the whole alliance is scouted again for this session&apos;s accuracy.
+                </p>
+              )}
+            </div>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
             <Button variant="ghost" className="min-h-11" onClick={() => setActive(null)}>
               Close
+            </Button>
+            <Button className="min-h-11" disabled={saving || !active} data-testid="rescout-start" onClick={() => void startRescout()}>
+              Start re-scout
             </Button>
           </div>
         </DialogContent>

@@ -1,24 +1,35 @@
 import { normalizeEventKey } from "@/config/event";
 import { appMatchToCs, normalizeCsMatchId } from "@/data/cs/match-id";
 import { isDeletedRescout, isSubmittedRescout, type Rescout, type RescoutAlliance } from "@/lib/analytics/rescouts";
-import type { LibraryAlliance } from "@/lib/match-library";
 import type { MatchRow } from "@/lib/practice-match-rows";
 
-// The Practice Scouting side of a re-scout (T-042): turn a stored request into a one-robot practice session, and the finished session into the
-// values written back onto the request (CS `app/practice-scouting`, the `rescoutId` flow). Pure, so it is unit tested.
+// The Practice Scouting side of a re-scout (T-042): turn a stored request into a practice session over the WHOLE alliance, and the finished session into the
+// values written back onto the requests (CS `app/practice-scouting`, the `rescoutId` flow). Pure, so it is unit tested.
+//
+// A re-scout is the alliance: the scout watches the match video and scouts every robot of the alliance in one session, which is graded against the official
+// alliance score like any practice session and counts toward the scout's practice accuracy (owner decision, 2026-12-05). Accuracy Verification creates ONE
+// pending request for the alliance (its `teamNumber` is the alliance's first robot, the "anchor"); on finishing, the anchor request and one more request per
+// other robot are written as submitted, so the grouping, accuracy and Compare rules (lib/analytics/rescouts.ts) see one submitted re-scout per robot as before.
 
 /** The Accuracy Verification page, which starts a re-scout and which a finished or failed re-scout returns to. A program without it has no re-scout flow. */
 export const ACCURACY_VERIFICATION_PATH = "/analytics/accuracy-verification";
 
 export type RescoutTarget = {
   id: string;
+  teamId: string;
   eventKey: string;
   eventName: string;
   matchKey: string;
+  matchLabel: string;
   alliance: RescoutAlliance;
+  /** The anchor robot: the one the request was created with. The session covers the whole alliance this robot belongs to. */
   teamNumber: number;
   /** The stored `game` ("REBUILT"); may be blank on an old request. */
   game: string;
+  scoutId: string;
+  scoutName: string;
+  /** Who scouted the match live, kept on every request written for this re-scout. */
+  originalScouts: string[];
 };
 
 export type RescoutTargetResult =
@@ -44,7 +55,20 @@ export function rescoutTargetOf(rescout: Rescout | null, who: { teamId: string; 
   if (!rescout.alliance || rescout.teamNumber <= 0 || !matchKey || !normalizeEventKey(rescout.eventKey)) return { ok: false, reason: "invalid" };
   return {
     ok: true,
-    target: { id: rescout.id, eventKey: rescout.eventKey, eventName: rescout.eventName, matchKey, alliance: rescout.alliance, teamNumber: rescout.teamNumber, game: rescout.game },
+    target: {
+      id: rescout.id,
+      teamId: rescout.teamId,
+      eventKey: rescout.eventKey,
+      eventName: rescout.eventName,
+      matchKey,
+      matchLabel: rescout.matchLabel,
+      alliance: rescout.alliance,
+      teamNumber: rescout.teamNumber,
+      game: rescout.game,
+      scoutId: rescout.scoutId,
+      scoutName: rescout.scoutName,
+      originalScouts: rescout.originalScouts,
+    },
   };
 }
 
@@ -60,21 +84,6 @@ export function findRescoutRow(rows: readonly MatchRow[], target: RescoutTarget)
         r.teams.includes(target.teamNumber)
     ) ?? null
   );
-}
-
-/**
- * What a finished one-robot re-scout records on its session. One robot is not an alliance, so there is NO accuracy (it would compare one robot with the whole
- * alliance's score and drag the scout's averages down); the robot's own score is kept, and the alliance accuracy comes later from `groupRescouts`.
- */
-export function rescoutOutcome(args: { robotScore: number; official: Pick<LibraryAlliance, "score" | "penaltyPoints" | "scoreKnown">; scoringEnabled: boolean }) {
-  const { robotScore, official, scoringEnabled } = args;
-  const known = official.scoreKnown !== false;
-  return {
-    accuracy: null,
-    scoutedTotal: scoringEnabled ? robotScore : null,
-    officialScore: scoringEnabled && known ? official.score : null,
-    penaltyPoints: scoringEnabled && known ? official.penaltyPoints : null,
-  };
 }
 
 /** The fields CS writes onto the request when a re-scout is submitted. After this the request counts as re-scouted (`isSubmittedRescout`). */
@@ -98,5 +107,57 @@ export function rescoutSubmitPatch(args: {
     matchKey: target.matchKey,
     teamNumber: target.teamNumber,
     alliance: target.alliance,
+  };
+}
+
+/** Id of the request written for a non-anchor robot of a whole-alliance re-scout: fixed, so finishing the same session twice (after a failed step) rewrites it instead of adding a copy. */
+export const rescoutRobotRequestId = (anchorId: string, teamNumber: number): string => `${anchorId}-${teamNumber}`;
+
+/**
+ * Everything a finished whole-alliance re-scout writes to `accuracyRescouts`: the anchor request's submit patch (an update) and one new submitted request for each
+ * other robot (a set, with the same fields a request starts with). `robotScores` maps each scouted robot to its score; a robot missing from it (or scoring off)
+ * has a null score. The official numbers are the alliance's (null while unknown), the same on every row, as `groupRescouts` expects.
+ */
+export function rescoutAllianceWrites(args: {
+  target: RescoutTarget;
+  teams: readonly number[];
+  robotScores: ReadonlyMap<number, number>;
+  officialScore: number | null;
+  penaltyPoints: number | null;
+  sessionId: string;
+  scoringEnabled: boolean;
+  now: number;
+}): { anchor: ReturnType<typeof rescoutSubmitPatch>; others: { id: string; data: Record<string, unknown> }[] } {
+  const { target, teams, robotScores, officialScore, penaltyPoints, sessionId, scoringEnabled, now } = args;
+  const patchFor = (teamNumber: number) =>
+    rescoutSubmitPatch({
+      sessionId,
+      robotScore: scoringEnabled ? (robotScores.get(teamNumber) ?? null) : null,
+      officialScore,
+      penaltyPoints,
+      target: { matchKey: target.matchKey, teamNumber, alliance: target.alliance },
+      now,
+    });
+  return {
+    anchor: patchFor(target.teamNumber),
+    others: teams
+      .filter((team, i) => team !== target.teamNumber && teams.indexOf(team) === i)
+      .map((team) => ({
+        id: rescoutRobotRequestId(target.id, team),
+        data: {
+          teamId: target.teamId,
+          eventKey: target.eventKey,
+          eventName: target.eventName,
+          matchLabel: target.matchLabel,
+          game: target.game,
+          scoutId: target.scoutId,
+          scoutName: target.scoutName,
+          originalScouts: target.originalScouts,
+          accuracy: null,
+          criticalFlag: false,
+          createdAt: now,
+          ...patchFor(team),
+        },
+      })),
   };
 }

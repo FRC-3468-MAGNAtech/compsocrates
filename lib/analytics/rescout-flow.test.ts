@@ -1,16 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { findRescoutRow, rescoutOutcome, rescoutSubmitPatch, rescoutTargetOf, type RescoutTarget } from "@/lib/analytics/rescout-flow";
+import { findRescoutRow, rescoutAllianceWrites, rescoutRobotRequestId, rescoutSubmitPatch, rescoutTargetOf, type RescoutTarget } from "@/lib/analytics/rescout-flow";
 import { groupRescouts, isSubmittedRescout, rescoutedTeamKeys, toRescout } from "@/lib/analytics/rescouts";
 import type { MatchRow } from "@/lib/practice-match-rows";
 
 const WHO = { teamId: "T1", uid: "u1" };
 const stored = (over: Record<string, unknown> = {}) =>
-  toRescout("r1", { teamId: "T1", scoutId: "u1", eventKey: "2026arli", eventName: "Arkansas", matchKey: "q12", matchLabel: "Qualification 12", alliance: "red", teamNumber: 254, game: "REBUILT", status: "pending", ...over });
+  toRescout("r1", { teamId: "T1", scoutId: "u1", scoutName: "Una", originalScouts: ["Ann", "Bo"], eventKey: "2026arli", eventName: "Arkansas", matchKey: "q12", matchLabel: "Qualification 12", alliance: "red", teamNumber: 254, game: "REBUILT", status: "pending", ...over });
 
 describe("rescoutTargetOf (the stored request, not the URL)", () => {
   it("accepts the creator's pending request", () => {
     const r = rescoutTargetOf(stored(), WHO);
-    expect(r).toEqual({ ok: true, target: { id: "r1", eventKey: "2026arli", eventName: "Arkansas", matchKey: "q12", alliance: "red", teamNumber: 254, game: "REBUILT" } });
+    expect(r).toEqual({
+      ok: true,
+      target: {
+        id: "r1",
+        teamId: "T1",
+        eventKey: "2026arli",
+        eventName: "Arkansas",
+        matchKey: "q12",
+        matchLabel: "Qualification 12",
+        alliance: "red",
+        teamNumber: 254,
+        game: "REBUILT",
+        scoutId: "u1",
+        scoutName: "Una",
+        originalScouts: ["Ann", "Bo"],
+      },
+    });
   });
   it("normalizes a long match key and falls back to the label", () => {
     const r = rescoutTargetOf(stored({ matchKey: "", matchLabel: "q7" }), WHO);
@@ -42,7 +58,20 @@ const row = (over: Partial<MatchRow>): MatchRow => ({
   byYou: false,
   ...over,
 });
-const target: RescoutTarget = { id: "r1", eventKey: "2026arli", eventName: "", matchKey: "q12", alliance: "red", teamNumber: 254, game: "REBUILT" };
+const target: RescoutTarget = {
+  id: "r1",
+  teamId: "T1",
+  eventKey: "2026arli",
+  eventName: "Arkansas",
+  matchKey: "q12",
+  matchLabel: "Qualification 12",
+  alliance: "red",
+  teamNumber: 254,
+  game: "REBUILT",
+  scoutId: "u1",
+  scoutName: "Una",
+  originalScouts: ["Ann", "Bo"],
+};
 
 describe("findRescoutRow", () => {
   it("finds the alliance of the match that lists the robot", () => {
@@ -58,14 +87,58 @@ describe("findRescoutRow", () => {
   });
 });
 
-describe("rescoutOutcome and rescoutSubmitPatch", () => {
-  it("records the robot's score and the official numbers but never an accuracy", () => {
-    expect(rescoutOutcome({ robotScore: 31, official: { score: 100, penaltyPoints: 8 }, scoringEnabled: true })).toEqual({ accuracy: null, scoutedTotal: 31, officialScore: 100, penaltyPoints: 8 });
+describe("a whole-alliance re-scout (T-042)", () => {
+  const base = { target, teams: [254, 971, 1678], sessionId: "s1", scoringEnabled: true, officialScore: 100, penaltyPoints: 10, now: 5000 };
+  const scores = new Map([[254, 30], [971, 25], [1678, 35]]);
+
+  it("updates the anchor request and writes one more for each other robot, with the same session and official numbers", () => {
+    const w = rescoutAllianceWrites({ ...base, robotScores: scores });
+    expect(w.anchor).toMatchObject({ status: "submitted", practiceSessionId: "s1", teamNumber: 254, scoutedScore: 30, officialScore: 100, penaltyPoints: 10, alliance: "red", matchKey: "q12", submittedAt: 5000 });
+    expect(w.others.map((o) => o.id)).toEqual([rescoutRobotRequestId("r1", 971), rescoutRobotRequestId("r1", 1678)]);
+    expect(w.others.map((o) => o.data.teamNumber)).toEqual([971, 1678]);
+    expect(w.others.map((o) => o.data.scoutedScore)).toEqual([25, 35]);
+    for (const o of w.others) {
+      expect(o.data).toMatchObject({ teamId: "T1", eventKey: "2026arli", eventName: "Arkansas", matchLabel: "Qualification 12", game: "REBUILT", scoutId: "u1", scoutName: "Una", originalScouts: ["Ann", "Bo"], status: "submitted", practiceSessionId: "s1", officialScore: 100, penaltyPoints: 10, accuracy: null, criticalFlag: false, createdAt: 5000 });
+    }
   });
-  it("has no official numbers for an unscored alliance, and nothing at all with scoring off", () => {
-    expect(rescoutOutcome({ robotScore: 31, official: { score: 0, penaltyPoints: 0, scoreKnown: false }, scoringEnabled: true })).toEqual({ accuracy: null, scoutedTotal: 31, officialScore: null, penaltyPoints: null });
-    expect(rescoutOutcome({ robotScore: 31, official: { score: 100, penaltyPoints: 8 }, scoringEnabled: false })).toEqual({ accuracy: null, scoutedTotal: null, officialScore: null, penaltyPoints: null });
+
+  it("the written requests make a complete alliance with its accuracy (the downstream rules are unchanged)", () => {
+    const w = rescoutAllianceWrites({ ...base, robotScores: scores });
+    const rows = [
+      toRescout("r1", { teamId: "T1", scoutId: "u1", eventKey: "2026arli", ...w.anchor }),
+      ...w.others.map((o) => toRescout(o.id, o.data)),
+    ];
+    expect(rows.every(isSubmittedRescout)).toBe(true);
+    const group = [...groupRescouts(rows, 3).values()][0];
+    expect(group.complete).toBe(true);
+    expect(group.totalScoutedScore).toBe(100); // 30 + 25 + 35 + 10 penalty points
+    expect(group.accuracy).toBe(100);
+    expect(rescoutedTeamKeys(rows, groupRescouts(rows, 3).values()).has("2026arli::q12::971")).toBe(true);
   });
+
+  it("an anchor that is not the first robot is still the updated one; a repeated team is written once; the anchor is never written twice", () => {
+    const w = rescoutAllianceWrites({ ...base, target: { ...target, teamNumber: 971 }, teams: [254, 971, 1678, 254], robotScores: scores });
+    expect(w.anchor.teamNumber).toBe(971);
+    expect(w.others.map((o) => o.data.teamNumber)).toEqual([254, 1678]);
+  });
+
+  it("unknown official numbers stay null on every row, and scoring off leaves every score null", () => {
+    const unknown = rescoutAllianceWrites({ ...base, robotScores: scores, officialScore: null, penaltyPoints: null });
+    expect([unknown.anchor, ...unknown.others.map((o) => o.data)].every((r) => r.officialScore === null && r.penaltyPoints === null)).toBe(true);
+    const off = rescoutAllianceWrites({ ...base, robotScores: scores, scoringEnabled: false });
+    expect([off.anchor, ...off.others.map((o) => o.data)].every((r) => r.scoutedScore === null)).toBe(true);
+    const partial = rescoutAllianceWrites({ ...base, robotScores: new Map([[254, 30]]) });
+    expect(partial.others.map((o) => o.data.scoutedScore)).toEqual([null, null]);
+  });
+
+  it("finishing the same session twice rewrites the same request ids", () => {
+    const first = rescoutAllianceWrites({ ...base, robotScores: scores }).others.map((o) => o.id);
+    const again = rescoutAllianceWrites({ ...base, robotScores: scores, now: 9000 }).others.map((o) => o.id);
+    expect(again).toEqual(first);
+  });
+});
+
+describe("rescoutSubmitPatch", () => {
   it("a submitted request counts as re-scouted and three of them make a complete alliance with an accuracy", () => {
     const patch = (team: number, score: number) =>
       rescoutSubmitPatch({ sessionId: `s${team}`, robotScore: score, officialScore: 100, penaltyPoints: 10, target: { matchKey: "q12", teamNumber: team, alliance: "red" }, now: 5000 });
@@ -76,9 +149,8 @@ describe("rescoutOutcome and rescoutSubmitPatch", () => {
     const groups = groupRescouts(done, 3);
     const group = [...groups.values()][0];
     expect(group.complete).toBe(true);
-    expect(group.totalScoutedScore).toBe(100); // 30 + 25 + 35 + 10 penalty points = 100
+    expect(group.totalScoutedScore).toBe(100);
     expect(group.accuracy).toBe(100);
-    // the robots are now marked as done in the Re-scout dialog (a perfect group is not offered again)
     expect(rescoutedTeamKeys(done, groups.values()).has("2026arli::q12::254")).toBe(true);
   });
 });

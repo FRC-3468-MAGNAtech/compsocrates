@@ -23,8 +23,8 @@ import { useProgram } from "@/lib/program/context";
 import { useProgramData } from "@/lib/program/data";
 import { formWithRoles } from "@/lib/forms/alliance-role";
 import { practiceOutcome } from "@/lib/practice-outcome";
-import { rescoutOutcome, rescoutSubmitPatch, type RescoutTarget } from "@/lib/analytics/rescout-flow";
-import { submitRescout } from "@/lib/analytics/use-accuracy-rescouts";
+import { rescoutAllianceWrites, type RescoutTarget } from "@/lib/analytics/rescout-flow";
+import { submitRescoutAlliance } from "@/lib/analytics/use-accuracy-rescouts";
 import { evaluatePracticeSessionFlags, type PendingSessionFlag } from "@/lib/practice-flags";
 import { calculateScore, type ScoreResult } from "@/lib/forms/scoring";
 import { useLockedForm } from "@/lib/forms/forms-context";
@@ -144,26 +144,6 @@ export function SessionScreen({
       const alliance = session.alliance!;
       const officialAlliance = libraryMatch.alliances[alliance];
 
-      if (rescout) {
-        // One robot is not an alliance: keep the robot's score, record no accuracy and no integrity flags, and mark the request submitted first, so a failed
-        // write leaves the session open and the scout can finish again.
-        const outcome = rescoutOutcome({ robotScore: allianceEntries[0].score.total, official: officialAlliance, scoringEnabled: form.scoringEnabled });
-        await submitRescout(
-          rescout.id,
-          rescoutSubmitPatch({ sessionId: session.id, robotScore: outcome.scoutedTotal, officialScore: outcome.officialScore, penaltyPoints: outcome.penaltyPoints, target: rescout, now: new Date().getTime() })
-        );
-        await updatePracticeSession(session.id, {
-          status: "completed",
-          completedRobots: session.robots,
-          entryIds: entries.map((e) => e.id),
-          ...outcome,
-          flags: [],
-          finishedAt: new Date().toISOString(),
-        }, undefined, program);
-        onCompleted();
-        return;
-      }
-
       // A form with scoring off has nothing to compare to the official score: accuracy is "n/a" (null), never an error (P21). An alliance with no official
       // score yet keeps the robots' total and has no accuracy (never a 0).
       const { accuracy, scoutedTotal, officialScore, penaltyPoints } = practiceOutcome({
@@ -171,6 +151,21 @@ export function SessionScreen({
         official: officialAlliance,
         scoringEnabled: form.scoringEnabled,
       });
+      // A re-scout (T-042) is the whole alliance, graded exactly like any practice session (above and below), and it also submits the alliance's re-scout requests.
+      // That write comes first and is all or nothing, so a failed write leaves the session open and the scout can finish again.
+      if (rescout) {
+        const writes = rescoutAllianceWrites({
+          target: rescout,
+          teams: session.robots,
+          robotScores: new Map(allianceEntries.map((e) => [e.teamNumber, e.score.total])),
+          officialScore,
+          penaltyPoints: officialScore === null ? null : penaltyPoints,
+          sessionId: session.id,
+          scoringEnabled: form.scoringEnabled,
+          now: new Date().getTime(),
+        });
+        await submitRescoutAlliance(rescout.id, writes.anchor, writes.others);
+      }
       const priorCompletedAttempt = await hasCompletedAttemptBefore(
         session.teamId,
         session.uid,

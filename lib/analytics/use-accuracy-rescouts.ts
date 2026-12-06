@@ -1,6 +1,6 @@
 "use client";
 
-import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, query, updateDoc, where } from "@/lib/firebase/metered";
+import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, query, updateDoc, where, writeBatch } from "@/lib/firebase/metered";
 import { useEffect, useState } from "react";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { reportFirestoreError } from "@/lib/firestore-errors";
@@ -58,9 +58,15 @@ export async function getRescout(id: string): Promise<Rescout | null> {
   return snap.exists() ? toRescout(snap.id, snap.data()) : null;
 }
 
-/** Marks a request submitted with the finished re-scout's results (`rescoutSubmitPatch`). The write keeps the stored `teamId`, so the rule's team check holds. */
-export async function submitRescout(id: string, patch: Record<string, unknown>): Promise<void> {
-  await updateDoc(doc(db, COLLECTION, id), patch);
+/**
+ * Submits a whole-alliance re-scout in one batch: the anchor request is updated with its submit patch and each other robot's request is written (set, so a second
+ * try rewrites it, never copies it). All or nothing, so a failed write leaves the alliance as it was and the scout can finish again.
+ */
+export async function submitRescoutAlliance(anchorId: string, anchorPatch: Record<string, unknown>, others: readonly { id: string; data: Record<string, unknown> }[]): Promise<void> {
+  const batch = writeBatch(db);
+  batch.update(doc(db, COLLECTION, anchorId), anchorPatch);
+  for (const other of others) batch.set(doc(db, COLLECTION, other.id), other.data);
+  await batch.commit();
 }
 
 /** Deletes a re-scout; when the rules refuse the delete it is marked `deleted` instead (CS's fallback), which readers skip. */
