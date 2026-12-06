@@ -29,7 +29,7 @@ export const VERIFY_ADMINS_HREF = "/admin?tab=verify-admins";
 const fmt = (ms: number | null) => (ms && ms > 0 ? new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "unknown");
 
 /**
- * Assignments > Past Team Members: people who left this team or were removed, with the role they had, when they joined and left, and the events they attended
+ * Past Team Members (on Assignments and on Team Management, T-106): people who left this team or were removed, with the role they had, when they joined and left, and the events they attended
  * (from their published assignments, which are keyed by uid and stay after a person leaves; T-055) and a link to their kept profile. Collapsed by default, for ACTIVE ADMINS of the team only, and read lazily (the memberships
  * with `teamId ==` and `status == "past"` are fetched the first time the section is opened, once).
  *

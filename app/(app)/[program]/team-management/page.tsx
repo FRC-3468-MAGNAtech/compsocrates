@@ -5,6 +5,7 @@ import { Copy, Eye, EyeOff } from "lucide-react";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Button } from "@/components/ui/button";
 import { MemberRow } from "@/components/team/member-row";
+import { PastMembersSection } from "@/components/assignments/past-members-section";
 import { JoinRequestsPanel } from "@/components/team/join-requests-panel";
 import { ConfirmDialog } from "@/components/scout/confirm-dialog";
 import { membershipApi, useMembershipsEnabled } from "@/lib/memberships/client";
@@ -44,6 +45,8 @@ export default function TeamManagementPage() {
   const [removing, setRemoving] = useState<TeamMember | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeNote, setRemoveNote] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // Bumped after each removal so the Past Team Members section reads again.
+  const [removedCount, setRemovedCount] = useState(0);
 
   const adminCount = members.filter((m) => m.isAdmin).length;
 
@@ -80,6 +83,7 @@ export default function TeamManagementPage() {
     try {
       await membershipApi.remove(program, { teamId: profile.teamId, uid: member.uid });
       invalidateRoster();
+      setRemovedCount((n) => n + 1);
       setRemoveNote({ kind: "ok", text: MEMBERSHIP_TEXT.members.removed(member.name) });
     } catch (err) {
       setRemoveNote({ kind: "error", text: friendlyMembershipError(err, "Couldn't remove that member.") });
@@ -185,6 +189,9 @@ export default function TeamManagementPage() {
           )}
         </div>
       </GlassPanel>
+
+      {/* T-106: the same Past Team Members section as on Assignments (admins only, memberships ON, read lazily when opened). It remounts after a removal so the person just removed is listed. */}
+      {profile?.teamId && <PastMembersSection key={removedCount} teamId={profile.teamId} />}
 
       <ConfirmDialog
         open={removing !== null}
