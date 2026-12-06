@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { SECTION_PREVIEW, type AllianceGroup, type HighAccuracyMatch } from "@/lib/analytics/accuracy-verification";
 import type { Rescout, RescoutAlliance } from "@/lib/analytics/rescouts";
+import { isClosedVerdict, type RescoutVerdict } from "@/lib/analytics/rescout-verdict";
 import { EventName } from "@/components/events/event-name";
 import { cn } from "@/lib/utils";
 import { withEventYear } from "@/lib/events/names";
@@ -69,7 +70,43 @@ export function RescoutRow({ row, showScout, complete, onDelete }: { row: Rescou
   );
 }
 
-function AllianceBox({ match, alliance, complete, rescoutAccuracy, onRescout }: { match: HighAccuracyMatch; alliance: AllianceGroup; complete: boolean; rescoutAccuracy: number | null; onRescout: (match: HighAccuracyMatch, alliance: AllianceGroup) => void }) {
+/** What a re-scout's verdict means for the alliance, in words a lead can act on. */
+export function VerdictNote({ verdict }: { verdict: RescoutVerdict }) {
+  if (verdict.status === "pending") return null;
+  if (verdict.status === "passed") {
+    return (
+      <p className="mt-2 text-xs text-emerald-300" data-testid="rescout-verdict">
+        Verified: the re-scout matched the live robot scores {verdict.similarity}% (it needed {verdict.required}%). No other re-scout is needed.
+      </p>
+    );
+  }
+  if (verdict.status === "failed") {
+    return (
+      <div className="mt-2 text-xs text-amber-300" data-testid="rescout-verdict">
+        <p>
+          Not verified: the re-scout matched the live robot scores only {verdict.similarity}% (it needed {verdict.required}%). The scouts are flagged on Scout Accuracy and the match is left out of stats until a re-scout passes.
+        </p>
+        <ul className="mt-1 list-disc pl-4 text-[var(--muted-foreground)]">
+          {verdict.suspects.map((s) => (
+            <li key={`${s.teamNumber}-${s.scoutId}`}>
+              Team {s.teamNumber}, {s.scoutName || "Unknown"}: {s.similarity}% similar, {s.suspicion}% of the difference
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  return (
+    <p className="mt-2 text-xs text-[var(--muted-foreground)]" data-testid="rescout-verdict">
+      {verdict.accurate === false
+        ? `Not confirmed: the re-scout accuracy (${verdict.rescoutAccuracy}%) is below the live accuracy (${verdict.originalAccuracy}%), so another re-scout is needed.`
+        : "Not confirmed: the robot scores could not be compared, so another re-scout is needed."}
+    </p>
+  );
+}
+
+function AllianceBox({ match, alliance, complete, rescoutAccuracy, verdict, onRescout }: { match: HighAccuracyMatch; alliance: AllianceGroup; complete: boolean; rescoutAccuracy: number | null; verdict?: RescoutVerdict; onRescout: (match: HighAccuracyMatch, alliance: AllianceGroup) => void }) {
+  const closed = isClosedVerdict(verdict);
   return (
     <div className="rounded-2xl bg-white/5 p-3">
       <p className="text-sm font-semibold">
@@ -84,16 +121,19 @@ function AllianceBox({ match, alliance, complete, rescoutAccuracy, onRescout }: 
           <CompareLink eventKey={match.eventKey} matchKey={match.matchKey} alliance={alliance.alliance} />
         </>
       )}
-      <div>
-        <Button size="md" className="mt-2 min-h-11" onClick={() => onRescout(match, alliance)} aria-label={`Re-scout the ${alliance.alliance} alliance of ${match.matchLabel}`}>
-          Re-scout
-        </Button>
-      </div>
+      {verdict && <VerdictNote verdict={verdict} />}
+      {!closed && (
+        <div>
+          <Button size="md" className="mt-2 min-h-11" onClick={() => onRescout(match, alliance)} aria-label={`Re-scout the ${alliance.alliance} alliance of ${match.matchLabel}`}>
+            {verdict && verdict.status !== "pending" ? "Re-scout again" : "Re-scout"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
-export function HighAccuracyCard({ match, isComplete, accuracyOf, onRescout }: { match: HighAccuracyMatch; isComplete: (match: HighAccuracyMatch, alliance: RescoutAlliance) => boolean; accuracyOf: (match: HighAccuracyMatch, alliance: RescoutAlliance) => number | null; onRescout: (match: HighAccuracyMatch, alliance: AllianceGroup) => void }) {
+export function HighAccuracyCard({ match, isComplete, accuracyOf, verdictOf, onRescout }: { match: HighAccuracyMatch; isComplete: (match: HighAccuracyMatch, alliance: RescoutAlliance) => boolean; accuracyOf: (match: HighAccuracyMatch, alliance: RescoutAlliance) => number | null; verdictOf: (match: HighAccuracyMatch, alliance: RescoutAlliance) => RescoutVerdict | undefined; onRescout: (match: HighAccuracyMatch, alliance: AllianceGroup) => void }) {
   return (
     <div className="rounded-2xl border border-[var(--glass-border)] p-4">
       <div className="mb-3">
@@ -102,7 +142,7 @@ export function HighAccuracyCard({ match, isComplete, accuracyOf, onRescout }: {
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         {match.alliances.map((alliance) => (
-          <AllianceBox key={alliance.alliance} match={match} alliance={alliance} complete={isComplete(match, alliance.alliance)} rescoutAccuracy={accuracyOf(match, alliance.alliance)} onRescout={onRescout} />
+          <AllianceBox key={alliance.alliance} match={match} alliance={alliance} complete={isComplete(match, alliance.alliance)} rescoutAccuracy={accuracyOf(match, alliance.alliance)} verdict={verdictOf(match, alliance.alliance)} onRescout={onRescout} />
         ))}
       </div>
     </div>

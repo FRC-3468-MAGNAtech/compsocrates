@@ -70,7 +70,8 @@ export type ManualFlagReason =
   | "Duplicate entry"
   | "Other";
 
-export type AutoFlag = { ruleId: string; dismissed: boolean };
+/** `detail` (T-099, derived flags only): the entry-specific line the Config dialog shows under the rule's explanation. */
+export type AutoFlag = { ruleId: string; dismissed: boolean; detail?: string };
 export type ManualFlag = { id: string; reason: ManualFlagReason; note?: string; addedAt: string };
 
 /** P3: 'event' (today's Match Scout Form), 'practice' (a solo/lobby session against a library match), 'live' (scouting a real event in real time as a practice session). */

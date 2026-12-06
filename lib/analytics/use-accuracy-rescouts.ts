@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { reportFirestoreError } from "@/lib/firestore-errors";
 import { isDeletedRescout, toRescout, type Rescout, type RescoutAlliance, type RescoutPatch } from "@/lib/analytics/rescouts";
+import { forgetTeamRescouts } from "@/lib/analytics/team-rescouts";
 
 // `accuracyRescouts` (CS): re-scout requests for high-accuracy matches. The app has no hook for this collection, so it lives here, next to the
 // model in rescouts.ts. Reads are the team's own rows (the rule needs `teamId` in the query); soft-deleted rows are left out.
@@ -43,6 +44,9 @@ export type NewRescout = {
   scoutId: string;
   scoutName: string;
   originalScouts: string[];
+  /** T-099 (additive): the live scouts' uids and the live alliance accuracy, for the verification verdict and the credit. */
+  originalScoutIds: string[];
+  originalAccuracy: number | null;
 };
 
 /** Starts a re-scout request (status `pending`); returns its id, which the Practice Scouting flow submits against. */
@@ -67,10 +71,12 @@ export async function submitRescoutAlliance(anchorId: string, anchorPatch: Recor
   batch.update(doc(db, COLLECTION, anchorId), anchorPatch);
   for (const other of others) batch.set(doc(db, COLLECTION, other.id), other.data);
   await batch.commit();
+  forgetTeamRescouts(); // the analytics copy of the re-scouts is read again on the next visit
 }
 
 /** Deletes a re-scout; when the rules refuse the delete it is marked `deleted` instead (CS's fallback), which readers skip. */
 export async function deleteRescout(id: string): Promise<void> {
+  forgetTeamRescouts();
   try {
     await deleteDoc(doc(db, COLLECTION, id));
   } catch (error) {

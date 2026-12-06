@@ -14,7 +14,9 @@ import { entryMatchId, entryToDoc, formatMatchIdLong } from "@/lib/analytics/cs-
 import { useAnalyticsData, useAnalyticsEntries } from "@/lib/analytics/data-context";
 import { useAnalyticsFilters } from "@/lib/analytics/filter-context";
 import { groupComparisons, originalEntriesByKey, practiceEntriesBySession } from "@/lib/analytics/rescout-compare";
-import { RESCOUT_COMPARE_MIN_ACCURACY, groupRescouts, planRescoutUpdates, rescoutGroupKey, rescoutedTeamKeys, type Rescout, type RescoutAlliance } from "@/lib/analytics/rescouts";
+import { RESCOUT_COMPARE_MIN_ACCURACY, groupRescouts, planRescoutUpdates, rescoutGroupKey, type Rescout, type RescoutAlliance } from "@/lib/analytics/rescouts";
+import { allianceMemberEntries, rescoutChecks } from "@/lib/analytics/rescout-checks";
+import { isClosedVerdict } from "@/lib/analytics/rescout-verdict";
 import { applyRescoutPatches, createRescout, deleteRescout, useAccuracyRescouts } from "@/lib/analytics/use-accuracy-rescouts";
 import { useLeadMatchLogs } from "@/lib/analytics/use-lead-match-logs";
 import { useEventMatches } from "@/lib/analytics/use-event-data";
@@ -58,9 +60,12 @@ export function AccuracyVerificationView() {
   // --- high-accuracy matches and re-scouts ------------------------------------------------------------------------------
   const matches = useMemo(() => highAccuracyMatches(realEntries, schedule, data.eventNameOf), [realEntries, schedule, data.eventNameOf]);
   const groups = useMemo(() => groupRescouts(rescouts), [rescouts]);
-  const doneTeams = useMemo(() => rescoutedTeamKeys(rescouts, groups.values()), [rescouts, groups]);
-  const originals = useMemo(() => originalEntriesByKey(withoutTestEntries(data.allEntries)), [data.allEntries]);
-  const sessions = useMemo(() => practiceEntriesBySession(withoutTestEntries(data.allEntries)), [data.allEntries]);
+  const allEntries = useMemo(() => withoutTestEntries(data.allEntries), [data.allEntries]);
+  const originals = useMemo(() => originalEntriesByKey(allEntries), [allEntries]);
+  const sessions = useMemo(() => practiceEntriesBySession(allEntries), [allEntries]);
+  // T-099: each re-scouted alliance's verdict (accurate and similar enough, not similar enough, or not yet confirmed).
+  const checks = useMemo(() => rescoutChecks(rescouts, allEntries), [rescouts, allEntries]);
+  const verdictOf = (eventKey: string, matchKey: string, alliance: RescoutAlliance) => checks.get(rescoutGroupKey(eventKey, matchKey, alliance))?.verdict;
   const comparisons = useMemo(() => groupComparisons(groups.values(), originals, sessions, RESCOUT_COMPARE_MIN_ACCURACY), [groups, originals, sessions]);
 
   const isComplete = (eventKey: string, matchKey: string, alliance: RescoutAlliance) => groups.get(rescoutGroupKey(eventKey, matchKey, alliance))?.complete === true;
@@ -94,6 +99,10 @@ export function AccuracyVerificationView() {
   const startRescout = async () => {
     if (!active || !profile || !teamId || !uid || saving) return;
     const { match, alliance } = active;
+    if (isClosedVerdict(verdictOf(match.eventKey, match.matchKey, alliance.alliance))) {
+      setProblem("That alliance was already verified by a re-scout, so it needs no other one.");
+      return;
+    }
     const team = alliance.teams[0];
     if (team === undefined) {
       setProblem("That alliance has no robots to re-scout.");
@@ -120,6 +129,8 @@ export function AccuracyVerificationView() {
         scoutId: uid,
         scoutName: profile.name,
         originalScouts: alliance.scouts,
+        originalScoutIds: [...new Set(allianceMemberEntries(realEntries, { eventKey: match.eventKey, matchKey: match.matchKey, alliance: alliance.alliance, teams: alliance.teams }).map((e) => e.uid).filter((u) => u !== ""))],
+        originalAccuracy: alliance.accuracy,
       });
       setActive(null);
       const params = new URLSearchParams({ rescoutId: id, matchKey: match.matchKey, teamNumber: String(team), alliance: alliance.alliance, game, eventKey: match.eventKey, eventName: match.eventName });
@@ -148,7 +159,7 @@ export function AccuracyVerificationView() {
     <div className="flex flex-col gap-4">
       <GlassPanel className="p-5">
         <h2 className="text-xl font-semibold tracking-tight">Accuracy Verification</h2>
-        <p className="mt-1 text-sm text-[var(--muted-foreground)]">High-accuracy matches are ready to be re-scouted by experienced scouts for verification.</p>
+        <p className="mt-1 text-sm text-[var(--muted-foreground)]">High-accuracy matches are ready to be re-scouted by experienced scouts for verification. A re-scout verifies an alliance when its accuracy is at or above the live accuracy (or 95% or more when the live accuracy is above 95%) and its robot scores are similar enough to the live scouting.</p>
       </GlassPanel>
 
       {filters.practice && <p className="text-xs text-[var(--muted-foreground)]">Practice data is not verified here. Turn Practice off in the filters to see real-event matches.</p>}
@@ -208,6 +219,7 @@ export function AccuracyVerificationView() {
                   match={match}
                   isComplete={(m, alliance) => isComplete(m.eventKey, m.matchKey, alliance)}
                   accuracyOf={(m, alliance) => groupAccuracy(m.eventKey, m.matchKey, alliance)}
+                  verdictOf={(m, alliance) => verdictOf(m.eventKey, m.matchKey, alliance)}
                   onRescout={(m, alliance) => {
                     setProblem(null);
                     setActive({ match: m, alliance });
@@ -243,9 +255,9 @@ export function AccuracyVerificationView() {
                 You will scout the whole alliance (Team {active.alliance.teams.join(", Team ")}) from the match video in one practice session. It is graded against the official alliance score and
                 counts toward your practice accuracy.
               </p>
-              {active.alliance.teams.some((team) => doneTeams.has(`${active.match.eventKey}::${active.match.matchKey}::${team}`)) && (
+              {groups.has(rescoutGroupKey(active.match.eventKey, active.match.matchKey, active.alliance.alliance)) && (
                 <p className="text-[var(--muted-foreground)]">
-                  Some robots of this alliance already have a re-scout. Their earlier results stay as they are; the whole alliance is scouted again for this session&apos;s accuracy.
+                  This alliance was re-scouted before and is not verified yet. This session replaces those results: the alliance is judged again on it.
                 </p>
               )}
             </div>

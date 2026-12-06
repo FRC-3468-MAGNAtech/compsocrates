@@ -5,7 +5,6 @@ import {
   isDeletedRescout,
   isSubmittedRescout,
   planRescoutUpdates,
-  rescoutedTeamKeys,
   toRescout,
   type GroupComparison,
   type Rescout,
@@ -33,8 +32,15 @@ describe("toRescout", () => {
     expect(r.accuracy).toBe(97);
     expect(r.criticalFlag).toBe(true);
     expect(r.originalScouts).toEqual(["a"]);
+    expect(r.originalScoutIds).toEqual([]);
+    expect(r.originalAccuracy).toBeNull();
     expect(r.createdAt).toBe(42);
     expect(r.status).toBe("");
+  });
+  it("reads the T-099 fields: the live scouts' uids and the live alliance accuracy", () => {
+    const r = toRescout("x", { originalScoutIds: ["u1", 7, "", "u2"], originalAccuracy: "88" });
+    expect(r.originalScoutIds).toEqual(["u1", "u2"]);
+    expect(r.originalAccuracy).toBe(88);
   });
   it("tells submitted and deleted rows apart", () => {
     expect(isSubmittedRescout(toRescout("a", { status: "submitted" }))).toBe(true);
@@ -58,8 +64,6 @@ describe("groupRescouts", () => {
     rescout({ id: "1", teamNumber: 1, scoutedScore: 30 }),
     rescout({ id: "2", teamNumber: 2, scoutedScore: 30 }),
     rescout({ id: "3", teamNumber: 3, scoutedScore: 30 }),
-    // a later duplicate for team 3 loses to the earlier one
-    rescout({ id: "4", teamNumber: 3, scoutedScore: 99, submittedAt: 2000 }),
     rescout({ id: "5", teamNumber: 9, alliance: "blue", scoutedScore: 5 }),
     toRescout("6", { teamNumber: 7, eventKey: "2026arli", matchKey: "q5", alliance: "red", status: "pending" }),
   ];
@@ -70,6 +74,19 @@ describe("groupRescouts", () => {
     const red = groups.get("2026arli::q5::red")!;
     expect(red.teamNumbers).toEqual([1, 2, 3]);
     expect(red.rescouts.find((r) => r.teamNumber === 3)?.id).toBe("3");
+  });
+
+  it("keeps the LATEST submitted re-scout per robot (T-099: a repeated re-scout is judged on the new session)", () => {
+    const again = groupRescouts([
+      rescout({ id: "old1", teamNumber: 1, scoutedScore: 10, submittedAt: 1000 }),
+      rescout({ id: "old2", teamNumber: 2, scoutedScore: 10, submittedAt: 1000 }),
+      rescout({ id: "old3", teamNumber: 3, scoutedScore: 10, submittedAt: 1000 }),
+      rescout({ id: "new3", teamNumber: 3, scoutedScore: 40, submittedAt: 2000 }),
+      rescout({ id: "new1", teamNumber: 1, scoutedScore: 40, submittedAt: 2000 }),
+      rescout({ id: "new2", teamNumber: 2, scoutedScore: 40, submittedAt: 2000 }),
+    ]).get("2026arli::q5::red")!;
+    expect(again.rescouts.map((r) => r.id).sort()).toEqual(["new1", "new2", "new3"]);
+    expect(again.totalScoutedScore).toBe(130);
   });
 
   it("computes accuracy only when every robot is re-scouted: (90 + penalty) against the official score", () => {
@@ -116,16 +133,5 @@ describe("planRescoutUpdates", () => {
   it("leaves incomplete groups alone", () => {
     const g = groupRescouts([rescout({ id: "a", teamNumber: 1 })]);
     expect(planRescoutUpdates(g.values(), new Map(), 1)).toEqual([]);
-  });
-});
-
-describe("rescoutedTeamKeys", () => {
-  it("lists re-scouted robots, but frees those of a finished group that missed the compare accuracy", () => {
-    const good = groupRescouts([1, 2, 3].map((t) => rescout({ id: `g${t}`, teamNumber: t, scoutedScore: 30 })));
-    expect([...rescoutedTeamKeys([1, 2, 3].map((t) => rescout({ id: `g${t}`, teamNumber: t })), good.values())].sort()).toEqual(["2026arli::q5::1", "2026arli::q5::2", "2026arli::q5::3"]);
-    const rows = [1, 2, 3].map((t) => rescout({ id: `b${t}`, teamNumber: t, scoutedScore: 5 }));
-    expect(rescoutedTeamKeys(rows, groupRescouts(rows).values()).size).toBe(0);
-    const partial = [rescout({ id: "p", teamNumber: 4 })];
-    expect([...rescoutedTeamKeys(partial, groupRescouts(partial).values())]).toEqual(["2026arli::q5::4"]);
   });
 });
