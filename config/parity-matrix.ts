@@ -69,6 +69,4 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
 
   // ---- pages ----
   p("path:/analytics/match-prediction", "T-007:match-prediction", "Match Prediction exists for FRC only (it needs a predict for the FTC game plugin and the EPA decision)."),
-  p("path:/analytics/accuracy-compare", "T-007:accuracy", "Accuracy Compare exists for FRC only (rescouts are a root collection; needs the T-084 check of the re-scout flow first)."),
-  p("path:/analytics/accuracy-verification", "T-007:accuracy", "Accuracy Verification exists for FRC only (rescouts are a root collection; needs the T-084 check and the T-042 accuracy basis first)."),
 ];

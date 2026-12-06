@@ -21,7 +21,7 @@ import { applyRescoutPatches, createRescout, deleteRescout, useAccuracyRescouts 
 import { useLeadMatchLogs } from "@/lib/analytics/use-lead-match-logs";
 import { useEventMatches } from "@/lib/analytics/use-event-data";
 import { useAuth } from "@/lib/auth";
-import { useProgramConfig } from "@/lib/program/context";
+import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { useProgramData } from "@/lib/program/data";
 import type { CsDoc, FullGamePlugin } from "@/lib/games/types";
 import type { ScoutEntry } from "@/lib/scout-entries";
@@ -41,6 +41,7 @@ export function AccuracyVerificationView() {
   const uid = user?.uid ?? "";
   const teamId = profile?.teamId ?? null;
   const data = useAnalyticsData();
+  const program = useProgram();
   const config = useProgramConfig();
   const allianceSize = config.event.allianceSize;
   const gamePlugins = useProgramData()?.games.plugins ?? NO_PLUGINS;
@@ -91,8 +92,8 @@ export function AccuracyVerificationView() {
       sent.current.add(key);
       return true;
     });
-    if (fresh.length > 0) void applyRescoutPatches(fresh);
-  }, [rescoutsLoaded, rescoutsError, data.loaded, groups, comparisons]);
+    if (fresh.length > 0) void applyRescoutPatches(program, fresh);
+  }, [program, rescoutsLoaded, rescoutsError, data.loaded, groups, comparisons]);
 
   const critical = useMemo(() => rescouts.filter((r) => r.criticalFlag), [rescouts]);
   const mine = useMemo(() => rescouts.filter((r) => uid !== "" && r.scoutId === uid).sort((a, b) => b.createdAt - a.createdAt), [rescouts, uid]);
@@ -125,7 +126,7 @@ export function AccuracyVerificationView() {
     try {
       const allianceEntries = realEntries.filter((e) => e.eventCode === match.eventKey && entryMatchId(e) === match.matchKey);
       const game = rescoutGame(allianceEntries);
-      const id = await createRescout({
+      const id = await createRescout(program, {
         teamId,
         eventKey: match.eventKey,
         eventName: match.eventName,
@@ -155,7 +156,7 @@ export function AccuracyVerificationView() {
     if (!target) return;
     setDeleteTarget(null);
     try {
-      await deleteRescout(target.id);
+      await deleteRescout(program, target.id);
     } catch {
       setProblem("Could not delete the re-scout entry.");
     }

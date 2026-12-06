@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { FTC_GAME_DEFINITIONS } from "@/config/games/ftc";
-import { PROGRAMS } from "@/config/programs";
+import { PROGRAMS, isPathConnected, isUnavailableInProgram } from "@/config/programs";
 import { ftcDocToScoutEntry } from "@/data/ftc/scouting";
 import { highAccuracyMatches } from "@/lib/analytics/accuracy-verification";
 import { analyticsEntry, rebuiltEntry } from "@/lib/analytics/cs-test-fixtures";
 import { entryGameDoc } from "@/lib/analytics/rescout-docs";
+import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
 import { rescoutChecks } from "@/lib/analytics/rescout-checks";
 import { buildMatchComparison, compareEntries } from "@/lib/analytics/rescout-compare";
 import { groupRescouts, toRescout } from "@/lib/analytics/rescouts";
@@ -164,5 +165,17 @@ describe("alliance size", () => {
     const sized = [...rescoutChecks([row(7000), row(7001)], entries, FTC_SIZE).values()][0];
     expect(sized.group.complete).toBe(true);
     expect(sized.verdict.status).not.toBe("pending");
+  });
+});
+
+describe("the pages and the re-scout flow are on for the program", () => {
+  it("offers Accuracy Verification and Compare, and so the re-scout flow in Practice Scouting and the re-scout checks, with no lead log", () => {
+    for (const path of ["/analytics/accuracy-verification", "/analytics/accuracy-compare"]) {
+      expect(isUnavailableInProgram("ftc", path), path).toBe(false);
+      expect(isPathConnected("ftc", path), path).toBe(true);
+    }
+    expect(isUnavailableInProgram("ftc", ACCURACY_VERIFICATION_PATH)).toBe(false);
+    expect(PROGRAMS.ftc.verification.leadLogs).toBe(false);
+    expect(PROGRAMS.frc.verification.leadLogs).toBe(true);
   });
 });

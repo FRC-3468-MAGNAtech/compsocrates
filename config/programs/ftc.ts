@@ -9,11 +9,7 @@ import { FTC_JUDGE_BOOK } from "@/lib/ftc/judge-book-awards";
 import type { ProgramConfig } from "./types";
 
 /** Pages only the other program has so far. They are hidden here (never greyed out); each one is planned. */
-export const FTC_UNAVAILABLE_PATHS = [
-  "/analytics/accuracy-compare",
-  "/analytics/accuracy-verification",
-  "/analytics/match-prediction",
-] as const;
+export const FTC_UNAVAILABLE_PATHS = ["/analytics/match-prediction"] as const;
 
 /** Each FTC game's radar profile (the axes it declares, with its fields' points filled in), by season id. */
 const FTC_RADAR: Record<string, RadarProfile> = {};
@@ -97,6 +93,8 @@ export const FTC_PROGRAM: ProgramConfig = {
       "/events/[eventKey]",
       "/analytics/performance-reliability",
       "/analytics/robot-radar",
+      "/analytics/accuracy-verification",
+      "/analytics/accuracy-compare",
     ],
     features: { assignments: true, subIns: true, practice: true, live: true, lobby: true, library: true, pickList: true, accuracy: true, csvImport: true, changelog: true, applications: true, joinRequests: true, announcements: true, eventLookup: true },
   },

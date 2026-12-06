@@ -2239,6 +2239,18 @@ service cloud.firestore {
         allow delete: if ftc_sameTeam(resource.data.teamId) && ftc_isAdmin();
       }
 
+      // T-125: accuracyRescouts/{id}: the FTC twin of the root rule (the re-scout requests of Accuracy Verification). Every teammate reads their own team's requests and
+      // writes them (a scout starts one, submits its result through Practice Scouting, and the page writes the derived accuracy and critical flag back); a request never
+      // changes team. Unlike the root rule (which refuses every real delete, a CS quirk, so its clients mark a request `deleted` instead), a team admin may delete one
+      // for real; the client's soft delete is an ordinary update.
+      match /accuracyRescouts/{docId} {
+        allow read: if ftc_sameTeam(resource.data.teamId);
+        allow create: if ftc_sameTeam(request.resource.data.teamId);
+        allow update: if ftc_sameTeam(resource.data.teamId)
+          && request.resource.data.teamId == resource.data.teamId;
+        allow delete: if ftc_sameTeam(resource.data.teamId) && ftc_isAdmin();
+      }
+
       // P6: assignments/{teamId}_{eventCode} — the published scouting
       // schedule, `current` + one level of `previous` for undo (see
       // lib/assignments.ts). Admin-only write (generating/publishing/manual

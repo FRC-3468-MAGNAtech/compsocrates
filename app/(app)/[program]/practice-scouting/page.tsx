@@ -151,14 +151,14 @@ function PracticeScoutingContent() {
     const uid = user.uid;
     void (async () => {
       try {
-        const result = rescoutTargetOf(await getRescout(rescoutId), { teamId, uid });
+        const result = rescoutTargetOf(await getRescout(program, rescoutId), { teamId, uid });
         if (result.ok) setRescoutTarget(result.target);
         else setRescoutProblem(RESCOUT_PROBLEM_TEXT[result.reason]);
       } catch (err) {
         setError(describeFirestoreError("Couldn't load that re-scout request.", err));
       }
     })();
-  }, [rescoutOffered, rescoutId, user, teamId]);
+  }, [rescoutOffered, rescoutId, user, teamId, program]);
 
   const claimAndStart = async (row: MatchRow) => {
     if (!seasonId || !mode || !difficulty) return;

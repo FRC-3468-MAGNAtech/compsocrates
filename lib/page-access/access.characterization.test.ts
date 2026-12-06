@@ -65,14 +65,18 @@ describe("characterization: page types", () => {
     expect(canAccessPage(undefined, "dashboard", null)).toBe(false);
   });
   it("a page the program lacks (an unavailable path) is hidden by the shared resolver even though access allows it, and a program that has it shows it", () => {
-    const judgeBook = { id: "accuracy-verification", href: "/analytics/accuracy-verification", label: "Accuracy Verification", icon: (() => null) as never };
+    // Match Prediction is the one page a program still lacks (it has no page-access id, so the resolver is driven by its path alone); Accuracy Verification is in both.
+    const prediction = { id: "match-prediction", href: "/analytics/match-prediction", label: "Match Prediction", icon: (() => null) as never };
+    const verification = { id: "accuracy-verification", href: "/analytics/accuracy-verification", label: "Accuracy Verification", icon: (() => null) as never };
     const programs = Object.keys(PROGRAMS) as ProgramId[];
-    const lacking = programs.filter((id) => isUnavailableInProgram(id, "/analytics/accuracy-verification"));
-    const having = programs.filter((id) => !isUnavailableInProgram(id, "/analytics/accuracy-verification"));
+    const lacking = programs.filter((id) => isUnavailableInProgram(id, prediction.href));
+    const having = programs.filter((id) => !isUnavailableInProgram(id, prediction.href));
     expect(lacking.length).toBe(1);
     expect(canAccessPage(user({ primaryRole: "team-coach" }), "accuracy-verification", null)).toBe(true);
-    for (const program of lacking) expect(canShowPage(judgeBook, { program, isAdmin: true, can: () => true })).toBe(false);
-    for (const program of having) expect(canShowPage(judgeBook, { program, isAdmin: false, can: (id) => canAccessPage(user({ primaryRole: "team-coach" }), id, null) })).toBe(true);
+    for (const program of lacking) expect(canShowPage(prediction, { program, isAdmin: true, can: () => true })).toBe(false);
+    for (const program of having) expect(canShowPage(prediction, { program, isAdmin: true, can: () => true })).toBe(true);
+    for (const program of programs) expect(isUnavailableInProgram(program, verification.href), program).toBe(false);
+    for (const program of programs) expect(canShowPage(verification, { program, isAdmin: false, can: (id) => canAccessPage(user({ primaryRole: "team-coach" }), id, null) })).toBe(true);
   });
 });
 

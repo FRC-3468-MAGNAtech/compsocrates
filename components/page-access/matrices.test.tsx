@@ -29,9 +29,9 @@ describe("Roles chart", () => {
       for (const r of ROLES) expect(html).toContain(r.label);
     }
   });
-  it("lists a page only for the program that has it (FTC has no Accuracy Verification), with the same markup otherwise", () => {
+  it("lists a page for every program that has it (Accuracy Verification is in both since T-125), with the same markup", () => {
     expect(roles(frc)).toContain('data-page="accuracy-verification"');
-    expect(roles(ftc)).not.toContain('data-page="accuracy-verification"');
+    expect(roles(ftc)).toContain('data-page="accuracy-verification"');
     expect(roles(ftc)).toContain('data-testid="role-matrix-search"');
     expect(roles(frc)).toContain('data-testid="role-matrix-search"');
   });
@@ -116,7 +116,7 @@ describe("All Members matrix", () => {
       for (const id of ["mm-member-search", "mm-role-filter", "mm-page-search", "matrix-phone-note"]) expect(html).toContain(id);
     }
     expect(matrix(frc)).toContain('data-page="accuracy-verification"');
-    expect(matrix(ftc)).not.toContain('data-page="accuracy-verification"');
+    expect(matrix(ftc)).toContain('data-page="accuracy-verification"');
   });
   it("empty states say what is missing", () => {
     expect(matrix(frc, [])).toContain("No active members on this team yet.");

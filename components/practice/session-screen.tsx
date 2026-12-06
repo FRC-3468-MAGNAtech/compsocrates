@@ -164,7 +164,7 @@ export function SessionScreen({
           scoringEnabled: form.scoringEnabled,
           now: new Date().getTime(),
         });
-        await submitRescoutAlliance(rescout.id, writes.anchor, writes.others);
+        await submitRescoutAlliance(program, rescout.id, writes.anchor, writes.others);
       }
       const priorCompletedAttempt = await hasCompletedAttemptBefore(
         session.teamId,

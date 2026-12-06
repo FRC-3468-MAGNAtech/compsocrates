@@ -692,6 +692,61 @@ describe("programs/ftc/subInRequests/{id}", () => {
   });
 });
 
+// T-125: the FTC twin of accuracyRescouts (programs/ftc/accuracyRescouts): the same team-scoped reads and writes over the FTC profile, with a team admin allowed a real delete.
+describe("programs/ftc/accuracyRescouts/{id}", () => {
+  const FT1 = "FTEAMONE";
+  const FT2 = "FTEAMTWO";
+  const F_SCOUT = "ftc-rs-scout";
+  const F_ADMIN = "ftc-rs-admin";
+  const F_OTHER = "ftc-rs-other";
+  const COL = "programs/ftc/accuracyRescouts";
+  const ftcUser = (teamId: string | null, isAdmin = false) => ({ email: "f@example.com", teamId, primaryRole: isAdmin ? "team-coach" : "match-scout", secondaryRoles: [], isAdmin });
+  const request = (over: Record<string, unknown> = {}) => ({ teamId: FT1, eventKey: "2026-USTXAUS1", matchKey: "q5", alliance: "red", teamNumber: 7000, scoutId: F_SCOUT, status: "pending", ...over });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      for (const [uid, u] of [[F_SCOUT, ftcUser(FT1)], [F_ADMIN, ftcUser(FT1, true)], [F_OTHER, ftcUser(FT2, true)]] as const) {
+        await setDoc(doc(db, "programs/ftc/users", uid), u);
+      }
+      await setDoc(doc(db, COL, "r1"), request());
+      await setDoc(doc(db, COL, "r2"), request({ teamId: FT2, scoutId: F_OTHER }));
+    });
+  });
+
+  it("is read only inside the team (the team-filtered query works, another team's does not)", async () => {
+    await assertSucceeds(getDoc(doc(as(F_SCOUT), COL, "r1")));
+    await assertSucceeds(getDocs(query(collection(as(F_SCOUT), COL), where("teamId", "==", FT1))));
+    await assertFails(getDoc(doc(as(F_SCOUT), COL, "r2")));
+    await assertFails(getDocs(query(collection(as(F_SCOUT), COL), where("teamId", "==", FT2))));
+    await assertFails(getDoc(doc(anon(), COL, "r1")));
+  });
+
+  it("is created by a member with their own team id only", async () => {
+    await assertSucceeds(addDoc(collection(as(F_SCOUT), COL), request()));
+    await assertFails(addDoc(collection(as(F_SCOUT), COL), request({ teamId: FT2 })));
+    await assertFails(addDoc(collection(anon(), COL), request()));
+  });
+
+  it("is updated by a teammate (submit, derived accuracy, soft delete) but never moved to another team", async () => {
+    await assertSucceeds(updateDoc(doc(as(F_SCOUT), COL, "r1"), { status: "submitted", accuracy: 96 }));
+    await assertSucceeds(updateDoc(doc(as(F_SCOUT), COL, "r1"), { status: "deleted", deletedAt: Date.now() }));
+    await assertFails(updateDoc(doc(as(F_SCOUT), COL, "r1"), { teamId: FT2 }));
+    await assertFails(updateDoc(doc(as(F_SCOUT), COL, "r2"), { accuracy: 90 }));
+    await assertFails(updateDoc(doc(as(F_SCOUT), COL, "r2"), { teamId: FT1 })); // no taking over another team's request (the root collection allows it, CS-OPEN)
+  });
+
+  it("is deleted for real by a team admin of that team only", async () => {
+    await assertFails(deleteDoc(doc(as(F_SCOUT), COL, "r1")));
+    await assertFails(deleteDoc(doc(as(F_OTHER), COL, "r1")));
+    await assertSucceeds(deleteDoc(doc(as(F_ADMIN), COL, "r1")));
+  });
+
+  it("is closed to an FRC account whose team code matches, and the root collection is not reached from here", async () => {
+    await assertFails(getDoc(doc(as(SCOUT), COL, "r1")));
+    await assertFails(addDoc(collection(as(SCOUT), COL), request({ teamId: TEAM1 })));
+  });
+});
+
 describe("judgeBookCards/{id} (legacy) and versionReleases/{id} (legacy)", () => {
   beforeEach(async () => {
     await seed(async (db) => {
