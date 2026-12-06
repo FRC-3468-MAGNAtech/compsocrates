@@ -48,7 +48,7 @@ export function EntryCard({
   const heading = entry.version ? `${entry.version} — ${entry.title}` : entry.title;
 
   return (
-    <motion.article transition={spring} className={cn("glass-card glow-ring p-5", isDraft && "border-dashed")} aria-label={heading}>
+    <motion.article transition={spring} className={cn("glass-card-flat glow-ring p-5", isDraft && "border-dashed")} aria-label={heading}>
       <button type="button" onClick={onToggle} aria-expanded={expanded} aria-controls={bodyId} className="group flex min-h-11 w-full items-start gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--glow),0.5)]">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">

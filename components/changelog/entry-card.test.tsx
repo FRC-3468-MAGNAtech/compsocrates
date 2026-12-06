@@ -28,6 +28,12 @@ const entry: PlatformEntry = {
 const render = (e: PlatformEntry, props: Partial<Parameters<typeof EntryCard>[0]> = {}) => renderToString(<EntryCard entry={e} expanded onToggle={() => {}} {...props} />);
 
 describe("the changelog entry card", () => {
+  it("T-100: is a solid card with no blur layer (a long list of blurred cards left a translucent band over an entry's text)", () => {
+    const html = render(entry);
+    expect(html).toContain("glass-card-flat");
+    expect(html).not.toMatch(/class="[^"]*\bglass-card\b(?!-)/);
+  });
+
   it("groups the items under the title and version by category, in display order", () => {
     const html = render(entry);
     expect(html).toContain("Synthetic v9");

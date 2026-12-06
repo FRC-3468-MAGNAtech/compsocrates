@@ -23,6 +23,13 @@ function blocksWithBackdrop(source: string): { selector: string; props: string[]
 describe("glass CSS (P18)", () => {
   const blocks = blocksWithBackdrop(css);
 
+  it("T-100: .glass-card-flat (the changelog's cards) has a solid backing and no backdrop-filter", () => {
+    const rule = /\.glass-card-flat\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).not.toBe("");
+    expect(rule).not.toMatch(/backdrop-filter/);
+    expect(rule).toMatch(/background:\s*color-mix\(/);
+  });
+
   it("finds the glass rules", () => {
     expect(blocks.length).toBeGreaterThanOrEqual(8);
   });
