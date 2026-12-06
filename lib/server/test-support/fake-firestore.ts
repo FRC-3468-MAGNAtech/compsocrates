@@ -123,7 +123,13 @@ export class FakeFirestore {
       update: async (data: Data) => {
         const current = this.store.get(path);
         if (!current) throw new Error(`NOT_FOUND: ${path}`);
-        this.store.set(path, deepMergeData(current, data));
+        // Like Firestore: `update` REPLACES each top-level field it names (a nested map is replaced, not merged; only a dotted field path would reach inside).
+        const next: Data = { ...current };
+        for (const [k, v] of Object.entries(data)) {
+          if (isDeleteField(v)) delete next[k];
+          else next[k] = clone(v);
+        }
+        this.store.set(path, next);
       },
       delete: async () => {
         this.store.delete(path);

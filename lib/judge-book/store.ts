@@ -4,9 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { collection, deleteDoc, doc, getDocs, onSnapshot, query, runTransaction, updateDoc, where } from "@/lib/firebase/metered";
 import { PROGRAMS } from "@/config/programs";
 import type { ProgramId } from "@/config/programs/types";
+import { ApiError } from "@/lib/api-client";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { programPath } from "@/lib/firebase/paths";
 import { describeFirestoreError, reportFirestoreError, type FirestoreFailure } from "@/lib/firestore-errors";
+import { judgeBookApi } from "@/lib/judge-book/client";
+import { GUIDELINES_FIELD, normalizeGuidelines, setAwardQuestions, type GuidelinesMap } from "@/lib/judge-book/guidelines";
 import {
   addCardsToRaw,
   buildCardPatch,
@@ -42,6 +45,8 @@ export type WriteResult = { ok: true } | { ok: false; message: string };
 
 function writeFailureMessage(err: unknown, action: string): string {
   if (err instanceof Error && err.message.startsWith("That card")) return err.message;
+  // The server route's own refusals are written for the person (a 4xx, or its timeout); anything else gets the generic line.
+  if (err instanceof ApiError && (err.status < 500 || err.code === "timeout") && err.message) return err.message;
   const { code } = describeFirestoreError(action, err);
   if (code === "permission-denied") return `${action}: the team's database rules didn't allow it. Ask a team admin.`;
   if (code === "unavailable" || code === "deadline-exceeded") return `${action}: couldn't reach the server. Check your connection and try again.`;
@@ -58,13 +63,31 @@ async function mutateTeamCards(program: ProgramId, teamId: string, change: (raw:
   });
 }
 
-async function createCards(program: ProgramId, actor: Actor, cards: JudgeBookCard[]): Promise<void> {
+/**
+ * How a write reaches the database. `direct` is the browser writing the team document itself (a team admin: the rules allow it); `server` is the route
+ * `/api/team/judge-book` for an editor who is not an admin (Judge Awards, Team Coach, Team Mentor, a granted member), whose browser write the rules refuse.
+ */
+export type WriteVia = "direct" | "server";
+
+const LEGACY_NEEDS_ADMIN = "That card came from the old Judge Book. Only a team admin can change it.";
+
+/** Exported for the routing test (`store.via.test.ts`). */
+export async function createCards(program: ProgramId, actor: Actor, cards: JudgeBookCard[], drafts: CardDraft[], via: WriteVia): Promise<void> {
+  if (via === "server") {
+    await judgeBookApi.create(program, actor.teamId, drafts);
+    return;
+  }
   await mutateTeamCards(program, actor.teamId, (raw) => addCardsToRaw(raw, cards));
 }
 
-async function updateCard(program: ProgramId, teamId: string, card: JudgeBookCard, patch: CardPatch): Promise<void> {
+export async function updateCard(program: ProgramId, teamId: string, card: JudgeBookCard, patch: CardPatch, draft: CardDraft, via: WriteVia): Promise<void> {
   if (card.source === "legacy-collection") {
+    if (via === "server") throw new Error(LEGACY_NEEDS_ADMIN);
     await updateDoc(doc(db, LEGACY, card.id), { ...patch });
+    return;
+  }
+  if (via === "server") {
+    await judgeBookApi.update(program, teamId, card.id, draft);
     return;
   }
   let found = true;
@@ -76,12 +99,31 @@ async function updateCard(program: ProgramId, teamId: string, card: JudgeBookCar
   if (!found) throw new Error("That card no longer exists. Reload the Judge Book.");
 }
 
-async function deleteCard(program: ProgramId, teamId: string, card: JudgeBookCard): Promise<void> {
+export async function deleteCard(program: ProgramId, teamId: string, card: JudgeBookCard, via: WriteVia): Promise<void> {
   if (card.source === "legacy-collection") {
+    if (via === "server") throw new Error(LEGACY_NEEDS_ADMIN);
     await deleteDoc(doc(db, LEGACY, card.id));
     return;
   }
+  if (via === "server") {
+    await judgeBookApi.remove(program, teamId, card.id);
+    return;
+  }
   await mutateTeamCards(program, teamId, (raw) => removeCardFromRaw(raw, card.id));
+}
+
+/** Replaces one award's questions (T-109). The admin path reads the latest team document and `update`s the whole map, so an award left with no question disappears. */
+export async function writeGuidelines(program: ProgramId, teamId: string, awardId: string, questions: string[], via: WriteVia): Promise<void> {
+  if (via === "server") {
+    await judgeBookApi.setGuidelines(program, teamId, awardId, questions);
+    return;
+  }
+  const ref = doc(db, teamsPath(program), teamId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error("That team no longer exists.");
+    tx.update(ref, { [GUIDELINES_FIELD]: setAwardQuestions(snap.data()[GUIDELINES_FIELD], awardId, questions) });
+  });
 }
 
 /** Best-effort read of the legacy collection. Any failure (the production rules deny it) is an empty list, never an error. */
@@ -103,13 +145,15 @@ async function readLegacyCards(teamId: string): Promise<JudgeBookCard[]> {
 /**
  * The team's Judge Book, live. `grants` are the uids the team gave `judge-book-edit` (read off the same team-doc snapshot);
  * pair it with `canEditJudgeBook` for the signed-in member. The write helpers return a result instead of throwing, so the
- * UI can show the reason inline.
+ * UI can show the reason inline. `via` is how this person's writes reach the database (see `WriteVia`): "direct" for a team admin, "server" for any other
+ * editor. `guidelines` (T-109) come off the same team-document snapshot, so they cost no extra listener or read.
  */
-export function useJudgeBook(program: ProgramId, teamId: string | null, actor: { uid: string; name: string } | null) {
+export function useJudgeBook(program: ProgramId, teamId: string | null, actor: { uid: string; name: string } | null, via: WriteVia = "direct") {
   const legacyCollection = PROGRAMS[program].judgeBook.legacyCollection;
   const [teamCards, setTeamCards] = useState<JudgeBookCard[]>([]);
   const [legacyCards, setLegacyCards] = useState<JudgeBookCard[]>([]);
   const [grants, setGrants] = useState<string[]>([]);
+  const [guidelines, setGuidelines] = useState<GuidelinesMap>({});
   const [loaded, setLoaded] = useState(() => !isFirebaseConfigured());
   const [error, setError] = useState<FirestoreFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -121,6 +165,7 @@ export function useJudgeBook(program: ProgramId, teamId: string | null, actor: {
       setTeamCards([]);
       setLegacyCards([]);
       setGrants([]);
+      setGuidelines({});
       setError(null);
       setLoaded(true);
       return;
@@ -136,6 +181,7 @@ export function useJudgeBook(program: ProgramId, teamId: string | null, actor: {
         const rows = cardsFromTeamDoc(data.judgeBookCards, teamId);
         setTeamCards(rows);
         setGrants(judgeBookEditGrants(data.formAccessOverrides));
+        setGuidelines(normalizeGuidelines(data[GUIDELINES_FIELD]));
         if (rows.length > 0) {
           legacyRun++;
           setLegacyCards([]);
@@ -161,6 +207,7 @@ export function useJudgeBook(program: ProgramId, teamId: string | null, actor: {
         setTeamCards([]);
         setLegacyCards([]);
         setGrants([]);
+        setGuidelines({});
         setLoaded(true);
       }
     );
@@ -178,14 +225,14 @@ export function useJudgeBook(program: ProgramId, teamId: string | null, actor: {
       const created = buildNewCards(drafts, { ...actor, teamId });
       if (created.length === 0) return { ok: false, message: "Add at least one card with a title/question." };
       try {
-        await createCards(program, { ...actor, teamId }, created);
+        await createCards(program, { ...actor, teamId }, created, drafts, via);
         return { ok: true, added: created.length };
       } catch (err) {
         console.error("judge book create failed:", err);
         return { ok: false, message: writeFailureMessage(err, "Unable to save Judge Book cards") };
       }
     },
-    [program, teamId, actor]
+    [program, teamId, actor, via]
   );
 
   const update = useCallback(
@@ -194,7 +241,7 @@ export function useJudgeBook(program: ProgramId, teamId: string | null, actor: {
       const patch = buildCardPatch(draft, actor);
       if (!patch) return { ok: false, message: "Question/title is required." };
       try {
-        await updateCard(program, teamId, card, patch);
+        await updateCard(program, teamId, card, patch, draft, via);
         // A legacy card has no snapshot to refresh it, so reflect the edit locally.
         if (card.source === "legacy-collection") {
           setLegacyCards((prev) => sortJudgeBookCards(prev.map((c) => (c.id === card.id ? { ...c, ...patch } : c))));
@@ -205,14 +252,14 @@ export function useJudgeBook(program: ProgramId, teamId: string | null, actor: {
         return { ok: false, message: writeFailureMessage(err, "Unable to save this card") };
       }
     },
-    [program, teamId, actor]
+    [program, teamId, actor, via]
   );
 
   const remove = useCallback(
     async (card: JudgeBookCard): Promise<WriteResult> => {
       if (!teamId) return { ok: false, message: "You need to be on a team to delete cards." };
       try {
-        await deleteCard(program, teamId, card);
+        await deleteCard(program, teamId, card, via);
         if (card.source === "legacy-collection") setLegacyCards((prev) => prev.filter((c) => c.id !== card.id));
         return { ok: true };
       } catch (err) {
@@ -220,8 +267,23 @@ export function useJudgeBook(program: ProgramId, teamId: string | null, actor: {
         return { ok: false, message: writeFailureMessage(err, "Unable to delete this card") };
       }
     },
-    [program, teamId]
+    [program, teamId, via]
   );
 
-  return { cards, grants, loaded, error, retry: () => setAttempt((n) => n + 1), create, update, remove };
+  /** Replaces the questions of one award (T-109). The team document's snapshot brings the change back, so nothing is kept locally. */
+  const saveGuidelines = useCallback(
+    async (awardId: string, questions: string[]): Promise<WriteResult> => {
+      if (!teamId) return { ok: false, message: "You need to be on a team to write award questions." };
+      try {
+        await writeGuidelines(program, teamId, awardId, questions, via);
+        return { ok: true };
+      } catch (err) {
+        console.error("judge book guidelines failed:", err);
+        return { ok: false, message: writeFailureMessage(err, "Unable to save the award questions") };
+      }
+    },
+    [program, teamId, via]
+  );
+
+  return { cards, grants, guidelines, loaded, error, retry: () => setAttempt((n) => n + 1), create, update, remove, saveGuidelines };
 }

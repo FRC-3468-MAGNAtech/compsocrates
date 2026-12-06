@@ -1,5 +1,5 @@
 import { parseCsv } from "@/lib/analytics/csv";
-import type { RoleId } from "@/lib/roles";
+import { COACH_LEVEL_ROLE_IDS, type RoleId } from "@/lib/roles";
 
 // The pure Judge Book model: CS's card shape and its rules (CS app/utils/judgeBook.ts and the two judge-book pages), with no
 // Firebase and no React. Storage shape is CS's (D1): `teams/{id}.judgeBookCards[]` plus `judgeBookUpdatedAt`, with a legacy
@@ -137,6 +137,16 @@ export function canEditJudgeBook(user: JudgeBookEditor | null | undefined, grant
   const roles = [user.primaryRole, ...(user.secondaryRoles ?? [])];
   if (roles.some((role) => role && EDITOR_ROLES.includes(role))) return true;
   return Boolean(user.uid && grants.includes(user.uid));
+}
+
+/**
+ * Who writes the award guidelines (T-109, owner 2026-12-06): a team admin, Team Coach or Team Mentor. Judge Awards members and `judge-book-edit` grantees edit
+ * cards but not guidelines.
+ */
+export function canEditGuidelines(user: JudgeBookEditor | null | undefined): boolean {
+  if (!user) return false;
+  if (user.isAdmin) return true;
+  return [user.primaryRole, ...(user.secondaryRoles ?? [])].some((role) => role && COACH_LEVEL_ROLE_IDS.includes(role));
 }
 
 /** Case-insensitive match on the question or the answer. A blank query keeps everything. */

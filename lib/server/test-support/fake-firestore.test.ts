@@ -99,3 +99,14 @@ describe("FakeFirestore update with FieldValue.delete()", () => {
     expect(f.read("a/1")).toEqual({ n: 1 });
   });
 });
+
+describe("FakeFirestore update", () => {
+  it("replaces a nested map it names (like Firestore) instead of merging into it; set with merge still merges", async () => {
+    const f = new FakeFirestore().seed("t/1", { map: { a: [1], b: [2] }, keep: 1 });
+    const db = f.asFirestore();
+    await db.doc("t/1").update({ map: { a: [9] } });
+    expect(f.read("t/1")).toEqual({ map: { a: [9] }, keep: 1 });
+    await db.doc("t/1").set({ map: { c: 3 } }, { merge: true });
+    expect(f.read("t/1")).toEqual({ map: { a: [9], c: 3 }, keep: 1 });
+  });
+});
