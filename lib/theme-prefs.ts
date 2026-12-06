@@ -4,6 +4,7 @@
 import { storageKey } from "@/config/brand";
 import { defaultThemeId, isFlagTheme, isThemeId, type ColorMode, type ColorModePreference } from "@/lib/themes";
 import { DEFAULT_GRADIENT_INTENSITY, INTENSITY_STRENGTH, type GradientIntensity } from "@/lib/theme-gradient";
+import { isCustomThemeId } from "@/lib/custom-themes";
 
 export const THEME_STORAGE_KEY = storageKey("theme");
 export const COLOR_MODE_STORAGE_KEY = storageKey("colorMode");
@@ -42,10 +43,13 @@ export function effectiveColorMode(themeId: string, pref: ColorModePreference, s
   return isFlagTheme(themeId) ? "dark" : resolveColorMode(pref, systemPrefersLight);
 }
 
-/** The account's choice wins when it is a real theme; otherwise this browser's; otherwise the default. */
+/**
+ * The account's choice wins when it is a real theme; otherwise this browser's; otherwise the default. A custom theme id (T-006 step 3) counts as real
+ * here: whether the account still has that theme is the provider's question (it shows the default when the definition is gone).
+ */
 export function resolveThemeId(accountValue: unknown, localValue: unknown): string {
-  if (isThemeId(accountValue)) return accountValue;
-  if (isThemeId(localValue)) return localValue;
+  if (isThemeId(accountValue) || isCustomThemeId(accountValue)) return accountValue;
+  if (isThemeId(localValue) || isCustomThemeId(localValue)) return localValue;
   return defaultThemeId;
 }
 

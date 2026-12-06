@@ -16,6 +16,8 @@ import { parseAvatar } from "@/lib/profile/model";
 import { isRoleId, normalizeLegacyRole, sortRolesCanonical, ROLES, type RoleId } from "@/lib/roles";
 import type { TeamMember } from "@/lib/team-members";
 import { isThemeId } from "@/lib/themes";
+import { isCustomThemeId, parseCustomThemes } from "@/lib/custom-themes";
+import { isFontId } from "@/config/fonts";
 
 type ColorMode = "light" | "dark" | "system";
 
@@ -49,7 +51,7 @@ function isColorMode(value: unknown): value is ColorMode {
 /** Theme for a user doc: the app `themeId` field when it is a known theme, else CS's `accountThemeId` when it maps, else the default. */
 export function resolveTheme(doc: CsRecord): { themeId: string; colorMode?: ColorMode } {
   const ownColorMode = isColorMode(doc.colorMode) ? doc.colorMode : undefined;
-  if (isThemeId(doc.themeId)) return { themeId: doc.themeId, ...(ownColorMode ? { colorMode: ownColorMode } : {}) };
+  if (isThemeId(doc.themeId) || isCustomThemeId(doc.themeId)) return { themeId: doc.themeId, ...(ownColorMode ? { colorMode: ownColorMode } : {}) };
   const csTheme = str(doc.accountThemeId).trim();
   const mapped = CS_THEME_TO_CE[csTheme];
   if (mapped) return { themeId: mapped.themeId, colorMode: ownColorMode ?? mapped.colorMode };
@@ -88,6 +90,7 @@ export function csUserToProfile(uid: string, doc: CsUserDoc, options: CsUserRead
   const owner = isCsOwnerUid(uid, ownerUids);
   const theme = resolveTheme(doc);
   const record = doc as CsRecord;
+  const customThemes = parseCustomThemes(record.customThemes);
 
   const profile: UserDoc = {
     name: str(doc.displayName).trim() || str(record.name).trim() || str(doc.email).split("@")[0] || "",
@@ -103,6 +106,8 @@ export function csUserToProfile(uid: string, doc: CsUserDoc, options: CsUserRead
     themeId: theme.themeId,
     ...(theme.colorMode ? { colorMode: theme.colorMode } : {}),
     ...(isCeGradient(record.gradientIntensity) ? { gradientIntensity: record.gradientIntensity } : {}),
+    ...(customThemes.length > 0 ? { customThemes } : {}),
+    ...(isFontId(record.fontId) ? { fontId: record.fontId } : {}),
     ...(record.lastSeenChangelogAt !== undefined ? { lastSeenChangelogAt: record.lastSeenChangelogAt } : {}),
     ...(typeof record.glassLayerLevel === "number" ? { glassLayerLevel: record.glassLayerLevel } : {}),
     ...(typeof record.workspaceFormWidth === "number" ? { workspaceFormWidth: record.workspaceFormWidth } : {}),
@@ -153,7 +158,7 @@ export function csUserToMember(uid: string, doc: CsUserDoc, options: CsUserReadO
 
 /** What the app may write to the user doc (`updateUserProfile`, member editing, the app-only preference writers). */
 export type ProfilePatch = Partial<
-  Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "primaryRole" | "secondaryRoles" | "isAdmin" | "bio" | "photoURL" | "profileVisibility" | "profileComplete" | "experiencedScout">
+  Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "customThemes" | "fontId" | "avatar" | "primaryRole" | "secondaryRoles" | "isAdmin" | "bio" | "photoURL" | "profileVisibility" | "profileComplete" | "experiencedScout">
 >;
 
 /**
@@ -194,7 +199,7 @@ export function profilePatchToCsUser(patch: ProfilePatch, current: CsUserDoc = {
   }
 
   if (patch.avatar !== undefined) out.avatar = plainAvatar(patch.avatar);
-  for (const key of ["gradientIntensity", "bio", "photoURL", "profileVisibility", "profileComplete", "experiencedScout"] as const) {
+  for (const key of ["gradientIntensity", "customThemes", "fontId", "bio", "photoURL", "profileVisibility", "profileComplete", "experiencedScout"] as const) {
     if (patch[key] !== undefined) out[key] = patch[key];
   }
   return out;

@@ -119,6 +119,16 @@ describe("ftcProfilePatch (what a person's own change writes)", () => {
     expect(patch).toEqual({ name: "Ada", themeId: "team", colorMode: "dark", gradientIntensity: "vivid", avatar: { kind: "initials" } });
   });
 
+  it("T-006 step 3: custom themes and the font are the person's own to write, and read back validated", () => {
+    const theme = { id: "custom-abcd1234", name: "Sunset", shape: "linear", angle: 90, dark: ["#ff7a18", "#af002d"], light: ["#ffb347", "#845ec2"] };
+    expect(ftcProfilePatch({ themeId: "custom-abcd1234", customThemes: [theme] as never, fontId: "atkinson" })).toEqual({ themeId: "custom-abcd1234", customThemes: [theme], fontId: "atkinson" });
+    const profile = ftcUserToProfile("u", stored({ themeId: "custom-abcd1234", customThemes: [theme, { id: "bad" }], fontId: "atkinson" }));
+    expect(profile).toMatchObject({ themeId: "custom-abcd1234", customThemes: [theme], fontId: "atkinson" });
+    const unset = ftcUserToProfile("u", stored({ themeId: "custom-NOPE", customThemes: "x", fontId: "comic-sans" }));
+    expect(unset.themeId).toBe(defaultThemeId);
+    for (const key of ["customThemes", "fontId"]) expect(unset).not.toHaveProperty(key);
+  });
+
   it("drops undefined values; an empty change is empty", () => {
     expect(ftcProfilePatch({ name: undefined, themeId: "team" })).toEqual({ themeId: "team" });
     expect(ftcProfilePatch({})).toEqual({});

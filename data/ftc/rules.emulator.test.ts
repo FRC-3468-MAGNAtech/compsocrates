@@ -549,6 +549,16 @@ describe("your own profile", () => {
     await assertFails(updateDoc(doc(as(SCOUT), P("users"), PIT), { name: "Not Pia" }));
   });
 
+  it("T-006 step 3: custom themes (at most 5) and a font id are the member's own to write; an oversized list or font id is refused", async () => {
+    const db = as(PIT);
+    const theme = (i: number) => ({ id: `custom-aaaaaaa${i}`, name: `T${i}`, shape: "linear", angle: 90, dark: ["#ff7a18", "#af002d"], light: ["#ffb347", "#845ec2"] });
+    await assertSucceeds(updateDoc(doc(db, P("users"), PIT), ftcProfilePatch({ themeId: "custom-aaaaaaa0", customThemes: [0, 1, 2, 3, 4].map(theme) as never, fontId: "atkinson" })));
+    await assertFails(updateDoc(doc(db, P("users"), PIT), { customThemes: [0, 1, 2, 3, 4, 5].map(theme) }));
+    await assertFails(updateDoc(doc(db, P("users"), PIT), { customThemes: "not a list" }));
+    await assertFails(updateDoc(doc(db, P("users"), PIT), { fontId: "x".repeat(25) }));
+    await assertFails(updateDoc(doc(as(SCOUT), P("users"), PIT), { customThemes: [theme(0)] }));
+  });
+
   it("saving the profile page writes the profile doc and mirrors the avatar in one batch; nobody writes another member's profile", async () => {
     const db = as(PIT);
     const batch = writeBatch(db);

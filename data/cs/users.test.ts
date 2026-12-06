@@ -146,6 +146,31 @@ describe("profilePatchToCsUser", () => {
   });
 });
 
+describe("custom themes and the font on the user document (T-006 step 3)", () => {
+  const theme = { id: "custom-abcd1234", name: "Sunset", shape: "linear", angle: 90, dark: ["#ff7a18", "#af002d"], light: ["#ffb347", "#845ec2"] };
+
+  it("reads the account's custom themes (invalid ones dropped) and a valid font id; neither is present when unset", () => {
+    const profile = csUserToProfile("uid-ada", csUser({ customThemes: [theme, { id: "bad" }], fontId: "atkinson" } as CsUserDoc), { ownerUids: [] });
+    expect(profile.customThemes).toEqual([theme]);
+    expect(profile.fontId).toBe("atkinson");
+    const bare = csUserToProfile("uid-ada", csUser(), { ownerUids: [] });
+    expect(bare).not.toHaveProperty("customThemes");
+    expect(bare).not.toHaveProperty("fontId");
+    expect(csUserToProfile("uid-ada", csUser({ customThemes: [{ id: "bad" }], fontId: "comic-sans" } as CsUserDoc), { ownerUids: [] })).not.toHaveProperty("customThemes");
+    expect(csUserToProfile("uid-ada", csUser({ fontId: "comic-sans" } as CsUserDoc), { ownerUids: [] })).not.toHaveProperty("fontId");
+  });
+
+  it("a custom theme id is the account's theme (it is not replaced by the CS account theme)", () => {
+    expect(resolveTheme({ themeId: "custom-abcd1234", accountThemeId: "dark-compsocrates" })).toEqual({ themeId: "custom-abcd1234" });
+    expect(resolveTheme({ themeId: "custom-ABCD", accountThemeId: "dark-compsocrates" }).themeId).toBe("compsocrates");
+  });
+
+  it("writes them as additive fields; picking a custom theme gives CS's own picker nothing to follow", () => {
+    expect(profilePatchToCsUser({ customThemes: [theme] as never, fontId: "mono" })).toEqual({ customThemes: [theme], fontId: "mono" });
+    expect(profilePatchToCsUser({ themeId: "custom-abcd1234" }, csUser())).toEqual({ themeId: "custom-abcd1234" });
+  });
+});
+
 describe("parseUidList", () => {
   it("splits, trims and de-duplicates", () => {
     expect(parseUidList(" a, b ;c  a,, ")).toEqual(["a", "b", "c"]);

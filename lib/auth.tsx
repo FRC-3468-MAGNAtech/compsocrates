@@ -31,6 +31,7 @@ import { syncRoles } from "@/lib/team-enrollment";
 import { clearSignInSyncMarker, syncRolesThrottled } from "@/lib/sign-in-sync";
 import type { RoleId } from "@/lib/roles";
 import type { AvatarChoice } from "@/lib/profile/config";
+import type { CustomTheme } from "@/lib/custom-themes";
 
 const googleProvider = new GoogleAuthProvider();
 
@@ -83,6 +84,10 @@ export type UserDoc = {
   colorMode?: "light" | "dark" | "system";
   /** P32: how strongly a gradient / pride theme's painted page shows (Settings > Appearance > Gradient intensity). Absent means the default, Vivid. Their own to write (the own-profile update rule has no key allowlist). */
   gradientIntensity?: "subtle" | "normal" | "vivid";
+  /** T-006 step 3: the account's own gradient themes (at most 5), synced across devices; `themeId` may name one (`custom-xxxxxxxx`). Absent = none. See lib/custom-themes.ts. */
+  customThemes?: CustomTheme[];
+  /** T-006: the font choice (config/fonts.ts id), synced across devices. Absent = this device's choice (or the default). */
+  fontId?: string;
   /** P14: when the user last opened the Changelog (a Firestore Timestamp; absent until they first do) — drives the unread dot on its nav item. */
   lastSeenChangelogAt?: unknown;
   /** FIX3: the layered-glass level (0.3-2, 1 = default), saved per user so it follows them across devices. See lib/glass-layer.tsx. */
@@ -122,7 +127,7 @@ export type AuthContextValue = {
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   changePassword: (newPassword: string) => Promise<void>;
-  updateUserProfile: (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar">>) => Promise<void>;
+  updateUserProfile: (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   /** FIX2: this account's email is in RELEASE_OWNER_EMAILS but isn't verified yet, so owner access hasn't been applied. Drives the "Verify your email to activate owner access" notice. */
   ownerPendingVerification: boolean;
@@ -349,7 +354,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLinkedProviders(auth.currentUser.providerData.map((p) => p.providerId));
   };
 
-  const updateUserProfile = async (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar">>) => {
+  const updateUserProfile = async (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>) => {
     if (!auth.currentUser) throw new Error("Not signed in.");
     // CS field names, merge write: unknown CS fields (encryptedUserData, ...) are never touched (D10).
     await setDoc(doc(db, "users", auth.currentUser.uid), profilePatchToCsUser(patch, rawUserDoc.current ?? {}), { merge: true });

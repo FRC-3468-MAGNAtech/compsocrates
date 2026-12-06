@@ -2,15 +2,18 @@
 
 import { useId, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Monitor, Moon, Search, Sun, type LucideIcon } from "lucide-react";
+import { Monitor, Moon, Pencil, Plus, Search, Sun, type LucideIcon } from "lucide-react";
 import { useAppTheme } from "@/components/theme/theme-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FontPicker } from "@/components/theme/font-picker";
+import { ThemeCard } from "@/components/theme/theme-card";
+import { CustomThemeEditor } from "@/components/theme/custom-theme-editor";
 import type { LeaveChoice, ThemeScope } from "@/lib/theme-scope";
-import { pageBackground, themeGroups, tokensFor, type ColorMode, type ColorModePreference, type ThemeDefinition } from "@/lib/themes";
+import { themeGroups, type ColorModePreference } from "@/lib/themes";
 import { GRADIENT_INTENSITIES, type GradientIntensity } from "@/lib/theme-gradient";
-import { rgbTriple, parseHex } from "@/lib/theme-color";
+import { CUSTOM_THEME_LIMIT, blankCustomTheme, newCustomThemeId, type CustomTheme } from "@/lib/custom-themes";
+import { buildCustomTheme } from "@/lib/custom-theme-build";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -113,6 +116,8 @@ export function AppearancePanel() {
       </section>
 
       <FontPicker />
+
+      <YourThemes />
 
       <section className="flex flex-col gap-4" aria-label="Themes">
         <div className="relative max-w-md">
@@ -252,53 +257,66 @@ function ThemeScopeSection() {
   );
 }
 
-/** A mini glass card painted with the theme's own tokens (in the mode that is showing), so each card is a live preview. */
-function ThemeCard({ theme, mode, active, onSelect }: { theme: ThemeDefinition; mode: ColorMode; active: boolean; onSelect: () => void }) {
-  const t = tokensFor(theme, mode);
-  const glow = (hex: string) => rgbTriple(parseHex(hex));
-  const page =
-    t.pageStops.length === 1
-      ? `radial-gradient(circle at 15% 15%, ${t.blobs[0]}, transparent 62%), radial-gradient(circle at 90% 85%, ${t.blobs[2]}, transparent 60%), ${t.background}`
-      : pageBackground(t);
-  const gradient = `linear-gradient(135deg, ${t.gradient.join(",")})`;
+/**
+ * T-006 step 3: "Your themes". The account's own gradient themes (up to five) as cards, with Edit on each and a maker for a new one. Signed-in only: the themes
+ * are saved to the account (and kept on this device so the first paint is right), so with nobody signed in there is nowhere to keep them.
+ */
+function YourThemes() {
+  const { themeId, setThemeId, resolvedMode, scopeAvailable, customThemes, saveCustomTheme, deleteCustomTheme } = useAppTheme();
+  // The theme in the editor: a fresh one (`isNew`) or a saved one being edited. null = the editor is closed.
+  const [editing, setEditing] = useState<CustomTheme | null>(null);
+  const labelId = useId();
+  const defs = useMemo(() => customThemes.map((t) => ({ t, def: buildCustomTheme(t) })), [customThemes]);
+  if (!scopeAvailable) return null;
+
+  const close = () => setEditing(null);
+  const canAdd = customThemes.length < CUSTOM_THEME_LIMIT;
 
   return (
-    <motion.button
-      type="button"
-      data-testid="theme-card"
-      data-theme-id={theme.id}
-      data-kind={theme.kind}
-      aria-pressed={active}
-      aria-label={`${theme.name}${active ? " (selected)" : ""}`}
-      onClick={onSelect}
-      whileHover={{ scale: 1.02 }}
-      whileTap={{ scale: 0.97 }}
-      transition={spring}
-      className="relative flex flex-col gap-2 rounded-2xl border border-[var(--glass-border)] bg-[var(--surface-solid)] p-2 text-left"
-      style={active ? { boxShadow: `0 0 0 2px var(--focus-ring), 0 0 26px 2px rgba(${t.glow}, 0.45)` } : undefined}
-    >
-      {/* The preview: page background, a glass card on it, a gradient button, and a few lines of text, all in the theme's colors. */}
-      <span className="relative flex h-24 flex-col justify-end overflow-hidden rounded-xl p-2" style={{ background: page, colorScheme: t.colorScheme }}>
-        <span
-          className="flex flex-col gap-1.5 rounded-lg border p-2"
-          style={{ background: t.glassBgStrong, borderColor: t.glassBorder, boxShadow: `0 6px 18px -8px rgba(${glow(t.primary)}, 0.5)` }}
-        >
-          <span className="h-1.5 w-3/5 rounded-full" style={{ background: t.foreground, opacity: 0.85 }} />
-          <span className="h-1.5 w-2/5 rounded-full" style={{ background: t.mutedForeground, opacity: 0.7 }} />
-          <span className="mt-0.5 flex h-5 w-16 items-center justify-center rounded-full text-[10px] font-semibold" style={{ background: gradient, color: t.primaryForeground }}>
-            Aa
-          </span>
+    <section aria-labelledby={labelId} className="flex flex-col gap-3" data-testid="your-themes">
+      <h3 id={labelId} className="text-sm font-semibold">
+        Your themes{" "}
+        <span className="font-normal text-[var(--muted-foreground)]">
+          · {customThemes.length} of {CUSTOM_THEME_LIMIT}
         </span>
-        {active && (
-          <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full" style={{ background: gradient, color: t.primaryForeground }}>
-            <Check className="h-3 w-3" strokeWidth={3} />
-          </span>
-        )}
-      </span>
-      <span className="px-0.5 pb-0.5">
-        <span className="block truncate text-sm font-semibold">{theme.name}</span>
-        <span className="block truncate text-[11px] text-[var(--muted-foreground)]">{theme.tagline}</span>
-      </span>
-    </motion.button>
+      </h3>
+      {defs.length === 0 && !editing && <p className="text-sm text-[var(--muted-foreground)]">Make your own gradient theme, with its own colors for dark and light mode. It is saved to your account.</p>}
+      {defs.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {defs.map(({ t, def }) => (
+            <div key={t.id} className="flex flex-col gap-1.5" data-testid="custom-theme-item">
+              <ThemeCard theme={def} mode={resolvedMode} active={t.id === themeId} onSelect={() => setThemeId(t.id)} />
+              <Button size="sm" variant="ghost" data-testid={`custom-edit-${t.id}`} onClick={() => setEditing(t)}>
+                <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+      {editing ? (
+        <CustomThemeEditor
+          key={editing.id}
+          initial={editing}
+          existing={customThemes}
+          onSave={async (theme) => {
+            await saveCustomTheme(theme);
+            setThemeId(theme.id);
+            close();
+          }}
+          onDelete={async (id) => {
+            await deleteCustomTheme(id);
+            close();
+          }}
+          onCancel={close}
+        />
+      ) : (
+        <div>
+          <Button size="sm" variant="glass" data-testid="custom-new" disabled={!canAdd} onClick={() => setEditing(blankCustomTheme(newCustomThemeId(customThemes.map((t) => t.id))))}>
+            <Plus className="h-4 w-4" aria-hidden /> Make a theme
+          </Button>
+          {!canAdd && <p className="mt-1 text-xs text-[var(--muted-foreground)]">You have {CUSTOM_THEME_LIMIT} themes. Edit one or delete one to make another.</p>}
+        </div>
+      )}
+    </section>
   );
 }

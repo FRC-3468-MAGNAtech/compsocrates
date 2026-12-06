@@ -156,6 +156,8 @@ describe("CS: users/{uid}", () => {
     await assertSucceeds(updateDoc(own, { workspaceFormWidth: 60, workspacePhoneSplit: 50 }));
     await assertSucceeds(updateDoc(own, { avatar: { type: "initials", value: "SC" } }));
     await assertSucceeds(updateDoc(own, { themeId: "compsocrates", colorMode: "dark", gradientIntensity: "vivid" }));
+    // T-006 step 3: the account's custom themes and font id (no per-field shape check on CS user docs, as for every additive field)
+    await assertSucceeds(updateDoc(own, { themeId: "custom-abcd1234", fontId: "mono", customThemes: [{ id: "custom-abcd1234", name: "Sunset", shape: "linear", angle: 90, dark: ["#ff7a18", "#af002d"], light: ["#ffb347", "#845ec2"] }] }));
   });
 });
 

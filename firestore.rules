@@ -22,7 +22,7 @@ rules_version = '2';
 //   isAdmin() is team-agnostic on purpose (as in app); every team-scoped rule below ALSO checks sameTeam(<doc's teamId>).
 //
 // Additive app fields the client writes onto CS user/team docs (glassLayerLevel, lastSeenChangelogAt, fcmTokens, workspace
-// prefs, avatar, themeId, colorMode, activeForms, usePlaceholderVideo, libraryBackfilled, changelogSeeded,
+// prefs, avatar, themeId, colorMode, customThemes, fontId, activeForms, usePlaceholderVideo, libraryBackfilled, changelogSeeded,
 // judgeBookCards ...) need no special rule: CS's users rule lets the owner of the doc (self) write any field and
 // its teams rule lets a team admin write any field, so they pass. (The app's per-field shape checks were deliberately NOT
 // carried over: they would tighten CS's behavior.)
@@ -1135,6 +1135,13 @@ service cloud.firestore {
         return d.get('avatar', null) == null || ftc_validAvatar(d.avatar);
       }
 
+      // T-006 step 3: the member's own appearance extras on their user doc: their custom themes (a list of at most 5; the app checks each one) and the font id
+      // (a short string). Absent is fine. A size bound only: the shape of each theme is the app's to check (lib/custom-themes.ts reads them tolerantly).
+      function ftc_validAppearance(d) {
+        return (d.get('customThemes', null) == null || (d.customThemes is list && d.customThemes.size() <= 5))
+          && (d.get('fontId', null) == null || (d.fontId is string && d.fontId.size() <= 24));
+      }
+
       // P25: another member's user doc, for "are they an admin / the owner".
       function ftc_userDocOf(uid) {
         return get(/databases/$(database)/documents/programs/ftc/users/$(uid)).data;
@@ -1449,7 +1456,9 @@ service cloud.firestore {
           // (an admin changes theirs through the rule below). `.get` because pre-migration docs lack it.
           && request.resource.data.get('fieldTeamIds', null) == resource.data.get('fieldTeamIds', null)
           // P25: the avatar mirror is the member's own, and must be a valid choice.
-          && ftc_validUserAvatar(request.resource.data);
+          && ftc_validUserAvatar(request.resource.data)
+          // T-006 step 3: their custom themes and font choice are their own, within the size bounds above.
+          && ftc_validAppearance(request.resource.data);
 
         // Team Management's role editor — the matrix is mirrored by canEditMember()
         // in lib/member-access.ts, so keep the two in sync:
