@@ -69,7 +69,7 @@ export function FormsPanelView({ onOpenRescore, services: svc }: { onOpenRescore
 
   const tpl = useTemplates();
   const [view, setView] = useState<"forms" | "templates">("forms");
-  const [templateTab, setTemplateTab] = useState<"public" | "mine">(tpl.sharing ? "public" : "mine");
+  const [templateTab, setTemplateTab] = useState<"public" | "mine">("public");
   const [saveFor, setSaveFor] = useState<string | null>(null);
   const [updateFor, setUpdateFor] = useState<string | null>(null);
   /** The newest version of each template one of our forms came from (null: it's gone or we can't read it). */
@@ -293,7 +293,7 @@ export function FormsPanelView({ onOpenRescore, services: svc }: { onOpenRescore
         open={!!saveFor}
         onClose={() => setSaveFor(null)}
         title="Save as template"
-        intro={tpl.sharing ? "Saves a copy of this form as a private template that only your account can see. You can ask to publish it publicly from the Templates tab." : "Saves a copy of this form as a private template that only your account can see."}
+        intro="Saves a copy of this form as a private template that only your account can see. You can ask to publish it publicly from the Templates tab."
         confirmLabel="Save template"
         initial={{ name: saveFor ? nameOfForm(saveFor) : "", description: (saveFor && effective(saveFor)?.description) || "", tags: (saveFor && effective(saveFor)?.tags) || [] }}
         onSave={async (v) => {

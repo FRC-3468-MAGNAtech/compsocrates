@@ -3,7 +3,7 @@
  * touch an emulator or the network. NOT a faithful emulator: it supports `collection().doc().get/set/update/delete`,
  * `collection().where(field, "==" | "array-contains", value).limit().get()`, `runTransaction` (reads then writes, applied
  * immediately), `batch()`, and `doc("a/b")`. Sentinels (`FieldValue.*`) are NOT supported, so code under test must write plain
- * values (the join-request flows do: epoch-ms times, like CS), with ONE exception: `FieldValue.delete()` is understood by `update` (it removes the field).
+ * values (the join-request flows do: epoch-ms times, like CS), with TWO exceptions: `FieldValue.delete()` is understood by `update` (it removes the field) and `FieldValue.increment(n)` by `update` (it adds n to a number, or sets n).
  *
  * Transactions are ATOMIC here, like the real thing: writes are buffered and applied together when the callback returns; a throw in the callback, or an
  * injected commit failure (`injectCommitFailure`), applies NOTHING. As in the Admin SDK, a read after a write in the same transaction throws.
@@ -18,6 +18,8 @@ function clone<T>(v: T): T {
 
 const DELETE_FIELD = FieldValue.delete();
 const isDeleteField = (v: unknown): boolean => typeof v === "object" && v !== null && typeof (v as { isEqual?: unknown }).isEqual === "function" && (v as { isEqual: (o: unknown) => boolean }).isEqual(DELETE_FIELD);
+
+const isIncrement = (v: unknown): v is { operand: number } => typeof v === "object" && v !== null && (v as { constructor?: { name?: string } }).constructor?.name === "NumericIncrementTransform" && typeof (v as { operand?: unknown }).operand === "number";
 
 function deepMergeData(base: Data, patch: Data): Data {
   const out: Data = { ...base };
@@ -112,6 +114,8 @@ export class FakeFirestore {
       id: path.split("/").pop() as string,
       path,
       get: async () => this.snap(path),
+      /** A subcollection of this document (its documents live at `<path>/<name>/<id>`). */
+      collection: (name: string) => this.collection(`${path}/${name}`),
       set: async (data: Data, options?: { merge?: boolean }) => {
         const current = this.store.get(path);
         this.store.set(path, options?.merge && current ? deepMergeData(current, data) : clone(data));
@@ -127,6 +131,7 @@ export class FakeFirestore {
         const next: Data = { ...current };
         for (const [k, v] of Object.entries(data)) {
           if (isDeleteField(v)) delete next[k];
+          else if (isIncrement(v)) next[k] = (typeof current[k] === "number" ? (current[k] as number) : 0) + v.operand;
           else next[k] = clone(v);
         }
         this.store.set(path, next);
@@ -167,6 +172,11 @@ export class FakeFirestore {
     return {
       // One counter for the whole fake, so two auto ids never collide (even within the same millisecond or across collections).
       doc: (id?: string) => this.docRef(`${name}/${id ?? `auto${Date.now()}_${this.autoId++}`}`),
+      add: async (data: Data) => {
+        const ref = this.docRef(`${name}/auto${Date.now()}_${this.autoId++}`);
+        await ref.set(data);
+        return ref;
+      },
       where: (field: string, op: string, value: unknown) => this.query(name, [{ field, op, value }], null),
       limit: (n: number) => this.query(name, [], n),
       get: async () => this.query(name, [], null).get(),

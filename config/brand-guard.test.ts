@@ -53,6 +53,7 @@ const FTC_ALLOWED: Record<string, string> = {
   "lib/server/env.ts": "the one reader of environment variables, including the FTC ones",
   "config/parity-matrix.ts": "T-007: the parity matrix records, per difference, why the two programs differ; its reasons name both programs on purpose (the file is data for config/parity-matrix.test.ts)",
   "config/parity-diff.ts": "T-007: compares the two program configs field by field (a `frc` and a `ftc` argument and result), the one place that sees both configs side by side",
+  "lib/templates/official.ts": "T-007: ONE table of what each program ships as official templates (the FTC games come from lib/ftc/games.ts), keyed by program id",
   "lib/server/application-teams.ts": "memberships build 3: ONE table of each program's team document builders (the program-scoped ones live in data/cs and data/ftc), keyed by program id",
   "lib/server/practice-sharing.ts": "memberships build 3: ONE table of each program's session and entry builders for share on join, keyed by program id",
   "lib/server/application-decisions.ts": "memberships build 3: the one approval; it passes the owner's robot-team list (a field of the program's membership shape) to the verified membership",

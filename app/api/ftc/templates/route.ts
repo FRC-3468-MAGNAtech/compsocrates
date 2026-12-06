@@ -1,13 +1,11 @@
-import { handleFtcTemplates } from "@/lib/ftc/server-templates";
-import { readJsonBody, withCaller } from "@/lib/server/route-helpers";
+import { templateRoute } from "@/lib/server/template-route";
 
 /**
- * Form templates, server side, for an FTC account (the root `/api/templates` route only knows the default program's teams). Admin or owner of the named team
- * only; see lib/ftc/server-templates.ts. Body: `{ program: "ftc", action: "import", teamId, id }`.
+ * Form templates, server side, for an FTC account: the one shared handler (lib/server/templates.ts) bound to the FTC program, so it reads and writes
+ * `programs/ftc/...` only. The body names the program (`program: "ftc"`) and the caller's own team (`teamId`, checked against their FTC user document).
  */
 export const maxDuration = 30;
 
 export async function POST(request: Request) {
-  const body = await readJsonBody(request);
-  return withCaller(request, (db, caller) => handleFtcTemplates(db, caller, { program: body.program, action: body.action, teamId: body.teamId, id: body.id }));
+  return templateRoute(request, "ftc");
 }

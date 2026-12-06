@@ -44,7 +44,7 @@ export const FRC_PROGRAM: ProgramConfig = {
     features: { assignments: true, subIns: true, practice: true, live: true, lobby: true, library: true, pickList: true, accuracy: true, csvImport: true, changelog: true, applications: true, joinRequests: true, announcements: true, eventLookup: true },
   },
   // Today's Admin Panel, unchanged: every tab, in this order (the platform-owner tabs and Forms are still gated by who is looking).
-  admin: { tabs: ADMIN_TAB_IDS, platformSettings: true, templateSharing: true },
+  admin: { tabs: ADMIN_TAB_IDS, platformSettings: true },
   // The shared measures plus the practice-accuracy measures of this program's own games (T-044).
   achievementMetrics: [...BASE_METRIC_IDS, ...PRACTICE_METRIC_IDS_BY_PROGRAM.frc],
   multiTeam: false,

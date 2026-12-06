@@ -38,17 +38,15 @@ describe("admin tab resolver", () => {
     expect(resolveAdminTabs(PROGRAMS.frc.admin, noForms)).not.toContain("forms");
   });
 
-  it("FTC has no public template sharing; FRC keeps it", () => {
-    expect(PROGRAMS.ftc.admin.templateSharing).toBe(false);
-    expect(PROGRAMS.frc.admin.templateSharing).toBe(true);
-  });
-
-  it("FTC hides the unported owner-only tab Template Review even from a platform owner, shows Recovery to the owner only (T-007), and shows the four T-007 tabs to an admin", () => {
+  it("T-007: Template Review and Recovery show to a platform owner only, in both programs and in the same place (after Team Applications), and an admin sees the four T-007 tabs", () => {
+    for (const id of ["frc", "ftc"] as const) {
+      const shown = resolveAdminTabs(PROGRAMS[id].admin, owner);
+      expect(shown.indexOf("templates"), id).toBe(shown.indexOf("applications") + 1);
+      expect(shown.indexOf("recovery"), id).toBe(shown.indexOf("templates") + 1);
+      for (const tab of ["templates", "recovery"]) expect(resolveAdminTabs(PROGRAMS[id].admin, plainAdmin), `${id} ${tab}`).not.toContain(tab);
+    }
+    expect(resolveAdminTabs(PROGRAMS.ftc.admin, owner)).toEqual(resolveAdminTabs(PROGRAMS.frc.admin, owner));
     const shown = resolveAdminTabs(PROGRAMS.ftc.admin, owner);
-    expect(shown).not.toContain("templates");
-    expect(shown).toContain("recovery");
-    expect(shown.indexOf("recovery")).toBe(shown.indexOf("applications") + 1);
-    expect(resolveAdminTabs(PROGRAMS.ftc.admin, plainAdmin)).not.toContain("recovery");
     for (const tab of ["entries", "match-scout-ids", "practice-session-ids", "setup-check"]) {
       expect(shown, tab).toContain(tab);
       expect(resolveAdminTabs(PROGRAMS.ftc.admin, plainAdmin), tab).toContain(tab);
@@ -98,7 +96,7 @@ describe("admin tab resolver", () => {
   it("opens the first shown tab when the wanted one is not shown", () => {
     const ftc = resolveAdminTabs(PROGRAMS.ftc.admin, plainAdmin);
     expect(activeAdminTab(ftc, null)).toBe("match-library");
-    expect(activeAdminTab(ftc, "templates")).toBe("match-library");
+    expect(activeAdminTab(ftc, "recovery")).toBe("match-library");
     expect(activeAdminTab(ftc, "rescore")).toBe("rescore");
     expect(activeAdminTab(ftc, "sidebar")).toBe("sidebar");
     expect(activeAdminTab([], "sidebar")).toBeNull();

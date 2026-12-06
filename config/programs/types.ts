@@ -129,8 +129,6 @@ export type ProgramAdmin = {
   tabs: readonly AdminTabId[];
   /** The platform owner's "Allow team creation" card (it reads root collections). */
   platformSettings: boolean;
-  /** Public templates, "request to publish" and the owner's review (cross-team sharing). Off: the Forms tab shows the team's own templates only. */
-  templateSharing: boolean;
 };
 
 export type ProgramConfig = {

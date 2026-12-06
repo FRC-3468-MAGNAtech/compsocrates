@@ -43,8 +43,6 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   d("membership", "How a membership maps onto each program's own user and team documents (field names, join requests, owner fields)."),
 
   // ---- admin panel ----
-  p("admin.templateSharing", "T-007:templates-recovery", "Public templates, request to publish and the owner's review exist for FRC only."),
-  p("admin.tab:templates", "T-007:templates-recovery", "Template Review (platform owner) is not ported to FTC."),
 
   // ---- accounts and teams ----
   d("multiTeam", "An FTC account may scout for several robot teams (field teams) and assign a member to some of them; an FRC account is one robot team."),

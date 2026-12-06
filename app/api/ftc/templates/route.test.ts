@@ -61,7 +61,7 @@ describe("/api/ftc/templates", () => {
     mocks.verify.mockResolvedValue({ uid: "admin-1" });
     expect((await call({ ...good, program: "frc" })).status).toBe(400);
     expect((await call({ ...good, program: undefined })).status).toBe(400);
-    expect((await call({ ...good, action: "approve" })).status).toBe(400);
+    expect((await call({ ...good, action: "frobnicate" })).status).toBe(400);
     expect((await call({ ...good, id: "a/b" })).status).toBe(400);
     expect((await call(null, "not json")).status).toBe(400);
   });

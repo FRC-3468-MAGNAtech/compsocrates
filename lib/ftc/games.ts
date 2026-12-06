@@ -43,3 +43,7 @@ export const FTC_BUILTIN_FORMS: Readonly<Record<string, Form>> = { ...FTC_GAME_F
 
 /** The form new FTC match entries use. */
 export const DEFAULT_FTC_FORM_ID: string = FTC_GAME_DEFINITIONS[CURRENT_FTC_GAME_ID].formId;
+
+/** The match scout form of each FTC game, as the official templates ship it (a platform owner seeds these into the FTC template library). */
+export const ftcOfficialGames = (): { gameId: string; label: string; year: number; form: Form }[] =>
+  FTC_GAME_ID_LIST.map((id) => ({ gameId: id, label: FTC_GAME_DEFINITIONS[id].label, year: FTC_GAME_DEFINITIONS[id].year, form: FTC_GAME_FORMS[FTC_GAME_DEFINITIONS[id].formId] }));
