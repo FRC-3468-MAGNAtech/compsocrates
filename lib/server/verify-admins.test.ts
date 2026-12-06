@@ -146,6 +146,57 @@ describe.each(["frc", "ftc"] as const)("verify admins (%s)", (program) => {
     expect((await verifyAdmins(db(), owner, { program, teamId: "NOPE", uids: ["adm"], confirmName: "x" }, NOW)).status).toBe(404);
   });
 
+  // T-104: the owner typed a team's JOIN CODE and was told it matched no team, because the lookup read the team document by id only.
+  describe("a team is found by its id or by its join code", () => {
+    const seedCodedTeam = () => {
+      // The document id is not the join code (a team brought over from the old site keeps its old code in `joinCode`).
+      fake.seed(k.path("teams", "TEAMA1"), { name: "Robo Team", teamName: "Robo Team", joinCode: "UBCJ4Y", [k.m.flows.ownerFields[0]]: "own" });
+      fake.seed(k.path("users", "own"), k.user("TEAMA1", { [k.f.isAdmin]: true, [k.f.isOwner]: true }));
+      fake.seed(k.path("users", "adm"), k.user("TEAMA1", { [k.f.isAdmin]: true }));
+      fake.seed(k.path("memberships", "TEAMA1_adm"), k.mem("TEAMA1", "adm", { isAdmin: true }));
+    };
+    const list = (teamId: unknown) => listAdminsToVerify(db(), owner, { program, teamId }, NOW);
+
+    it("by the document id, as typed or in lower case", async () => {
+      seedCodedTeam();
+      for (const typed of ["TEAMA1", "teama1", "  TEAMA1  "]) {
+        const res = await list(typed);
+        expect(res.status, typed).toBe(200);
+        expect(res.body.teamId).toBe("TEAMA1");
+      }
+    });
+    it("by the joinCode field when it is not the document id, in any case, answering with the real id", async () => {
+      seedCodedTeam();
+      for (const typed of ["UBCJ4Y", "ubcj4y", " UbCj4Y "]) {
+        const res = await list(typed);
+        expect(res.status, typed).toBe(200);
+        expect(res.body.teamId).toBe("TEAMA1");
+        expect(res.body.confirmName).toBe("Robo Team");
+        expect((res.body.admins as { uid: string }[]).map((a) => a.uid).sort()).toEqual(["adm", "own"]);
+      }
+    });
+    it("verifies against the resolved team, also when a join code is what is sent", async () => {
+      seedCodedTeam();
+      const res = await verifyAdmins(db(), owner, { program, teamId: "ubcj4y", uids: ["adm"], confirmName: "Robo Team" }, NOW);
+      expect(res.status).toBe(200);
+      expect(res.body.verified).toEqual(["adm"]);
+      expect(fake.read(k.path("memberships", "TEAMA1_adm"))?.origin).toBe("verified");
+      expect(fake.read(k.path("memberships", "UBCJ4Y_adm"))).toBeUndefined();
+    });
+    it("says what was searched when nothing matches, and never leaks another program's team", async () => {
+      seedCodedTeam();
+      const res = await list("NOPE99");
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe("verify_team_not_found");
+      expect(String(res.body.error)).toContain("id or join code");
+      // A team of the OTHER program with that code is not found here.
+      const other = program === "frc" ? "ftc" : "frc";
+      fake.seed(`${programPath(other, "teams")}/OTHER1`, { name: "Elsewhere", joinCode: "ZZZ999" });
+      expect((await list("ZZZ999")).status).toBe(404);
+      expect((await list("OTHER1")).status).toBe(404);
+    });
+  });
+
   it("rolls back when the commit fails", async () => {
     seed();
     const before = JSON.stringify([...fake.store.entries()].filter(([p]) => !p.startsWith("rateLimits/")));

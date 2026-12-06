@@ -77,7 +77,7 @@ export const MEMBERSHIP_TEXT = {
   verify: {
     heading: "Verify admins",
     intro: "Pick a team, check each admin below against who you know, and verify only the ones you are sure of. Verified admins can read their team's past members.",
-    teamLabel: "Team id (join code)",
+    teamLabel: "Team id or join code",
     load: "List admins",
     none: "That team has no active admins.",
     evidence: "Evidence",
@@ -102,6 +102,7 @@ const BY_CODE: Record<string, string> = {
   no_profile: "This account has no profile in that program yet.",
   not_pending: "Someone already handled this request.",
   team_not_found: "That join code doesn't match any team.",
+  verify_team_not_found: "No team in this program has that id or join code. If it belongs to the other program, switch program first.",
   bad_code: "Enter the join code your team admin gave you.",
   bad_name: "Enter your name (80 characters at most).",
   rate_limited: "Too many tries. Wait a little and try again.",

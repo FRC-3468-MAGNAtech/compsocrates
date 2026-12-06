@@ -50,6 +50,27 @@ export function evidenceNote(program: ProgramId): string {
     : "Admin flag can be edited by the user themself: cannot be verified from data.";
 }
 
+/**
+ * The team a typed "team id or join code" means, in this program: the team whose document id is the text as typed, else that text upper-cased (join codes are upper case; an id
+ * is never changed), else the team whose `joinCode` field is it (a team brought over from the old site keeps the code it had, and that is not always its document id, the same
+ * reason the join flow looks up both). The same lookup for both programs; the extra query only runs on a miss. Null when nothing matches.
+ */
+export async function findTeamByIdOrCode(db: Firestore, program: ProgramId, typed: string): Promise<{ id: string; data: DocumentData | undefined } | null> {
+  const teams = db.collection(programPath(program, "teams"));
+  const candidates = [...new Set([typed, typed.toUpperCase()])];
+  for (const candidate of candidates) {
+    const byId = await teams.doc(candidate).get();
+    if (byId.exists) return { id: byId.id, data: byId.data() };
+  }
+  for (const candidate of candidates) {
+    const byCode = await teams.where("joinCode", "==", candidate).limit(1).get();
+    if (!byCode.empty) return { id: byCode.docs[0].id, data: byCode.docs[0].data() };
+  }
+  return null;
+}
+
+const TEAM_NOT_FOUND = "No team in this program has that id or join code.";
+
 async function start(db: Firestore, owner: Actor, input: VerifyInput, nowMs: number, rateKey: string, max: number) {
   if (!(await getMembershipsEnabled(db, nowMs))) throw new MembershipError(404, "memberships_disabled", "Not found.");
   if (!owner.isPlatformOwner) throw new MembershipError(403, "forbidden", "Only the platform owner can do this.");
@@ -65,9 +86,10 @@ async function start(db: Firestore, owner: Actor, input: VerifyInput, nowMs: num
 /** Step one, READ ONLY: the team's active admins and owners, with what the server knows about each. Writes nothing. */
 export async function listAdminsToVerify(db: Firestore, owner: Actor, input: VerifyInput, nowMs: number = Date.now()): Promise<FlowResult> {
   return runFlow(async () => {
-    const { program, teamId } = await start(db, owner, input, nowMs, "verify-admins-list", 120);
-    const teamSnap = await db.collection(programPath(program, "teams")).doc(teamId).get();
-    if (!teamSnap.exists) throw new MembershipError(404, "team_not_found", "That team does not exist.");
+    const { program, teamId: typedTeam } = await start(db, owner, input, nowMs, "verify-admins-list", 120);
+    const found = await findTeamByIdOrCode(db, program, typedTeam);
+    if (!found) throw new MembershipError(404, "verify_team_not_found", TEAM_NOT_FOUND);
+    const teamId = found.id;
     const [users, mems] = await Promise.all([
       db.collection(programPath(program, "users")).where("teamId", "==", teamId).get(),
       db.collection(programPath(program, "memberships")).where("teamId", "==", teamId).where("status", "==", "active").get(),
@@ -77,7 +99,7 @@ export async function listAdminsToVerify(db: Firestore, owner: Actor, input: Ver
       const m = readMembership(d.data());
       if (m) memberships.set(m.uid, m);
     }
-    const ownerUid = teamOwnerUid(program, teamSnap.data());
+    const ownerUid = teamOwnerUid(program, found.data);
     const evidence = evidenceNote(program);
     const rows: AdminToVerify[] = [];
     const seen = new Set<string>();
@@ -94,7 +116,7 @@ export async function listAdminsToVerify(db: Firestore, owner: Actor, input: Ver
       rows.push({ uid: m.uid, name: m.name, role: m.role, isAdmin: true, isOwner: m.isOwner === true, membership: m.origin, evidence });
     }
     rows.sort((a, b) => Number(b.isOwner) - Number(a.isOwner) || a.name.localeCompare(b.name));
-    return ok({ teamId, confirmName: confirmNameOf(teamSnap.data(), teamId), admins: rows });
+    return ok({ teamId, confirmName: confirmNameOf(found.data, teamId), admins: rows });
   });
 }
 
@@ -107,7 +129,11 @@ type Skip = { uid: string; reason: "not_found" | "not_admin_anymore" | "wrong_te
  */
 export async function verifyAdmins(db: Firestore, owner: Actor, input: VerifyInput, nowMs: number = Date.now()): Promise<FlowResult> {
   return runFlow(async () => {
-    const { program, teamId } = await start(db, owner, input, nowMs, "verify-admins-write", 30);
+    const { program, teamId: typedTeam } = await start(db, owner, input, nowMs, "verify-admins-write", 30);
+    // The panel sends the id the list step resolved, but a typed join code is accepted here too (the same lookup).
+    const found = await findTeamByIdOrCode(db, program, typedTeam);
+    if (!found) throw new MembershipError(404, "verify_team_not_found", TEAM_NOT_FOUND);
+    const teamId = found.id;
     const uids = Array.isArray(input.uids) ? [...new Set(input.uids.filter((u): u is string => typeof u === "string" && u.trim() !== "").map((u) => u.trim()))] : [];
     if (uids.length === 0 || uids.length > 100 || uids.some((u) => u.includes("/"))) throw new MembershipError(400, "invalid_uids", "Tick the admins to verify (up to 100).");
     const usersCol = db.collection(programPath(program, "users"));
@@ -115,7 +141,7 @@ export async function verifyAdmins(db: Firestore, owner: Actor, input: VerifyInp
 
     return db.runTransaction(async (txn): Promise<FlowResult> => {
       const teamSnap = await txn.get(db.collection(programPath(program, "teams")).doc(teamId));
-      if (!teamSnap.exists) throw new MembershipError(404, "team_not_found", "That team does not exist.");
+      if (!teamSnap.exists) throw new MembershipError(404, "verify_team_not_found", TEAM_NOT_FOUND);
       // Nothing is read for the people, and nothing is written, until the name matches.
       if (!sameName(input.confirmName, confirmNameOf(teamSnap.data(), teamId))) {
         return flowFail(400, "confirmation_mismatch", "Type the team name exactly to confirm.");

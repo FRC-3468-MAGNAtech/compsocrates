@@ -49,7 +49,8 @@ export function VerifyAdminsPanel() {
       const res = await membershipApi.listAdmins(program, id);
       setAdmins(res.admins);
       setConfirmName(res.confirmName);
-      setLoadedFor(id);
+      // The team the server resolved (a join code can differ from the document id): the verify step and the refresh use it.
+      setLoadedFor(res.teamId);
       setTicked(new Set());
       setTyped("");
     } catch (err) {

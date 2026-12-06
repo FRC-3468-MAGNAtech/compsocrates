@@ -90,7 +90,7 @@ export const membershipApi = {
   leave: (program: ProgramId, teamId: string) => post<{ activeTeamId: string | null }>("/api/team/leave", { program, teamId }),
   remove: (program: ProgramId, input: { teamId: string; uid: string }) => post("/api/team/member/remove", { program, ...input }),
   access: (program: ProgramId, input: { teamId: string; uid: string; changes: { primaryRole?: string; secondaryRoles?: string[]; isAdmin?: boolean } }) => post("/api/team/member/access", { program, ...input }),
-  listAdmins: (program: ProgramId, teamId: string) => post<{ confirmName: string; admins: AdminToVerifyRow[] }>("/api/platform/verify-admins", { action: "list", program, teamId }),
+  listAdmins: (program: ProgramId, teamId: string) => post<{ teamId: string; confirmName: string; admins: AdminToVerifyRow[] }>("/api/platform/verify-admins", { action: "list", program, teamId }),
   verifyAdmins: (program: ProgramId, input: { teamId: string; uids: string[]; confirmName: string }) =>
     post<{ verified: string[]; alreadyVerified: string[]; skipped: { uid: string; reason: string }[] }>("/api/platform/verify-admins", { action: "verify", program, ...input }),
 };
