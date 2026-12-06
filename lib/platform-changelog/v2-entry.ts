@@ -80,7 +80,7 @@ export const V2_ITEMS: readonly V2Item[] = [
 
   // --- REMOVED (5) --- (a removed item's proof is the file that shows the current state; the removal itself is proved by absence, see vault/CHANGELOG_V2_RESULTS)
   item("removed", BOTH, `Profile Pictures: uploads are not available in this release`, "lib/avatar/settings.ts"),
-  item("removed", BOTH, `Team Creation: teams can't be created directly. FRC teams apply and are approved, and FTC teams join an existing team with a code`, "lib/team-setup.ts"),
+  item("removed", BOTH, `Team Creation: teams can't be created directly in either program. A new team applies and is approved by the platform owner, and people then join an existing team with its code`, "lib/team-setup.ts"),
   item("removed", BOTH, `Account Settings: Change Email, Delete Account, Leave Team, and Cookie Preferences are not in this release`, "app/(app)/[program]/account/page.tsx"),
   item("removed", BOTH, `Admin Panel: the Blue Alliance key page and the Default Dashboard, Simulated Date/Time, and Owner User Management cards are gone`),
   item("removed", BOTH, `Themes: your saved theme resets to Team Colors. Pick another in Account Settings`, "lib/themes.ts"),
