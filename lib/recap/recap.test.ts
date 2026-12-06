@@ -318,3 +318,76 @@ describe("planRecaps", () => {
     expect(findRecap(out.recaps, "2026nope", "tba")).toBeNull();
   });
 });
+
+describe("planRecaps: forms and judging (T-112)", () => {
+  const tz = "America/Detroit";
+  const events = [
+    { key: "2026miket", dateStart: "2026-03-05", dateEnd: "2026-03-07", timezone: tz },
+    { key: "2026mimid", dateStart: "2026-04-08", dateEnd: "2026-04-10", timezone: tz },
+    { key: "2026miwmi", dateStart: "2026-06-18", dateEnd: "2026-06-20", timezone: tz },
+  ];
+  const info = (k: string) => {
+    const e = events.find((x) => x.key === k);
+    return e ? { dateStart: e.dateStart, dateEnd: e.dateEnd, timezone: tz } : null;
+  };
+  const plan = (over: Partial<RecapPlanInput> = {}) =>
+    planRecaps({
+      uid: ME,
+      keyShape: "tba",
+      entries: [],
+      sessions: [],
+      assignedEventKeys: [],
+      assignedMatchesByKey: new Map(),
+      eventInfo: info,
+      eventName: (k) => `Name ${k}`,
+      now: new Date("2026-06-01T12:00:00Z"),
+      judgingEvents: events,
+      awardLabel: (id) => id.toUpperCase(),
+      ...over,
+    });
+  const mine = (id: string, iso: string, awards: string[] = []) => card({ id, createdByUid: ME, updatedByUid: ME, createdAt: Date.parse(iso), updatedAt: Date.parse(iso), awards });
+
+  it("gives a judge with no other fact a recap of the event the cards belong to (and holds back one still to come)", () => {
+    const out = plan({
+      judgeCards: [mine("a", "2026-03-06T17:00:00Z", ["impact"]), mine("b", "2026-03-20T17:00:00Z", ["innovate"]), mine("c", "2026-06-10T17:00:00Z")],
+    });
+    expect(out.recaps.map((r) => [r.eventKey, r.parts.map((p) => p.id)])).toEqual([
+      ["2026mimid", ["judging"]],
+      ["2026miket", ["judging"]],
+    ]);
+    expect(out.recaps.find((r) => r.eventKey === "2026miket")?.parts[0].items).toEqual(["IMPACT"]);
+    expect(out.pending).toEqual([{ eventKey: "2026miwmi", name: "Name 2026miwmi" }]);
+  });
+
+  it("counts a card once, in the one event it belongs to", () => {
+    const out = plan({ judgeCards: [mine("a", "2026-03-20T17:00:00Z")] });
+    expect(out.recaps.map((r) => r.eventKey)).toEqual(["2026mimid"]);
+  });
+
+  it("shows nothing for cards by someone else, or outside every event", () => {
+    const out = plan({ judgeCards: [card({ id: "x", createdAt: Date.parse("2026-03-06T17:00:00Z"), updatedAt: Date.parse("2026-03-06T17:00:00Z") }), mine("late", "2026-07-15T17:00:00Z")] });
+    expect(out.recaps).toEqual([]);
+    expect(out.pending).toEqual([]);
+  });
+
+  it("adds the form screens only when form entries are passed, labelled by the caller", () => {
+    const withoutForms = plan({ entries: [entry({})] });
+    expect(withoutForms.recaps[0].parts.map((p) => p.id)).toEqual(["scouting"]);
+    const withForms = plan({
+      entries: [entry({})],
+      formEntries: [formEntry({ id: "f1", formId: "pit" }), formEntry({ id: "f2", formId: "pit", teamNumber: 33 }), formEntry({ id: "f3", formId: "drive", uid: OTHER })],
+      formLabel: (e) => (e.formId === "pit" ? "Pit Scout" : e.formId),
+    });
+    expect(withForms.recaps[0].parts.map((p) => p.id)).toEqual(["scouting", "form:pit"]);
+    expect(withForms.recaps[0].parts[1]).toMatchObject({ title: "Pit Scout", headline: "You filled in Pit Scout 2 times." });
+  });
+
+  it("makes a person with only form entries at an event appear when the entries are passed", () => {
+    expect(plan({ formEntries: [formEntry({})] }).recaps.map((r) => r.eventKey)).toEqual(["2026miket"]);
+    expect(plan({}).recaps).toEqual([]);
+  });
+
+  it("with no Judge Book cards it adds no candidate events", () => {
+    expect(plan({ judgeCards: [] })).toEqual({ recaps: [], pending: [] });
+  });
+});

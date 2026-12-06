@@ -16,9 +16,14 @@ export function RecapList({ state }: { state: MyRecaps }) {
       </GlassPanel>
     );
   }
-  const { recaps, pending } = state;
+  const { recaps, pending, notes } = state;
   return (
     <div className="flex flex-col gap-5">
+      {notes.length > 0 && (
+        <p role="status" data-testid="recap-notes" className="text-xs text-[var(--muted-foreground)]">
+          {notes.join(" ")}
+        </p>
+      )}
       {recaps.length === 0 ? (
         <GlassPanel data-testid="recap-empty" className="py-10 text-center text-sm text-[var(--muted-foreground)]">
           No recap yet. One opens when an event you took part in has ended.
@@ -40,6 +45,11 @@ export function RecapList({ state }: { state: MyRecaps }) {
             </li>
           ))}
         </ul>
+      )}
+      {recaps.length > 0 && (
+        <p data-testid="recap-forms-hint" className="text-xs text-[var(--muted-foreground)]">
+          Screens for the forms you filled in are added when you open a recap.
+        </p>
       )}
       {pending.length > 0 && (
         <p data-testid="recap-pending" className="text-xs text-[var(--muted-foreground)]">

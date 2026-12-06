@@ -15,7 +15,8 @@ export default function RecapStoryPage() {
   const params = useParams<{ eventKey: string }>();
   const { user, profile } = useAuth();
   const { event } = useProgramConfig();
-  const state = useMyRecaps(user?.uid ?? null, profile?.teamId || null);
+  // The story is the one place the team's form entries are read (T-112): the list stays free of that read.
+  const state = useMyRecaps(user?.uid ?? null, profile?.teamId || null, { withForms: true });
   if (state.status === "loading") return <GlassSkeletonGrid />;
   const recap = state.eligible ? findRecap(state.recaps, decodeURIComponent(params.eventKey), event.keyShape) : null;
   if (!recap) {
@@ -29,5 +30,14 @@ export default function RecapStoryPage() {
       </GlassPanel>
     );
   }
-  return <RecapStory eventName={recap.name} parts={recap.parts} closeHref="/recap" />;
+  return (
+    <div className="flex flex-col gap-3">
+      {state.notes.length > 0 && (
+        <p role="status" data-testid="recap-notes" className="mx-auto max-w-xl text-xs text-[var(--muted-foreground)]">
+          {state.notes.join(" ")}
+        </p>
+      )}
+      <RecapStory eventName={recap.name} parts={recap.parts} closeHref="/recap" />
+    </div>
+  );
 }

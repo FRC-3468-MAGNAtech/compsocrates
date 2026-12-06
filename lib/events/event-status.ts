@@ -12,7 +12,7 @@ import { resolveEventTimeZone } from "@/lib/events/event-timezone";
 export type EventStatusInput = Pick<EventInfo, "dateStart" | "dateEnd"> & { timezone?: string | null; country?: string | null; stateProv?: string | null };
 
 /** Calendar date (YYYY-MM-DD) of `now` in the event's own timezone, falling back to the viewer's local timezone. */
-function calendarDay(now: Date, timeZone?: string | null): string {
+export function calendarDay(now: Date, timeZone?: string | null): string {
   if (timeZone) {
     try {
       // en-CA formats as YYYY-MM-DD.

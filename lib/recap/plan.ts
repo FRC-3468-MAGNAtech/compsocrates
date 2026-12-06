@@ -1,8 +1,11 @@
 import { canonicalEventKey, seasonOfEventKey, type EventKeyShape } from "@/lib/events/event-key";
+import type { FormEntry } from "@/lib/form-entries-model";
+import type { JudgeBookCard } from "@/lib/judge-book/model";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import { isRecapAvailable, type RecapEvent } from "@/lib/recap/availability";
 import { buildRecapFacts } from "@/lib/recap/facts";
+import { inJudgingWindow, judgingWindows, type JudgingEvent } from "@/lib/recap/judging";
 import { recapParts, type RecapPart } from "@/lib/recap/model";
 
 // T-093: the events a person has a recap for. Pure: the hook passes what the app already loaded. A recap is NOT stored: this list is "every event
@@ -26,6 +29,15 @@ export type RecapPlanInput = {
   /** A team's own recap date for an event (a later build), or null. */
   recapDate?: (key: string) => string | null;
   now: Date | number;
+  /** T-112: the person's team-wide form entries (read only on the story page; absent on the list, which then shows no form screens). */
+  formEntries?: readonly FormEntry[];
+  /** The form's display name for a form entry. */
+  formLabel?: (entry: FormEntry) => string;
+  /** T-112: the team's Judge Book cards and the award names. */
+  judgeCards?: readonly JudgeBookCard[];
+  awardLabel?: (id: string) => string;
+  /** T-112: the team's dated events (any the app knows), which decide what event a Judge Book card belongs to (`lib/recap/judging.ts`). A judge with no other fact at an event still gets its recap from here. */
+  judgingEvents?: readonly JudgingEvent[];
 };
 
 export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pending: PendingRecap[] } {
@@ -36,6 +48,12 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
   for (const s of input.sessions) if (s.uid === uid && s.eventCode) keys.add(canon(s.eventCode));
   const assigned = [...new Set(input.assignedEventKeys.map(canon))];
   for (const key of assigned) keys.add(key);
+  // Forms (story page only): an event where the person filled a form counts even with no scouting or assignment there.
+  for (const f of input.formEntries ?? []) if (f.uid === uid && !f.excluded && f.eventCode) keys.add(canon(f.eventCode));
+  // Judging: every dated event is a candidate; one with no fact for the person yields no part and is dropped below.
+  const windows = judgingWindows(input.judgingEvents ?? [], keyShape);
+  const judgeCards = input.judgeCards ?? [];
+  if (judgeCards.length > 0) for (const key of windows.keys()) keys.add(key);
   keys.delete("");
 
   const recaps: RecapListItem[] = [];
@@ -49,14 +67,15 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
         keyShape,
         entries: input.entries,
         sessions: input.sessions,
-        // Forms and judging are not read yet (a listener per form type and the Judge Book document: the read-cost note comes first), so those screens are absent for now.
-        formEntries: [],
-        judgeCards: [],
+        // Forms are read only on the story page (T-112, the read-cost report), so the list passes none; the Judge Book is one document and is always passed.
+        formEntries: input.formEntries ?? [],
+        judgeCards,
+        inJudgingWindow: (ms) => inJudgingWindow(windows.get(eventKey), ms),
         assigned: assigned.includes(eventKey),
         assignedMatches: input.assignedMatchesByKey.get(eventKey) ?? 0,
         assignedEventKeysInSeason: assigned.filter((k) => seasonOfEventKey(keyShape, k) === season),
-        formLabel: (e) => e.formType,
-        awardLabel: (id) => id,
+        formLabel: input.formLabel ?? ((e) => e.formType),
+        awardLabel: input.awardLabel ?? ((id) => id),
       }),
     );
     if (parts.length === 0) continue;

@@ -30,7 +30,7 @@ describe("RecapStory (T-093)", () => {
 });
 
 describe("RecapList (T-093)", () => {
-  const ready = (over: Partial<Extract<MyRecaps, { status: "ready" }>>): MyRecaps => ({ status: "ready", eligible: true, recaps: [], pending: [], ...over });
+  const ready = (over: Partial<Extract<MyRecaps, { status: "ready" }>>): MyRecaps => ({ status: "ready", eligible: true, recaps: [], pending: [], notes: [], ...over });
 
   it("links each finished event to its story and lists the ones still running", () => {
     const out = html(<RecapList state={ready({ recaps: [{ eventKey: "2026miket", name: "Detroit Regional 2026", parts, dateEnd: "2026-03-07" }], pending: [{ eventKey: "2026mimid", name: "Midland 2026" }] })} />);

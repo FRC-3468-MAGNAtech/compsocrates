@@ -24,6 +24,8 @@ export type RecapFactsInput = {
   judgeCards: readonly JudgeBookCard[];
   /** Epoch ms. A card counts when it was written (or edited) inside the window; either end may be left open. **Unverified as a choice:** the owner has not said what window a judge's recap covers. */
   judgingWindow?: { fromMs?: number; toMs?: number };
+  /** T-112: replaces `judgingWindow` when given: whether a card time belongs to THIS event (`inJudgingWindow` of `lib/recap/judging.ts`). An event with no judging window passes `() => false`. */
+  inJudgingWindow?: (ms: number) => boolean;
   /** Match slots the person was given at this event (published assignments), and whether any assignment (slot, pit, team strategy) puts them here. */
   assignedMatches: number;
   assigned: boolean;
@@ -104,7 +106,7 @@ export function buildRecapFacts(input: RecapFactsInput): RecapFacts {
 
   // Judging: Judge Book cards the person wrote, or edited (an edit that is not the card's creation), inside the window.
   const { fromMs = -Infinity, toMs = Infinity } = input.judgingWindow ?? {};
-  const inWindow = (ms: number) => ms >= fromMs && ms <= toMs;
+  const inWindow = input.inJudgingWindow ?? ((ms: number) => ms >= fromMs && ms <= toMs);
   const written = input.judgeCards.filter((c) => c.createdByUid === uid && inWindow(c.createdAt));
   const edited = input.judgeCards.filter((c) => c.updatedByUid === uid && c.updatedAt !== c.createdAt && inWindow(c.updatedAt) && !written.includes(c));
   const touched = [...written, ...edited];
