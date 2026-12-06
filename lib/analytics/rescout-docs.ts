@@ -24,3 +24,17 @@ export function entryGameDoc(entry: ScoutEntry, programPlugins: ProgramGamePlugi
   const rebuilt = plugin ? plugin.valuesToDoc(entryValues(entry)) : null;
   return plugin && rebuilt ? { doc: rebuilt, plugin } : null;
 }
+
+/**
+ * T-007: the document a prediction runs on. A document the default program's adapter built already carries the team number and the practice markers; one the plugin
+ * rebuilt from the entry's values has only the game's fields, so the entry's team number and practice mode are added (what `buildTacticalPrediction` filters on).
+ */
+export function entryPredictionDoc(entry: ScoutEntry, programPlugins: ProgramGamePlugins = []): EntryGameDoc | null {
+  const found = entryGameDoc(entry, programPlugins);
+  if (!found || entryToDoc(entry)) return found;
+  const practice = entry.source !== "event";
+  return {
+    plugin: found.plugin,
+    doc: { ...found.doc, teamNumber: String(entry.teamNumber), matchType: entry.matchType.toLowerCase(), ...(practice ? { isPracticeScouting: true, practiceMode: entry.mode ?? "trial" } : {}) },
+  };
+}

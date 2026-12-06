@@ -191,6 +191,12 @@ export const BIOBUZZ_CONFIG = {
     ],
   },
 
+  /**
+   * T-007: Match Prediction. No starting position is recorded and no points scale for a role has been chosen, so Start and Role are off; the success measure is
+   * the Endgame Park share ("Park %"). Hive, Flower and Garden are alliance objectives (`allianceRoles`): the page shows them per alliance, not in a robot's estimate.
+   */
+  prediction: { startingPosition: false, role: false, success: { label: "Park %", fieldKeys: ["endgamePark"] } },
+
   /** The sister app's practice difficulty cut-offs (`lib/difficulty.ts`): an alliance scoring up to 40 is easy, up to 79 medium. */
   thresholds: { difficulty: { easyMax: 40, mediumMax: 79 } },
   strings: {

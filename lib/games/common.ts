@@ -17,6 +17,7 @@ import type {
   RescoutDiff,
   RescoutField,
   TacticalPrediction,
+  PredictionShape,
   VerificationMetric,
   VerificationResult,
 } from "@/lib/games/types";
@@ -100,11 +101,20 @@ export function compareScoutToLead(
 // Prediction (predictionEngine.ts)
 // ---------------------------------------------------------------------------------------------------------------------
 
-function sourceMatches(doc: CsDoc, source: PredictionSource): boolean {
+/** What the page shows for a game whose plugin names no `predictionShape`: REBUILT's start, role and "Climb %", no alliance objectives. */
+export const DEFAULT_PREDICTION_SHAPE: PredictionShape = { startingPosition: true, role: true, successLabel: "Climb %", objectives: [] };
+
+export function sourceMatches(doc: CsDoc, source: PredictionSource): boolean {
   const isPractice = Boolean(doc.isPracticeScouting || doc.practiceMode || doc.matchType === "practice");
   if (source === "official") return !isPractice;
   if (source === "practice") return isPractice;
   return true;
+}
+
+/** The estimate the page shows: mean and the confidence percentile averaged (just the value for one row). */
+export function conservativeEstimateOf(scores: number[], confidence: ConfidenceTier): number {
+  const average = scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length : 0;
+  return Math.round((average + percentile(scores, confidence)) / (scores.length > 1 ? 2 : 1));
 }
 
 function percentile(values: number[], confidence: ConfidenceTier): number {
@@ -129,8 +139,7 @@ export function buildTacticalPrediction(
   const climbRows = rows.filter((doc) => Boolean(autoClimbed(doc) || statusOf(doc)));
   const successPattern = new RegExp(PREDICTION.climbSuccessStatusPattern, "i");
   const climbSuccesses = climbRows.filter((doc) => autoClimbed(doc) || successPattern.test(statusOf(doc))).length;
-  const average = scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length : 0;
-  const conservativeEstimate = Math.round((average + percentile(scores, confidenceTier)) / (scores.length > 1 ? 2 : 1));
+  const conservativeEstimate = conservativeEstimateOf(scores, confidenceTier);
   const role: TacticalPrediction["role"] =
     conservativeEstimate >= PREDICTION.offenseMinPoints
       ? "Offense"

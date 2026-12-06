@@ -86,6 +86,19 @@ export type GameFlagRules = {
   zeroMainScoring: { label: string; detail: string };
 };
 
+/**
+ * What Match Prediction shows for a game (T-007). Absent: REBUILT's behavior (a starting position, a role from a points cut-off, "Climb %" from the
+ * endgame status). Present: only what the game records. A game with `allianceRoles` also gets one "alliance objectives" line per role.
+ */
+export type GamePrediction = {
+  /** The game records a starting position (the Start column). */
+  startingPosition: boolean;
+  /** Offense / Feeder / Defense is meaningful for the game (the Role column). It needs a points scale, so a game without one leaves it off. */
+  role: boolean;
+  /** A yes/no success measure shown as a percent: its label and the toggle keys (any one on is a success; a field never stored counts as off). Null: none. */
+  success: { label: string; fieldKeys: readonly string[] } | null;
+};
+
 /** What every game has, whichever way its plugin and form are made. */
 export type GameBase<Id extends string = GameId> = {
   /** The id of a game of the default program is a `GameId`; another program's games name their own id type. */
@@ -108,6 +121,8 @@ export type GameBase<Id extends string = GameId> = {
   rescoutFields: readonly RescoutFieldSpec[];
   /** The metrics and pass share of the lead-versus-junior verification. Absent: the shared defaults (`DEFAULT_VERIFICATION_METRICS`, which name REBUILT's fields). */
   verification?: GameVerification;
+  /** What Match Prediction shows (T-007). Absent: the shared REBUILT-shaped behavior. */
+  prediction?: GamePrediction;
   /** Alliance-score cut-offs CS's practice flow uses to label a match easy / medium / hard (`practice-scouting scoreToDifficulty`). */
   thresholds: { difficulty: { easyMax: number; mediumMax: number } };
   /** Strings the generated form shows. */
