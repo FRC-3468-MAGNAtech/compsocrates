@@ -194,6 +194,11 @@ export type ProgramConfig = {
   membership: ProgramMembership;
   /** Account deletion: this program's own person-data entries (`lib/deletion/registry.ts`). Data only. */
   deletion: { readonly entries: readonly RegistryEntry[] };
+  /**
+   * The Judge Book's awards: groups of awards, each with a stable id (stored on cards, never renamed) and a label. The book shows one section per award and a card
+   * can be filed under several. Adding an award is data only. Data only.
+   */
+  judgeBook: { readonly groups: readonly { readonly id: string; readonly label: string; readonly awards: readonly { readonly id: string; readonly label: string }[] }[] };
 };
 
 /**

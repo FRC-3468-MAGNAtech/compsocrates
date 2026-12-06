@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { FRC_PROGRAM } from "@/config/programs/frc";
+import { FTC_PROGRAM } from "@/config/programs/ftc";
 import {
+  awardLabel,
+  awardListProblems,
+  cardToDraft,
+  layoutByAward,
+  normalizeAwards,
   addCardsToRaw,
   buildCardPatch,
   buildNewCards,
@@ -117,7 +124,7 @@ describe("search and image urls", () => {
 
 describe("drafts", () => {
   it("cleanDrafts trims and drops blank questions", () => {
-    expect(cleanDrafts([{ prompt: " a ", answer: " b ", imageUrl: " c " }, { prompt: "  ", answer: "x", imageUrl: "" }])).toEqual([{ prompt: "a", answer: "b", imageUrl: "c" }]);
+    expect(cleanDrafts([{ prompt: " a ", answer: " b ", imageUrl: " c " }, { prompt: "  ", answer: "x", imageUrl: "" }])).toEqual([{ prompt: "a", answer: "b", imageUrl: "c", awards: [] }]);
   });
   it("parseMultiDraft reads question | answer | image per line", () => {
     expect(parseMultiDraft("Member count | 34 students | https://x/y.png\r\n\nBuild season length | 8 weeks\nJust a question")).toEqual([
@@ -159,6 +166,7 @@ describe("building cards", () => {
         prompt: "Q",
         answer: "A",
         imageUrl: "",
+        awards: [],
         createdAt: NOW,
         updatedAt: NOW,
         createdByUid: "u1",
@@ -178,6 +186,7 @@ describe("building cards", () => {
       prompt: "Q",
       answer: "A",
       imageUrl: "u",
+      awards: [],
       updatedAt: NOW,
       updatedByUid: "u1",
       updatedByName: "Ada",
@@ -214,7 +223,7 @@ describe("writes on the raw team-doc array keep what they don't know (D10)", () 
     const patch = buildCardPatch({ prompt: "A2", answer: "2", imageUrl: "" }, actor, NOW)!;
     const { rows, found } = updateCardInRaw(raw, "a", patch);
     expect(found).toBe(true);
-    expect(rows[0]).toEqual({ id: "a", prompt: "A2", answer: "2", imageUrl: "", updatedAt: NOW, createdAt: 1, pinned: true, updatedByUid: "u1", updatedByName: "Ada" });
+    expect(rows[0]).toEqual({ id: "a", prompt: "A2", answer: "2", imageUrl: "", awards: [], updatedAt: NOW, createdAt: 1, pinned: true, updatedByUid: "u1", updatedByName: "Ada" });
     expect(rows.slice(1)).toEqual(raw.slice(1));
   });
   it("update reports a row that is gone", () => {
@@ -227,5 +236,78 @@ describe("writes on the raw team-doc array keep what they don't know (D10)", () 
     expect(removeCardFromRaw(raw, "a")).toEqual(raw.slice(1));
     expect(removeCardFromRaw(raw, "nope")).toEqual(raw);
     expect(removeCardFromRaw(undefined, "a")).toEqual([]);
+  });
+});
+
+describe("awards on a card", () => {
+  it("normalizeAwards keeps strings, trimmed, once each, in order; anything else is empty", () => {
+    expect(normalizeAwards([" quality ", "quality", "", 7, null, "imagery"])).toEqual(["quality", "imagery"]);
+    expect(normalizeAwards("quality")).toEqual([]);
+    expect(normalizeAwards(undefined)).toEqual([]);
+  });
+  it("a stored row reads its awards, an old row has none", () => {
+    expect(normalizeJudgeBookCard({ id: "a", prompt: "p", awards: ["quality", "bad", "quality"] })!.awards).toEqual(["quality", "bad"]);
+    expect(normalizeJudgeBookCard({ id: "a", prompt: "p" })!.awards).toEqual([]);
+  });
+  it("a new card, an edit and the stored row carry the awards; an unknown id is kept", () => {
+    const card = buildNewCards([{ prompt: "Q", answer: "", imageUrl: "", awards: ["quality", "gone-award"] }], actor, NOW, () => "n1")[0];
+    expect(card.awards).toEqual(["quality", "gone-award"]);
+    expect(toCardPayload(card)).toMatchObject({ awards: ["quality", "gone-award"] });
+    const patch = buildCardPatch({ prompt: "Q", answer: "", imageUrl: "", awards: ["imagery"] }, actor, NOW)!;
+    expect(patch.awards).toEqual(["imagery"]);
+    const { rows } = updateCardInRaw([toCardPayload(card)], "n1", patch);
+    expect((rows[0] as { awards: string[] }).awards).toEqual(["imagery"]);
+  });
+  it("cardToDraft and emptyDraft carry the awards", () => {
+    expect(cardToDraft({ prompt: "p", answer: "a", imageUrl: "", awards: ["x"] }).awards).toEqual(["x"]);
+    expect(cardToDraft({ prompt: "p", answer: "a", imageUrl: "" }).awards).toEqual([]);
+  });
+});
+
+describe("layoutByAward", () => {
+  const groups = [
+    { id: "g1", label: "One", awards: [{ id: "a", label: "A" }, { id: "b", label: "B" }] },
+    { id: "g2", label: "Two", awards: [{ id: "c", label: "C" }] },
+  ];
+  const mk = (id: string, awards: string[]) => normalizeJudgeBookCard({ id, prompt: id, awards })!;
+  const cards = [mk("x", ["a", "c"]), mk("y", []), mk("z", ["b", "old"]), mk("w", ["a"])];
+
+  it("lists every configured award in config order, a card under each of its awards, in the order given", () => {
+    const layout = layoutByAward(cards, groups);
+    expect(layout.groups.map((g) => [g.id, g.awards.map((a) => [a.id, a.cards.map((c) => c.id)])])).toEqual([
+      ["g1", [["a", ["x", "w"]], ["b", ["z"]]]],
+      ["g2", [["c", ["x"]]]],
+    ]);
+  });
+  it("puts cards without an award under Unassigned and unknown ids under Other, so nothing disappears", () => {
+    const layout = layoutByAward(cards, groups);
+    expect(layout.unassigned.map((c) => c.id)).toEqual(["y"]);
+    expect(layout.other.map((s) => [s.id, s.cards.map((c) => c.id)])).toEqual([["old", ["z"]]]);
+  });
+  it("an empty book still lists the empty awards", () => {
+    const layout = layoutByAward([], groups);
+    expect(layout.groups.flatMap((g) => g.awards).every((a) => a.cards.length === 0)).toBe(true);
+    expect(layout.unassigned).toEqual([]);
+  });
+  it("awardLabel reads the label, an unknown id reads as itself", () => {
+    expect(awardLabel(groups, "b")).toBe("B");
+    expect(awardLabel(groups, "zzz")).toBe("zzz");
+  });
+});
+
+describe("each program's award list", () => {
+  it.each([["frc", FRC_PROGRAM], ["ftc", FTC_PROGRAM]] as const)("%s has a sound list (unique ids, no empty group)", (_name, program) => {
+    expect(program.judgeBook.groups.length).toBeGreaterThan(0);
+    expect(awardListProblems(program.judgeBook.groups)).toEqual([]);
+  });
+  it("awardListProblems reports an empty group, a repeated id and a missing label", () => {
+    expect(awardListProblems([{ id: "g", label: "G", awards: [] }])).toEqual(['group "g" has no awards']);
+    expect(awardListProblems([{ id: "g", label: "G", awards: [{ id: "a", label: "A" }, { id: "a", label: "A2" }] }])).toEqual(['award id "a" is used twice']);
+    expect(awardListProblems([{ id: "g", label: "G", awards: [{ id: "a", label: "" }] }])).toEqual(['an award in "g" needs an id and a label']);
+  });
+  it("FRC lists the owner's 17 awards and FTC its 11", () => {
+    const count = (p: typeof FRC_PROGRAM) => p.judgeBook.groups.reduce((n, g) => n + g.awards.length, 0);
+    expect(count(FRC_PROGRAM)).toBe(17);
+    expect(count(FTC_PROGRAM)).toBe(11);
   });
 });

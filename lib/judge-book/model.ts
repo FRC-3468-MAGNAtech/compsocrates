@@ -15,6 +15,8 @@ export type JudgeBookCard = {
   answer: string;
   /** "" when the card has no image. */
   imageUrl: string;
+  /** Ids of the awards this card is filed under (the program's `judgeBook` config lists them). Empty: the card is "Unassigned". An id the config no longer has is kept as stored. */
+  awards: string[];
   /** Epoch milliseconds (CS stores plain numbers). */
   createdAt: number;
   updatedAt: number;
@@ -26,12 +28,12 @@ export type JudgeBookCard = {
 };
 
 /** What the create and edit forms hold. */
-export type CardDraft = { prompt: string; answer: string; imageUrl: string };
+export type CardDraft = { prompt: string; answer: string; imageUrl: string; awards?: readonly string[] };
 
 export type Actor = { uid: string; name: string; teamId: string };
 
 /** The fields an edit changes. Everything else on the stored row is left as it was. */
-export type CardPatch = Pick<JudgeBookCard, "prompt" | "answer" | "imageUrl" | "updatedAt" | "updatedByUid" | "updatedByName">;
+export type CardPatch = Pick<JudgeBookCard, "prompt" | "answer" | "imageUrl" | "awards" | "updatedAt" | "updatedByUid" | "updatedByName">;
 
 /** The key CS's `formAccessOverrides` uses to grant a member edit rights on the Judge Book. */
 export const JUDGE_BOOK_EDIT_KEY = "judge-book-edit";
@@ -39,13 +41,25 @@ export const JUDGE_BOOK_EDIT_KEY = "judge-book-edit";
 /** Roles that may edit without a grant. CS also treats a legacy `coach` role as `team-coach`; the profile already holds the canonical id. */
 const EDITOR_ROLES: readonly RoleId[] = ["team-coach", "team-mentor", "judge-awards"];
 
-export const emptyDraft = (): CardDraft => ({ prompt: "", answer: "", imageUrl: "" });
+export const emptyDraft = (): CardDraft => ({ prompt: "", answer: "", imageUrl: "", awards: [] });
 
-export const cardToDraft = (card: Pick<JudgeBookCard, "prompt" | "answer" | "imageUrl">): CardDraft => ({
+export const cardToDraft = (card: Pick<JudgeBookCard, "prompt" | "answer" | "imageUrl"> & { awards?: readonly string[] }): CardDraft => ({
   prompt: card.prompt,
   answer: card.answer,
   imageUrl: card.imageUrl,
+  awards: [...(card.awards ?? [])],
 });
+
+/** A stored or typed awards value to a clean id list: strings only, trimmed, no blanks, no repeats, order kept. Anything else is an empty list. */
+export function normalizeAwards(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const item of value) {
+    const id = typeof item === "string" ? item.trim() : "";
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
 
 function positiveNumber(value: unknown): number {
   const n = Number(value || 0);
@@ -70,6 +84,7 @@ export function normalizeJudgeBookCard(value: unknown, source: JudgeBookSource =
     prompt,
     answer: String(row.answer || ""),
     imageUrl: String(row.imageUrl || ""),
+    awards: normalizeAwards(row.awards),
     createdAt: createdAt || now,
     updatedAt: updatedAt || now,
     createdByUid: String(row.createdByUid || ""),
@@ -151,7 +166,7 @@ export function newJudgeBookId(now: number = Date.now(), random: () => number = 
 /** Trims each draft and drops the ones without a question/title. */
 export function cleanDrafts(rows: readonly CardDraft[]): CardDraft[] {
   return rows
-    .map((row) => ({ prompt: row.prompt.trim(), answer: row.answer.trim(), imageUrl: row.imageUrl.trim() }))
+    .map((row) => ({ prompt: row.prompt.trim(), answer: row.answer.trim(), imageUrl: row.imageUrl.trim(), awards: normalizeAwards(row.awards) }))
     .filter((row) => row.prompt.length > 0);
 }
 
@@ -201,6 +216,7 @@ export function buildNewCards(drafts: readonly CardDraft[], actor: Actor, now: n
     prompt: draft.prompt,
     answer: draft.answer,
     imageUrl: draft.imageUrl,
+    awards: normalizeAwards(draft.awards),
     createdAt: now,
     updatedAt: now,
     createdByUid: actor.uid,
@@ -219,6 +235,7 @@ export function buildCardPatch(draft: CardDraft, actor: Pick<Actor, "uid" | "nam
     prompt,
     answer: draft.answer.trim(),
     imageUrl: draft.imageUrl.trim(),
+    awards: normalizeAwards(draft.awards),
     updatedAt: now,
     updatedByUid: actor.uid,
     updatedByName: actor.name || "Unknown",
@@ -233,6 +250,7 @@ export function toCardPayload(card: JudgeBookCard): Record<string, unknown> {
     prompt: card.prompt,
     answer: card.answer,
     imageUrl: card.imageUrl || "",
+    awards: normalizeAwards(card.awards),
     createdAt: card.createdAt,
     updatedAt: card.updatedAt,
     createdByUid: card.createdByUid || "",
@@ -266,4 +284,71 @@ export function updateCardInRaw(raw: unknown, id: string, patch: CardPatch): { r
 
 export function removeCardFromRaw(raw: unknown, id: string): unknown[] {
   return (Array.isArray(raw) ? raw : []).filter((row) => rowId(row) !== id);
+}
+
+// --- Awards: the book's sections ----------------------------------------------------------------------------------------
+
+/** The shape of a program's award list (`ProgramConfig.judgeBook.groups`): groups of awards, each award with a stable id and a label. */
+export type AwardGroup = { readonly id: string; readonly label: string; readonly awards: readonly { readonly id: string; readonly label: string }[] };
+
+export type AwardSection = { id: string; label: string; cards: JudgeBookCard[] };
+export type AwardGroupSection = { id: string; label: string; awards: AwardSection[] };
+export type AwardLayout = {
+  /** The configured groups in config order; every configured award has a section (empty ones too), and a card sits in each section it is filed under. */
+  groups: AwardGroupSection[];
+  /** Cards filed under an award id the config does not have (for example one removed later), listed by id so nothing disappears. */
+  other: AwardSection[];
+  /** Cards with no award. */
+  unassigned: JudgeBookCard[];
+};
+
+/** Files `cards` (kept in the order given) under the configured awards. A card with several awards appears under each. */
+export function layoutByAward(cards: readonly JudgeBookCard[], groups: readonly AwardGroup[]): AwardLayout {
+  const known = new Set(groups.flatMap((group) => group.awards.map((award) => award.id)));
+  const unknown = new Map<string, JudgeBookCard[]>();
+  const unassigned: JudgeBookCard[] = [];
+  for (const card of cards) {
+    if (card.awards.length === 0) unassigned.push(card);
+    for (const id of card.awards) {
+      if (known.has(id)) continue;
+      unknown.set(id, [...(unknown.get(id) ?? []), card]);
+    }
+  }
+  return {
+    groups: groups.map((group) => ({
+      id: group.id,
+      label: group.label,
+      awards: group.awards.map((award) => ({ id: award.id, label: award.label, cards: cards.filter((card) => card.awards.includes(award.id)) })),
+    })),
+    other: [...unknown.entries()].map(([id, list]) => ({ id, label: id, cards: list })),
+    unassigned,
+  };
+}
+
+/** The label of an award id from the program's groups; an id the config no longer has reads as itself. */
+export function awardLabel(groups: readonly AwardGroup[], id: string): string {
+  for (const group of groups) {
+    const found = group.awards.find((award) => award.id === id);
+    if (found) return found.label;
+  }
+  return id;
+}
+
+/** Problems with an award list: an empty group, a missing id or label, a repeated id (ids are unique across the whole list). Empty when the list is sound. */
+export function awardListProblems(groups: readonly AwardGroup[]): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  const groupIds = new Set<string>();
+  for (const group of groups) {
+    if (!group.id || !group.label) problems.push(`group "${group.id}" needs an id and a label`);
+    if (groupIds.has(group.id)) problems.push(`group id "${group.id}" is used twice`);
+    groupIds.add(group.id);
+    if (group.awards.length === 0) problems.push(`group "${group.id}" has no awards`);
+    for (const award of group.awards) {
+      if (!award.id || !award.label) problems.push(`an award in "${group.id}" needs an id and a label`);
+      if (seen.has(award.id)) problems.push(`award id "${award.id}" is used twice`);
+      seen.add(award.id);
+    }
+  }
+  return problems;
 }

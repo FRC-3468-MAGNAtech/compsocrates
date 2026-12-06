@@ -4,6 +4,7 @@ import { FRC_DELETION_ENTRIES } from "@/data/cs/deletion-entries";
 import { BASE_METRIC_IDS } from "@/lib/achievements/metrics";
 import { PRACTICE_METRIC_IDS_BY_PROGRAM } from "@/lib/achievements/practice-game-metrics";
 import { DEFAULT_ROLE_ID } from "@/lib/roles";
+import { FRC_JUDGE_BOOK } from "./judge-book-awards";
 import { ADMIN_TAB_IDS, type ProgramConfig } from "./types";
 
 export const FRC_PROGRAM: ProgramConfig = {
@@ -49,6 +50,7 @@ export const FRC_PROGRAM: ProgramConfig = {
   multiTeam: false,
   // Memberships: CS's own user-document field names (`role`, `roles`, `isTeamAdmin`).
   deletion: { entries: FRC_DELETION_ENTRIES },
+  judgeBook: FRC_JUDGE_BOOK,
   membership: {
     defaultJoinRole: DEFAULT_ROLE_ID,
     userFields: { role: "role", roles: "roles", secondaryRoles: "secondaryRoles", isAdmin: "isTeamAdmin", isOwner: "isOwner" },

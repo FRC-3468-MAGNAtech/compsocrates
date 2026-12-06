@@ -5,6 +5,7 @@ import { BASE_METRIC_IDS } from "@/lib/achievements/metrics";
 import { PRACTICE_METRIC_IDS_BY_PROGRAM } from "@/lib/achievements/practice-game-metrics";
 import { FTC_DELETION_ENTRIES } from "@/lib/ftc/deletion-entries";
 import { DEFAULT_ROLE_ID } from "@/lib/roles";
+import { FTC_JUDGE_BOOK } from "./judge-book-awards";
 import type { ProgramConfig } from "./types";
 
 /** Pages only the other program has so far. They are hidden here (never greyed out); each one is planned. */
@@ -106,6 +107,7 @@ export const FTC_PROGRAM: ProgramConfig = {
   multiTeam: true,
   // Memberships: the program's own user-document field names (`primaryRole`, `isAdmin`, `fieldTeamIds`; no `roles` array).
   deletion: { entries: FTC_DELETION_ENTRIES },
+  judgeBook: FTC_JUDGE_BOOK,
   membership: {
     defaultJoinRole: DEFAULT_ROLE_ID,
     userFields: { role: "primaryRole", roles: null, secondaryRoles: "secondaryRoles", isAdmin: "isAdmin", isOwner: "isOwner", fieldTeamIds: "fieldTeamIds" },

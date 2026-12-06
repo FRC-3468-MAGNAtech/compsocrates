@@ -17,7 +17,7 @@ import { isConnectedIn } from "@/config/programs";
 export type Difference = { key: string; frc: string; ftc: string };
 
 /** Config parts that differ by construction and are compared as one value each. */
-const GROUPED = new Set(["membership", "deletion", "radar", "gameDifficulty", "readEstimate", "event.eventCopy"]);
+const GROUPED = new Set(["membership", "deletion", "radar", "gameDifficulty", "readEstimate", "event.eventCopy", "judgeBook"]);
 /** Config parts another key covers. */
 const SKIPPED = new Set(["id", "connection.paths", "unavailablePaths", "admin.tabs"]);
 

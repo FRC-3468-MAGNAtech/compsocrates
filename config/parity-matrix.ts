@@ -37,7 +37,8 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
 
   // ---- storage layout ----
   d("firestorePrefix", "FRC collections stay at the root of Firestore (untouched); FTC collections live under programs/ftc/."),
-  d("readEstimate", "The read estimate counts each program's own collection names (scouting vs scoutEntries)."),
+  d("judgeBook", "Each program's Judge Book award list is its own (FIRST's FRC awards and FTC awards differ); the book's screens are shared and read the list from config."),
+  d("readEstimate","The read estimate counts each program's own collection names (scouting vs scoutEntries)."),
   d("deletion", "Account deletion lists each program's own collections and fields."),
   d("membership", "How a membership maps onto each program's own user and team documents (field names, join requests, owner fields)."),
 
