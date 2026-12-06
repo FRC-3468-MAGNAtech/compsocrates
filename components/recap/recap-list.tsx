@@ -1,0 +1,51 @@
+"use client";
+
+import { Clapperboard } from "lucide-react";
+import Link from "@/components/program/link";
+import { GlassPanel } from "@/components/ui/glass-panel";
+import { GlassSkeletonGrid } from "@/components/ui/glass-skeleton";
+import type { MyRecaps } from "@/lib/recap/use-recap";
+
+/** The Recap page body, as plain props: your recaps, newest first (an event's recap stays here once it is over), and the events still running. */
+export function RecapList({ state }: { state: MyRecaps }) {
+  if (state.status === "loading") return <GlassSkeletonGrid />;
+  if (!state.eligible) {
+    return (
+      <GlassPanel data-testid="recap-ineligible" className="py-10 text-center text-sm text-[var(--muted-foreground)]">
+        Recaps are for team members with their own account. Join a team and take part in an event to get one.
+      </GlassPanel>
+    );
+  }
+  const { recaps, pending } = state;
+  return (
+    <div className="flex flex-col gap-5">
+      {recaps.length === 0 ? (
+        <GlassPanel data-testid="recap-empty" className="py-10 text-center text-sm text-[var(--muted-foreground)]">
+          No recap yet. One opens when an event you took part in has ended.
+        </GlassPanel>
+      ) : (
+        <ul className="flex flex-col gap-3" data-testid="recap-list">
+          {recaps.map((r) => (
+            <li key={r.eventKey}>
+              <Link href={`/recap/${encodeURIComponent(r.eventKey)}`} data-testid={`recap-link-${r.eventKey}`} className="glass-card flex min-h-11 items-center gap-3 p-4">
+                <Clapperboard className="h-5 w-5 shrink-0 text-[var(--muted-foreground)]" aria-hidden />
+                <span className="flex-1">
+                  <span className="block font-medium">{r.name}</span>
+                  <span className="block text-xs text-[var(--muted-foreground)]">
+                    {r.parts.length === 1 ? "1 screen" : `${r.parts.length} screens`}
+                    {r.dateEnd ? ` · ended ${r.dateEnd}` : ""}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {pending.length > 0 && (
+        <p data-testid="recap-pending" className="text-xs text-[var(--muted-foreground)]">
+          Opens when the event ends: {pending.map((p) => p.name).join(", ")}.
+        </p>
+      )}
+    </div>
+  );
+}

@@ -71,6 +71,7 @@ export const FTC_PROGRAM: ProgramConfig = {
       "/account",
       "/profile",
       "/achievements",
+      "/recap",
       "/credits",
       "/team-management",
       "/analytics",

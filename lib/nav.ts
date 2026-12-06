@@ -25,6 +25,7 @@ import {
   HandHelping,
   BookOpen,
   Award,
+  Clapperboard,
 } from "lucide-react";
 
 export type NavItem = {
@@ -58,6 +59,7 @@ export const mainNav: NavItem[] = [
   { id: "judge-book", href: "/judge-book", label: "Judge Book", icon: BookOpen, matchPrefix: true },
   { id: "people", href: "/people", label: "People", icon: Users },
   { id: "achievements", href: "/achievements", label: "Achievements", icon: Award },
+  { id: "recap", href: "/recap", label: "Recap", icon: Clapperboard, matchPrefix: true },
   { id: "team-management", href: "/team-management", label: "Team Management", icon: UsersRound },
 ];
 

@@ -200,7 +200,7 @@ export const PUBLIC_TOO_SEGMENTS: string[] = ["credits"];
 export const APP_SEGMENTS: string[] = [
   "account", "achievements", "admin", "analytics", "assignments", "changelog", "dashboard", "drive-reflection-form", "event", "events",
   "helper-form", "judge-book", "lead-scout-form", "match-list", "match-strategy-form", "my-scouting", "people", "pit-scout-form",
-  "apply-to-team", "practice-scouting", "profile", "scout", "scout-accuracy", "team-management", "team-settings", "team-strategy-form",
+  "apply-to-team", "practice-scouting", "profile", "recap", "scout", "scout-accuracy", "team-management", "team-settings", "team-strategy-form",
 ];
 
 /** The program every old URL belongs to. */
