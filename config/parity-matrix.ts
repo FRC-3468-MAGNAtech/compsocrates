@@ -62,6 +62,7 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   // ---- practice, games and achievements ----
   d("practice.noScoreIsResult", "FRC keeps the loading skeleton until accuracy exists (CS behavior, unchanged); FTC shows the result of a session whose match has no official score yet."),
   d("practice.liveTileText", "The sentence under the Live tile names the program."),
+  d("verification.leadLogs", "FRC's Match Scout form has a lead mode whose logs Accuracy Verification checks junior entries against; FTC has no lead mode of Match Scout (its Lead Scout Form is a separate form), so the Lead Scout Verification Engine section is hidden there."),
   d("achievementMetrics", "Each program's list adds the practice-accuracy measures of its own games."),
   d("radar", "Each program's Robot Radar profiles belong to its own games."),
   d("gameDifficulty", "FTC practice difficulty cut-offs come from each FTC game's own thresholds; FRC's come from the default registry."),

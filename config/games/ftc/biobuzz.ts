@@ -1,4 +1,5 @@
 import type { GameField, GameFieldPoints, PointTableGameDefinition } from "@/config/games/definition";
+import { rescoutBoolean, rescoutNumber } from "@/config/games/shared";
 import type { AlliancePointers, StatRole } from "@/lib/forms/types";
 
 /**
@@ -11,7 +12,8 @@ import type { AlliancePointers, StatRole } from "@/lib/forms/types";
  *    flat: the incident checkboxes are plain boolean keys, not an `incidents` list, so they are toggle fields here with no `incidents` entry;
  *  - the points per field and the phase each scores in (a counter is `value x tally`, a toggle is `value` when on);
  *  - the "unrealistic above" limits the auto-flag rules read, the reliability stat roles and the `primaryScoring` fields.
- * The sister app had no rescout comparison and no penalty points on an entry (accuracy takes penalties from the library match), so neither is configured.
+ * The sister app had no rescout comparison and no penalty points on an entry (accuracy takes penalties from the library match). The re-scout comparison and the
+ * verification metrics are new here (T-125); penalty points are still not configured.
  *
  * Not carried: the sister app's checkbox field type for incidents (a toggle tile here; the stored value is the same boolean).
  */
@@ -139,7 +141,55 @@ export const BIOBUZZ_CONFIG = {
 
   /** Stored entries carry their incidents as the flat boolean fields above. */
   incidents: [],
-  rescoutFields: [],
+
+  /**
+   * T-125: the line-by-line comparison of a live entry against its re-scout (Accuracy Compare, the critical flag). Counts and yes/no fields weigh 1 each; the seven
+   * incident checkboxes weigh 0.1 each (0.7 together, about what REBUILT's one incident list weighs). The alliance objectives (Hive, Flower, Garden) are recorded by
+   * one scout per alliance, so they are skipped when the live entry never recorded them. Weights are data and can be tuned here.
+   */
+  rescoutFields: [
+    rescoutBoolean("autoLeave", "Auto Leave"),
+    rescoutBoolean("autoPark", "Auto Park"),
+    { ...rescoutNumber("autoTipHive", "Auto Tip Hive"), skipWhenAbsent: true },
+    { ...rescoutNumber("teleTipHive", "Teleop Tip Hive"), skipWhenAbsent: true },
+    { ...rescoutNumber("flowerOwnedCount", "Flowers Owned"), skipWhenAbsent: true },
+    { ...rescoutNumber("flowerBottomNectarCount", "Bottom Nectar"), skipWhenAbsent: true },
+    { ...rescoutNumber("flowerPollenNectar", "Flower Pollen and Nectar"), skipWhenAbsent: true },
+    { ...rescoutNumber("gardenPollenNectar", "Garden Pollen and Nectar"), skipWhenAbsent: true },
+    rescoutBoolean("endgamePark", "Endgame Park"),
+    rescoutBoolean("diedDuringMatch", "Died During Match", 0.1),
+    rescoutBoolean("neverStartedMatch", "Never Started Match", 0.1),
+    rescoutBoolean("disabledByFtc", "Disabled by FTC", 0.1),
+    rescoutBoolean("recoveredFromFreeze", "Recovered from Freeze", 0.1),
+    rescoutBoolean("tippedOver", "Tipped Over", 0.1),
+    rescoutBoolean("yellowCard", "Yellow Card", 0.1),
+    rescoutBoolean("redCard", "Red Card", 0.1),
+  ],
+
+  /**
+   * T-125: the lead-versus-junior check (the Accuracy Verification page does not show it for this program, which has no lead match log, but the plugin's `verify` must
+   * name this game's fields, not REBUILT's). Counts may differ by 1; every yes/no field and incident must match.
+   */
+  verification: {
+    metrics: [
+      { key: "autoTipHive", label: "Auto Tip Hive", tolerance: 1 },
+      { key: "teleTipHive", label: "Teleop Tip Hive", tolerance: 1 },
+      { key: "flowerOwnedCount", label: "Flowers Owned", tolerance: 1 },
+      { key: "flowerBottomNectarCount", label: "Bottom Nectar", tolerance: 1 },
+      { key: "flowerPollenNectar", label: "Flower Pollen and Nectar", tolerance: 1 },
+      { key: "gardenPollenNectar", label: "Garden Pollen and Nectar", tolerance: 1 },
+      { key: "autoLeave", label: "Auto Leave", tolerance: 0 },
+      { key: "autoPark", label: "Auto Park", tolerance: 0 },
+      { key: "endgamePark", label: "Endgame Park", tolerance: 0 },
+      { key: "diedDuringMatch", label: "Died During Match", tolerance: 0 },
+      { key: "neverStartedMatch", label: "Never Started Match", tolerance: 0 },
+      { key: "disabledByFtc", label: "Disabled by FTC", tolerance: 0 },
+      { key: "recoveredFromFreeze", label: "Recovered from Freeze", tolerance: 0 },
+      { key: "tippedOver", label: "Tipped Over", tolerance: 0 },
+      { key: "yellowCard", label: "Yellow Card", tolerance: 0 },
+      { key: "redCard", label: "Red Card", tolerance: 0 },
+    ],
+  },
 
   /** The sister app's practice difficulty cut-offs (`lib/difficulty.ts`): an alliance scoring up to 40 is easy, up to 79 medium. */
   thresholds: { difficulty: { easyMax: 40, mediumMax: 79 } },

@@ -21,11 +21,15 @@ import { applyRescoutPatches, createRescout, deleteRescout, useAccuracyRescouts 
 import { useLeadMatchLogs } from "@/lib/analytics/use-lead-match-logs";
 import { useEventMatches } from "@/lib/analytics/use-event-data";
 import { useAuth } from "@/lib/auth";
-import type { CsDoc } from "@/lib/games/types";
+import { useProgramConfig } from "@/lib/program/context";
+import { useProgramData } from "@/lib/program/data";
+import type { CsDoc, FullGamePlugin } from "@/lib/games/types";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import { withEventYear } from "@/lib/events/names";
 
 type Active = { match: HighAccuracyMatch; alliance: AllianceGroup };
+
+const NO_PLUGINS: readonly FullGamePlugin<string>[] = [];
 
 /**
  * Accuracy Verification: lead-scout versus junior verification, the matches accurate enough to be re-scouted, and the re-scouts made so far
@@ -37,11 +41,15 @@ export function AccuracyVerificationView() {
   const uid = user?.uid ?? "";
   const teamId = profile?.teamId ?? null;
   const data = useAnalyticsData();
+  const config = useProgramConfig();
+  const allianceSize = config.event.allianceSize;
+  const gamePlugins = useProgramData()?.games.plugins ?? NO_PLUGINS;
+  const leadLogsOffered = config.verification.leadLogs;
   const { filters } = useAnalyticsFilters();
   // The accuracy filter does not apply here: this page is about which matches are accurate.
   const { entries, loaded } = useAnalyticsEntries(undefined, { applyAccuracy: false });
   const { rescouts, loaded: rescoutsLoaded, error: rescoutsError } = useAccuracyRescouts(teamId);
-  const { logs, loaded: logsLoaded } = useLeadMatchLogs(teamId);
+  const { logs, loaded: logsLoaded } = useLeadMatchLogs(teamId, leadLogsOffered);
 
   const eventCodes = useMemo(() => [...new Set(entries.map((e) => e.eventCode))], [entries]);
   const requests = useMemo(() => eventCodes.map((code) => ({ code, season: data.eventDirectory.get(code)?.season ?? data.season })), [eventCodes, data.eventDirectory, data.season]);
@@ -58,15 +66,15 @@ export function AccuracyVerificationView() {
   const verificationRows = useMemo(() => leadVerificationRows(juniors, logs.filter((l) => eventCodes.includes(l.eventKey))), [juniors, logs, eventCodes]);
 
   // --- high-accuracy matches and re-scouts ------------------------------------------------------------------------------
-  const matches = useMemo(() => highAccuracyMatches(realEntries, schedule, data.eventNameOf), [realEntries, schedule, data.eventNameOf]);
-  const groups = useMemo(() => groupRescouts(rescouts), [rescouts]);
+  const matches = useMemo(() => highAccuracyMatches(realEntries, schedule, data.eventNameOf, allianceSize), [realEntries, schedule, data.eventNameOf, allianceSize]);
+  const groups = useMemo(() => groupRescouts(rescouts, allianceSize), [rescouts, allianceSize]);
   const allEntries = useMemo(() => withoutTestEntries(data.allEntries), [data.allEntries]);
   const originals = useMemo(() => originalEntriesByKey(allEntries), [allEntries]);
   const sessions = useMemo(() => practiceEntriesBySession(allEntries), [allEntries]);
   // T-099: each re-scouted alliance's verdict (accurate and similar enough, not similar enough, or not yet confirmed).
-  const checks = useMemo(() => rescoutChecks(rescouts, allEntries), [rescouts, allEntries]);
+  const checks = useMemo(() => rescoutChecks(rescouts, allEntries, allianceSize), [rescouts, allEntries, allianceSize]);
   const verdictOf = (eventKey: string, matchKey: string, alliance: RescoutAlliance) => checks.get(rescoutGroupKey(eventKey, matchKey, alliance))?.verdict;
-  const comparisons = useMemo(() => groupComparisons(groups.values(), originals, sessions, RESCOUT_COMPARE_MIN_ACCURACY), [groups, originals, sessions]);
+  const comparisons = useMemo(() => groupComparisons(groups.values(), originals, sessions, RESCOUT_COMPARE_MIN_ACCURACY, gamePlugins), [groups, originals, sessions, gamePlugins]);
 
   const isComplete = (eventKey: string, matchKey: string, alliance: RescoutAlliance) => groups.get(rescoutGroupKey(eventKey, matchKey, alliance))?.complete === true;
   const groupAccuracy = (eventKey: string, matchKey: string, alliance: RescoutAlliance) => groups.get(rescoutGroupKey(eventKey, matchKey, alliance))?.accuracy ?? null;
@@ -183,29 +191,31 @@ export function AccuracyVerificationView() {
         </div>
       ) : (
         <>
-          <SectionCard
-            title="Lead Scout Verification Engine"
-            description="Junior submissions are compared against lead scout match logs using event-count and status tolerances."
-            items={verificationRows}
-            empty="No lead/junior pairs are available for the current filters."
-          >
-            {() =>
-              verificationRows.map(({ entry, result }) => (
-                <div key={entry.id} className="rounded-2xl border border-amber-400/30 bg-white/5 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-semibold">
-                        {formatMatchIdLong(entryMatchId(entry))} - Team {entry.teamNumber || "-"}
-                      </p>
-                      <p className="text-xs text-[var(--muted-foreground)]">Scout: {entry.scoutName || "Unknown"}</p>
+          {leadLogsOffered && (
+            <SectionCard
+              title="Lead Scout Verification Engine"
+              description="Junior submissions are compared against lead scout match logs using event-count and status tolerances."
+              items={verificationRows}
+              empty="No lead/junior pairs are available for the current filters."
+            >
+              {() =>
+                verificationRows.map(({ entry, result }) => (
+                  <div key={entry.id} className="rounded-2xl border border-amber-400/30 bg-white/5 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold">
+                          {formatMatchIdLong(entryMatchId(entry))} - Team {entry.teamNumber || "-"}
+                        </p>
+                        <p className="text-xs text-[var(--muted-foreground)]">Scout: {entry.scoutName || "Unknown"}</p>
+                      </div>
+                      <VerifiedBadge verified={result.verified} accuracy={result.accuracy} />
                     </div>
-                    <VerifiedBadge verified={result.verified} accuracy={result.accuracy} />
+                    {result.mismatches.length > 0 && <p className="mt-2 text-xs text-[var(--muted-foreground)]">Mismatches: {result.mismatches.map((m) => m.label).join(", ")}</p>}
                   </div>
-                  {result.mismatches.length > 0 && <p className="mt-2 text-xs text-[var(--muted-foreground)]">Mismatches: {result.mismatches.map((m) => m.label).join(", ")}</p>}
-                </div>
-              ))
-            }
-          </SectionCard>
+                ))
+              }
+            </SectionCard>
+          )}
 
           <SectionCard title="Critical Flagged Matches" description="Matches where re-scouted accuracy diverges from live scouting." items={critical} empty="No critical flags yet.">
             {(visible) => visible.map((row) => <RescoutRow key={row.id} row={row} showScout complete={row.alliance !== null && isComplete(row.eventKey, row.matchKey, row.alliance)} />)}

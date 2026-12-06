@@ -28,6 +28,7 @@ import type { MemberAccess } from "@/lib/member-access";
 import type { TeamMember } from "@/lib/team-members";
 import type { FormDoc, FormVersion } from "@/lib/forms/resolve";
 import type { FormSubmissionSettings } from "@/lib/forms/submission-settings";
+import type { FullGamePlugin } from "@/lib/games/types";
 import type { Form, FormValues, StickyNote } from "@/lib/forms/types";
 import { useProgram } from "@/lib/program/context";
 import type { SaveEntryInput, ScoutEntry } from "@/lib/scout-entries";
@@ -261,6 +262,8 @@ export type ProgramData = {
     defaultSeasonId: string;
     /** The program's built-in forms by id: its games' match forms and its other forms in code (pit scout, lead scout, strategy ...). */
     builtinForms: Readonly<Record<string, Form>>;
+    /** The program's game plugins (T-125: the re-scout comparison finds an entry's game here when the default program's adapter does not know it). */
+    plugins: readonly FullGamePlugin<string>[];
   };
 };
 

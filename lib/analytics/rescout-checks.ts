@@ -37,9 +37,9 @@ export function allianceMemberEntries<T extends Pick<ScoutEntry, "source" | "eve
 const groupEntries = (real: readonly ScoutEntry[], group: RescoutGroup): ScoutEntry[] => allianceMemberEntries(real, { eventKey: group.eventKey, matchKey: group.matchKey, alliance: group.alliance, teams: group.teamNumbers });
 
 /** The verdict of every alliance with a submitted re-scout, keyed by the group key (`event::match::alliance`). */
-export function rescoutChecks(rescouts: readonly Rescout[], entries: readonly ScoutEntry[]): Map<string, AllianceCheck> {
+export function rescoutChecks(rescouts: readonly Rescout[], entries: readonly ScoutEntry[], allianceSize?: number): Map<string, AllianceCheck> {
   const out = new Map<string, AllianceCheck>();
-  const groups = groupRescouts(rescouts);
+  const groups = groupRescouts(rescouts, allianceSize);
   if (groups.size === 0) return out;
   const real = entries.filter(isLive);
   const earliest = originalEntriesByKey(real);

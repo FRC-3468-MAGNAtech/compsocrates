@@ -1,7 +1,7 @@
 // The FTC program's data port for the shared pages (lib/program/data.ts): its reads and writes under programs/ftc/ (data/ftc/), and its games.
 
 import { FTC_GAME_DEFINITIONS, FTC_GAME_ID_LIST, CURRENT_FTC_GAME_ID } from "@/config/games/ftc";
-import { FTC_BUILTIN_FORMS } from "@/lib/ftc/games";
+import { FTC_BUILTIN_FORMS, listFtcGamePlugins } from "@/lib/ftc/games";
 import type { ProgramData, ProgramSeason } from "@/lib/program/data";
 import { createManualEvent, deleteManualEvent, deleteManualMatches, importSchedule, setMatchesPublished, setMatchScores, setMatchesVideoLink, setMatchVideo, subscribeLibraryEvents, subscribeLibraryMatches, fetchSharedLibraryMatches, updateManualEvent, upsertManualMatches } from "@/data/ftc/library";
 import { scheduleInputFromValid } from "@/lib/library/schedule";
@@ -145,5 +145,5 @@ export const ftcProgramData: ProgramData = {
     subscribeLobbySessions,
     subscribeMyLobby,
   },
-  games: { seasons: FTC_SEASONS, defaultSeasonId: seasonIdOf(CURRENT_FTC_GAME_ID), builtinForms: FTC_BUILTIN_FORMS },
+  games: { seasons: FTC_SEASONS, defaultSeasonId: seasonIdOf(CURRENT_FTC_GAME_ID), builtinForms: FTC_BUILTIN_FORMS, plugins: listFtcGamePlugins() },
 };

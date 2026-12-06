@@ -166,6 +166,9 @@ function toNumber(value: unknown): number {
   return 0;
 }
 
+/** No value stored at all (a field the scout never recorded), as opposed to a recorded zero, false or empty text. */
+const isAbsent = (value: unknown): boolean => value === undefined || value === null;
+
 function compareField(spec: RescoutFieldSpec, original: unknown, exemplar: unknown): RescoutField {
   const { key, label, weight } = spec;
   switch (spec.kind) {
@@ -197,7 +200,9 @@ function compareField(spec: RescoutFieldSpec, original: unknown, exemplar: unkno
 }
 
 export function computeRescoutDiff(original: CsDoc, exemplar: CsDoc, specs: readonly RescoutFieldSpec[]): RescoutDiff {
-  const fields = specs.map((spec) => compareField(spec, readPath(original, spec.key), readPath(exemplar, spec.key)));
+  const fields = specs
+    .filter((spec) => !(spec.skipWhenAbsent === true && isAbsent(readPath(original, spec.key))))
+    .map((spec) => compareField(spec, readPath(original, spec.key), readPath(exemplar, spec.key)));
   const totalWeight = fields.reduce((sum, f) => sum + f.weight, 0) || 1;
   const weightedDiff = fields.reduce((sum, f) => sum + f.diff * f.weight, 0);
   const diffPercent = Math.round((weightedDiff / totalWeight) * 1000) / 10;

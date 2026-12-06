@@ -73,12 +73,24 @@ export const ANALYTICS_THRESHOLDS = {
   minimumAccuracyPercent: 75,
 } as const;
 
+/** One compared metric of the lead-versus-junior verification (`key` is a dotted CS doc path; a difference up to `tolerance` counts as a match). */
+export type VerificationMetricSpec = { key: string; label: string; tolerance: number };
+
+/** A game's own lead-versus-junior verification metrics and pass share. A game without one uses `DEFAULT_VERIFICATION_METRICS` and `VERIFICATION_THRESHOLD`. */
+export type GameVerification = { metrics: readonly VerificationMetricSpec[]; threshold?: number };
+
 /** One field in a rescout comparison. `key` is a dotted CS doc path. */
 export type RescoutFieldSpec = {
   key: string;
   label: string;
   kind: "number" | "boolean" | "string" | "array";
   weight: number;
+  /**
+   * The field is left out of the comparison (it adds nothing to the difference and nothing to the total weight) when the ORIGINAL entry holds no value for it.
+   * For an objective the alliance scores and only one scout per alliance records (`allianceRoles`): the other scout's entry stores it absent, and an absent value
+   * is not a zero the re-scout contradicts.
+   */
+  skipWhenAbsent?: boolean;
 };
 
 /** Weight CS gives each kind unless a field overrides it (rescoutComparison.ts). */

@@ -16,7 +16,8 @@ import { formatMatchIdLong } from "@/lib/analytics/cs-docs";
 import { buildMatchComparison, type TeamComparison } from "@/lib/analytics/rescout-compare";
 import { useAccuracyRescouts } from "@/lib/analytics/use-accuracy-rescouts";
 import { useAuth } from "@/lib/auth";
-import type { PhaseScore, RescoutField } from "@/lib/games/types";
+import { useProgramData } from "@/lib/program/data";
+import type { FullGamePlugin, PhaseScore, RescoutField } from "@/lib/games/types";
 import { EventName } from "@/components/events/event-name";
 import { cn } from "@/lib/utils";
 
@@ -38,8 +39,11 @@ export function formatFieldValue(value: unknown): string {
   return raw === "" ? "-" : titleCase(raw);
 }
 
+const NO_PLUGINS: readonly FullGamePlugin<string>[] = [];
+
 export function AccuracyCompareView() {
   const params = useSearchParams();
+  const gamePlugins = useProgramData()?.games.plugins ?? NO_PLUGINS;
   const { profile } = useAuth();
   const data = useAnalyticsData();
   const { rescouts, loaded: rescoutsLoaded, error } = useAccuracyRescouts(profile?.teamId ?? null);
@@ -48,7 +52,7 @@ export function AccuracyCompareView() {
   const matchKey = normalizeCsMatchId((params.get("matchKey") ?? "").trim());
   const alliance = (params.get("alliance") ?? "").toLowerCase() === "blue" ? "blue" : "red";
 
-  const comparison = useMemo(() => (eventKey && matchKey ? buildMatchComparison({ entries: withoutTestEntries(data.allEntries), rescouts, eventKey, matchKey, alliance }) : null), [data.allEntries, rescouts, eventKey, matchKey, alliance]);
+  const comparison = useMemo(() => (eventKey && matchKey ? buildMatchComparison({ entries: withoutTestEntries(data.allEntries), rescouts, eventKey, matchKey, alliance, plugins: gamePlugins }) : null), [data.allEntries, rescouts, eventKey, matchKey, alliance, gamePlugins]);
   const back = (
     <AnalyticsLink href="/analytics/accuracy-verification" className="glass-pill mt-4 inline-flex min-h-11 items-center rounded-full px-5 text-sm font-medium">
       Back to Accuracy Verification

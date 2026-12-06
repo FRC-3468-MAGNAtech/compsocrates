@@ -153,7 +153,8 @@ export function createPointTablePlugin<Id extends string = GameId>(def: PointTab
     scoreValues: (values) => scoreDoc(buildDoc(values)),
     defaultValues: () => ({ ...Object.fromEntries(def.fields.map((f) => [f.key, defaultFor(f.kind)])), incidents: [] }),
     flags,
-    verify: (junior, lead, options) => compareScoutToLead(junior, lead, options?.metrics ?? DEFAULT_VERIFICATION_METRICS, options?.threshold ?? VERIFICATION_THRESHOLD),
+    verify: (junior, lead, options) =>
+      compareScoutToLead(junior, lead, options?.metrics ?? def.verification?.metrics ?? DEFAULT_VERIFICATION_METRICS, options?.threshold ?? def.verification?.threshold ?? VERIFICATION_THRESHOLD),
     predict: (team, docs, source, tier) => buildTacticalPrediction(team, docs, source, tier, (doc) => scoreDoc(doc).total),
     compareToExemplar: (original, exemplar) => computeRescoutDiff(original, exemplar, def.rescoutFields),
   };

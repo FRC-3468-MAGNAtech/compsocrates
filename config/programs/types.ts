@@ -166,6 +166,12 @@ export type ProgramConfig = {
    */
   practice: { noScoreIsResult: boolean; liveTileText: string };
   /**
+   * Accuracy Verification (T-125). `leadLogs`: the program has a lead scout's match log to verify junior entries against (a lead mode of the match scouting form that
+   * writes `entryType: "lead"` entries). Off: the "Lead Scout Verification Engine" section is not shown and the lead logs are never read. The re-scout parts (High
+   * Accuracy Matches, Compare, the critical flag) do not depend on it.
+   */
+  verification: { leadLogs: boolean };
+  /**
    * The practice difficulty cut-offs of the games this program has that the default program's registry does not know, by game id (upper case):
    * `lib/difficulty.ts` reads them for this program. Absent: the default program's own game table applies.
    */

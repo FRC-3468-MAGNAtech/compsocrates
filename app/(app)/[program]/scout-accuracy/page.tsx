@@ -85,7 +85,7 @@ export default function ScoutAccuracyPage() {
   const programConfig = useProgramConfig();
   const rescoutsOffered = category === "real-event" && !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
   const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
-  const rescoutMarks = useMemo(() => (teamRescouts.length === 0 ? undefined : scoutRescoutMarks(rescoutChecks(teamRescouts, sources.entries))), [teamRescouts, sources.entries]);
+  const rescoutMarks = useMemo(() => (teamRescouts.length === 0 ? undefined : scoutRescoutMarks(rescoutChecks(teamRescouts, sources.entries, programConfig.event.allianceSize))), [teamRescouts, sources.entries, programConfig.event.allianceSize]);
   const showRescoutFlags = canSeeRescoutFlags(profile);
 
   const selectedDetail = selectedUid ? (result?.detailsByUid.get(selectedUid) ?? null) : null;

@@ -13,7 +13,7 @@
  */
 import type { AlliancePointers, StatRole } from "@/lib/forms/types";
 import type { RadarSource } from "@/config/games/radar";
-import type { RescoutFieldSpec } from "@/config/games/shared";
+import type { GameVerification, RescoutFieldSpec } from "@/config/games/shared";
 
 export type GameId = "REBUILT" | "REEFSCAPE" | "CHARGED_UP";
 
@@ -106,6 +106,8 @@ export type GameBase<Id extends string = GameId> = {
   incidents: readonly GameIncident[];
   /** Rescout (exemplar) comparison fields, in CS order. */
   rescoutFields: readonly RescoutFieldSpec[];
+  /** The metrics and pass share of the lead-versus-junior verification. Absent: the shared defaults (`DEFAULT_VERIFICATION_METRICS`, which name REBUILT's fields). */
+  verification?: GameVerification;
   /** Alliance-score cut-offs CS's practice flow uses to label a match easy / medium / hard (`practice-scouting scoreToDifficulty`). */
   thresholds: { difficulty: { easyMax: number; mediumMax: number } };
   /** Strings the generated form shows. */

@@ -129,6 +129,8 @@ export const FTC_PROGRAM: ProgramConfig = {
   },
   library: { scoresRequired: false, importKind: "schedule", scheduledTime: true, editImportedScores: true, backfill: false, placeholderVideoSwitch: false, videoCsv: false },
   practice: { noScoreIsResult: true, liveTileText: "Scout a real, livestreamed FTC match." },
+  // FTC has no lead mode of Match Scout (its Lead Scout Form is a separate form), so there is no lead match log to verify junior entries against.
+  verification: { leadLogs: false },
   // The practice difficulty cut-offs come from each game's own config (its alliance score thresholds), read by `lib/difficulty.ts` for this program.
   gameDifficulty: Object.fromEntries(FTC_GAME_ID_LIST.map((id) => [id, FTC_GAME_DEFINITIONS[id].thresholds.difficulty])),
   radar: FTC_RADAR,

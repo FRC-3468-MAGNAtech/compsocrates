@@ -118,11 +118,11 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
   const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
   const allEntries = useMemo(() => {
     if (teamRescouts.length === 0) return feedEntries;
-    const checks = rescoutChecks(teamRescouts, feedEntries);
+    const checks = rescoutChecks(teamRescouts, feedEntries, programConfig.event.allianceSize);
     const states = teamId ? currentFlagStates(teamId) : new Map();
     const dismissed = new Set(feedEntries.filter((e) => states.get(e.id)?.dismissed === true).map((e) => e.id));
     return withRescoutFlags(feedEntries, checks, dismissed);
-  }, [feedEntries, teamRescouts, teamId]);
+  }, [feedEntries, teamRescouts, teamId, programConfig.event.allianceSize]);
   const { sessions, loaded: sessionsLoaded } = useAllTeamPracticeSessions(filters.practice && practiceConnected ? teamId : null);
   const { matches: libraryMatches } = useAllLibraryMatches(libraryConnected);
 
