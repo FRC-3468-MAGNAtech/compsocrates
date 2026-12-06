@@ -5,7 +5,7 @@ import { BookOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Input } from "@/components/ui/input";
-import { CardTile } from "@/components/judge-book/card-tile";
+import { AllCards, AwardSections } from "@/components/judge-book/award-sections";
 import { CreateCardsDialog } from "@/components/judge-book/create-dialog";
 import { DeleteCardDialog } from "@/components/judge-book/delete-card-dialog";
 import { EditCardDialog } from "@/components/judge-book/edit-card-dialog";
@@ -21,6 +21,7 @@ export function JudgeBookView() {
   const [editing, setEditing] = useState<JudgeBookCard | null>(null);
   const [deleting, setDeleting] = useState<JudgeBookCard | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [view, setView] = useState<"awards" | "all">("awards");
 
   const visible = useMemo(() => searchCards(book.cards, search), [book.cards, search]);
 
@@ -51,14 +52,24 @@ export function JudgeBookView() {
       )}
 
       {book.loaded && book.cards.length > 0 && (
-        <Input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search Judge Book cards..."
-          aria-label="Search Judge Book cards"
-          className="md:max-w-md"
-        />
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search Judge Book cards..."
+            aria-label="Search Judge Book cards"
+            className="md:max-w-md"
+          />
+          <div className="flex gap-2" role="group" aria-label="Show cards">
+            <Button variant="glass" className="min-h-11" aria-pressed={view === "awards"} onClick={() => setView("awards")}>
+              By award
+            </Button>
+            <Button variant="glass" className="min-h-11" aria-pressed={view === "all"} onClick={() => setView("all")}>
+              All cards
+            </Button>
+          </div>
+        </div>
       )}
 
       {!book.hasTeam ? (
@@ -75,14 +86,10 @@ export function JudgeBookView() {
         </GlassPanel>
       ) : visible.length === 0 ? (
         <GlassPanel className="py-10 text-center text-sm text-[var(--muted-foreground)]">No Judge Book cards match your search.</GlassPanel>
+      ) : view === "awards" ? (
+        <AwardSections cards={visible} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} />
       ) : (
-        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {visible.map((card) => (
-            <li key={`${card.source}:${card.id}`}>
-              <CardTile card={card} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} />
-            </li>
-          ))}
-        </ul>
+        <AllCards cards={visible} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} />
       )}
 
       {book.canEdit && (
