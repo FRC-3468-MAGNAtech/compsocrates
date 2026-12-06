@@ -30,6 +30,14 @@ export async function POST(request: Request) {
   const stream = parseStreamUrl(url);
   if (!stream) return NextResponse.json({ ok: true, detected: null, reason: "unrecognized-link" });
 
+  // The sign-in gate (inside getEvents) runs BEFORE the outbound oEmbed fetch,
+  // so a signed-out caller cannot make this server call YouTube (T-194).
+  const eventsResult = await getEvents({ season }, program);
+  if (!eventsResult.ok) {
+    // The reason (a missing or rejected TBA key, a rate limit) goes along so the page can say why, not just "unavailable".
+    return NextResponse.json({ ok: true, detected: null, reason: "events-unavailable", message: eventsResult.error.message });
+  }
+
   let text = "";
   if (stream.platform === "youtube") {
     try {
@@ -44,12 +52,6 @@ export async function POST(request: Request) {
     }
   } else {
     text = stream.id;
-  }
-
-  const eventsResult = await getEvents({ season }, program);
-  if (!eventsResult.ok) {
-    // The reason (a missing or rejected TBA key, a rate limit) goes along so the page can say why, not just "unavailable".
-    return NextResponse.json({ ok: true, detected: null, reason: "events-unavailable", message: eventsResult.error.message });
   }
 
   const match = text ? matchEventFromText(text, eventsResult.data) : null;
