@@ -4,6 +4,7 @@ import type { JudgeBookCard } from "@/lib/judge-book/model";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import { isRecapAvailable, type RecapEvent } from "@/lib/recap/availability";
+import { awardEventKeysForPerson, awardsForPerson, judgeWorkers, type RecapAward, type RecapConfig } from "@/lib/recap/awards";
 import { buildRecapFacts } from "@/lib/recap/facts";
 import { inJudgingWindow, judgingWindows, type JudgingEvent } from "@/lib/recap/judging";
 import { recapParts, type RecapPart } from "@/lib/recap/model";
@@ -26,8 +27,10 @@ export type RecapPlanInput = {
   /** What is known of an event (dates and place), or null. An event with no end date never opens on its own. */
   eventInfo: (key: string) => RecapEvent | null;
   eventName: (key: string) => string;
-  /** A team's own recap date for an event (a later build), or null. */
+  /** A recap date set by the caller for an event, or null. Wins over the team's own date in `recapConfig`. */
   recapDate?: (key: string) => string | null;
+  /** T-113: the team's manual awards and recap dates (`lib/recap/awards.ts`). Absent: no awards, no dates. */
+  recapConfig?: RecapConfig;
   now: Date | number;
   /** T-112: the person's team-wide form entries (read only on the story page; absent on the list, which then shows no form screens). */
   formEntries?: readonly FormEntry[];
@@ -54,6 +57,11 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
   const windows = judgingWindows(input.judgingEvents ?? [], keyShape);
   const judgeCards = input.judgeCards ?? [];
   if (judgeCards.length > 0) for (const key of windows.keys()) keys.add(key);
+  // T-113: an award credited to the person (written in by the team, or derived from the Judge Book cards under a Judge Book award) makes its event a candidate too.
+  const config = input.recapConfig;
+  const derivedFor = (a: RecapAward): string[] =>
+    a.judgeAwardId && a.eventKey ? judgeWorkers(judgeCards, a.judgeAwardId, (ms) => inJudgingWindow(windows.get(canon(a.eventKey)), ms)) : [];
+  if (config) for (const key of awardEventKeysForPerson({ config, uid, derivedFor })) keys.add(canon(key));
   keys.delete("");
 
   const recaps: RecapListItem[] = [];
@@ -76,12 +84,13 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
         assignedEventKeysInSeason: assigned.filter((k) => seasonOfEventKey(keyShape, k) === season),
         formLabel: input.formLabel ?? ((e) => e.formType),
         awardLabel: input.awardLabel ?? ((id) => id),
+        awards: config ? awardsForPerson({ config, uid, eventKey, canon, derivedFor }) : [],
       }),
     );
     if (parts.length === 0) continue;
     const info = input.eventInfo(eventKey);
     const name = input.eventName(eventKey);
-    const open = isRecapAvailable({ event: info ?? {}, now: input.now, recapDate: input.recapDate?.(eventKey) ?? null });
+    const open = isRecapAvailable({ event: info ?? {}, now: input.now, recapDate: input.recapDate?.(eventKey) ?? config?.recapDates[eventKey] ?? null });
     if (open) recaps.push({ eventKey, name, parts, dateEnd: info?.dateEnd ? info.dateEnd.slice(0, 10) : null });
     else pending.push({ eventKey, name });
   }

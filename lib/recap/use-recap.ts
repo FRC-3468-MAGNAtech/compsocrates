@@ -13,6 +13,7 @@ import { awardLabel } from "@/lib/judge-book/model";
 import { useJudgeBook } from "@/lib/judge-book/store";
 import { assignedEventCodes } from "@/lib/profile/assigned-events";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
+import { useRecapConfig } from "@/lib/recap/use-recap-config";
 import { planRecaps, type PendingRecap, type RecapListItem } from "@/lib/recap/plan";
 import { isGuestMember } from "@/lib/scout-stats/guests";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
@@ -46,6 +47,8 @@ export function useMyRecaps(uid: string | null, teamId: string | null, options: 
   const { allEvents } = useActiveEvents();
   const personTeam = uid ? teamId : null;
   const book = useJudgeBook(program, personTeam, null);
+  // T-113: the team's manual awards and recap dates, one server read (remembered for two minutes), not a listener.
+  const recapConfig = useRecapConfig(personTeam);
   const { entries: formEntries, loaded: formsLoaded } = useFormEntries(withForms ? personTeam : null, { game: "all" });
   const forms = useForms();
   const displayNames = useFormDisplayNames();
@@ -75,8 +78,10 @@ export function useMyRecaps(uid: string | null, teamId: string | null, options: 
 
   const me = sources.members.find((m) => m.uid === uid) ?? null;
   // The Judge Book counts as loaded once it answered (a failed read answers too, and says so in `notes`).
-  const ready = !!uid && !!teamId && sources.loaded && slotsLoaded && teamDocsLoaded && book.loaded && (!withForms || formsLoaded);
+  const ready = !!uid && !!teamId && sources.loaded && slotsLoaded && teamDocsLoaded && book.loaded && recapConfig.status !== "loading" && (!withForms || formsLoaded);
   const judgeBookFailed = book.error !== null;
+  const recapConfigFailed = recapConfig.status === "error";
+  const teamRecapConfig = recapConfig.config;
 
   return useMemo<MyRecaps>(() => {
     if (!uid || !teamId) return { status: "ready", eligible: false, recaps: [], pending: [], notes: [] };
@@ -115,10 +120,13 @@ export function useMyRecaps(uid: string | null, teamId: string | null, options: 
       formEntries: withForms ? formEntries : undefined,
       formLabel,
       judgeCards: judgeBookFailed ? [] : book.cards,
+      recapConfig: teamRecapConfig,
       awardLabel: (id) => awardLabel(judgeBook.groups, id),
       judgingEvents: allEvents.map((e) => ({ key: e.code, dateStart: e.dateStart, dateEnd: e.dateEnd, timezone: e.timezone, country: e.country, stateProv: e.stateProv })),
     });
-    const notes = judgeBookFailed ? ["The Judge Book could not be read, so judging screens are missing."] : [];
+    const notes: string[] = [];
+    if (judgeBookFailed) notes.push("The Judge Book could not be read, so judging screens are missing.");
+    if (recapConfigFailed) notes.push("The team's awards and recap dates could not be read, so awards are missing and recaps open on the event's end date.");
     return { status: "ready", eligible: true, recaps, pending, notes };
-  }, [uid, teamId, ready, me, codes, allEvents, keyShape, sources.entries, sources.sessions, assigned, assignedMatchesByKey, names, nowMs, withForms, formEntries, forms, displayNames, book, judgeBookFailed, judgeBook]);
+  }, [uid, teamId, ready, me, codes, allEvents, keyShape, sources.entries, sources.sessions, assigned, assignedMatchesByKey, names, nowMs, withForms, formEntries, forms, displayNames, book, judgeBookFailed, judgeBook, recapConfigFailed, teamRecapConfig]);
 }

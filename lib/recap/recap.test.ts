@@ -3,6 +3,7 @@ import type { FormEntry } from "@/lib/form-entries-model";
 import type { JudgeBookCard } from "@/lib/judge-book/model";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { ScoutEntry } from "@/lib/scout-entries";
+import { EMPTY_RECAP_CONFIG, type RecapAward, type RecapConfig } from "@/lib/recap/awards";
 import { isRecapAvailable, parseRecapDate } from "@/lib/recap/availability";
 import { buildRecapFacts, type RecapFactsInput } from "@/lib/recap/facts";
 import { emptyRecapFacts, formatRecapStat, hasRecap, recapParts, type RecapFacts } from "@/lib/recap/model";
@@ -389,5 +390,73 @@ describe("planRecaps: forms and judging (T-112)", () => {
 
   it("with no Judge Book cards it adds no candidate events", () => {
     expect(plan({ judgeCards: [] })).toEqual({ recaps: [], pending: [] });
+  });
+});
+
+describe("planRecaps: the team's awards and recap dates (T-113)", () => {
+  const tz = "America/Detroit";
+  const events = [
+    { key: "2026miket", dateStart: "2026-03-05", dateEnd: "2026-03-07", timezone: tz },
+    { key: "2026mimid", dateStart: "2026-04-08", dateEnd: "2026-04-10", timezone: tz },
+  ];
+  const info = (k: string) => {
+    const e = events.find((x) => x.key === k);
+    return e ? { dateStart: e.dateStart, dateEnd: e.dateEnd, timezone: tz } : null;
+  };
+  const config = (awards: RecapAward[], recapDates: Record<string, string> = {}): RecapConfig => ({ ...EMPTY_RECAP_CONFIG, version: 1, awards, recapDates });
+  const award = (over: Partial<RecapAward> = {}): RecapAward => ({ id: "a1", title: "Judges' Award", eventKey: "2026miket", judgeAwardId: null, people: [ME], ...over });
+  const plan = (over: Partial<RecapPlanInput> = {}) =>
+    planRecaps({
+      uid: ME,
+      keyShape: "tba",
+      entries: [],
+      sessions: [],
+      assignedEventKeys: [],
+      assignedMatchesByKey: new Map(),
+      eventInfo: info,
+      eventName: (k) => `Name ${k}`,
+      now: new Date("2026-06-01T12:00:00Z"),
+      judgingEvents: events,
+      ...over,
+    });
+  const at = (iso: string) => Date.parse(iso);
+
+  it("a manual award gives its person a recap of the event, with the title on an awards screen", () => {
+    const out = plan({ recapConfig: config([award()]) });
+    expect(out.recaps.map((r) => r.eventKey)).toEqual(["2026miket"]);
+    const part = out.recaps[0].parts.find((p) => p.items?.includes("Judges' Award"));
+    expect(part).toBeDefined();
+  });
+
+  it("an award for someone else, or a banquet award with no event, adds nothing", () => {
+    const out = plan({ recapConfig: config([award({ people: [OTHER] }), award({ id: "a2", title: "Banquet", eventKey: null })]) });
+    expect(out).toEqual({ recaps: [], pending: [] });
+  });
+
+  it("with no config the plan is as before", () => {
+    expect(plan({})).toEqual({ recaps: [], pending: [] });
+  });
+
+  it("an award tied to a Judge Book award is credited to the people who worked its cards inside the event window", () => {
+    const mineCard = card({ id: "c1", createdByUid: ME, updatedByUid: ME, createdAt: at("2026-03-06T17:00:00Z"), updatedAt: at("2026-03-06T17:00:00Z"), awards: ["impact"] });
+    const elsewhere = card({ id: "c2", createdByUid: ME, updatedByUid: ME, createdAt: at("2026-04-09T17:00:00Z"), updatedAt: at("2026-04-09T17:00:00Z"), awards: ["impact"] });
+    const out = plan({ judgeCards: [mineCard, elsewhere], recapConfig: config([award({ people: [], judgeAwardId: "impact" })]) });
+    const ket = out.recaps.find((r) => r.eventKey === "2026miket");
+    expect(ket?.parts.some((p) => p.items?.includes("Judges' Award"))).toBe(true);
+    const mid = out.recaps.find((r) => r.eventKey === "2026mimid");
+    expect(mid?.parts.some((p) => p.items?.includes("Judges' Award"))).toBeFalsy();
+  });
+
+  it("a team's recap date holds an ended event back, and opens one that is still running", () => {
+    const early = plan({ entries: [entry({})], recapConfig: config([], { "2026miket": "2026-07-01" }) });
+    expect(early.recaps).toEqual([]);
+    expect(early.pending.map((p) => p.eventKey)).toEqual(["2026miket"]);
+    const open = plan({ entries: [entry({})], now: new Date("2026-03-06T12:00:00Z"), recapConfig: config([], { "2026miket": "2026-03-06" }) });
+    expect(open.recaps.map((r) => r.eventKey)).toEqual(["2026miket"]);
+  });
+
+  it("the caller's own recap date wins over the team's", () => {
+    const out = plan({ entries: [entry({})], recapDate: () => "2026-05-01", recapConfig: config([], { "2026miket": "2026-07-01" }) });
+    expect(out.recaps.map((r) => r.eventKey)).toEqual(["2026miket"]);
   });
 });
