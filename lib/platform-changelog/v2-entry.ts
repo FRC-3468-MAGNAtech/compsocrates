@@ -30,7 +30,7 @@ const FTC_ONLY: readonly ProgramId[] = ["ftc"];
 const item = (category: ChangeType, programs: readonly ProgramId[], text: string, proof?: string): V2Item => ({ category, programs, text, ...(proof ? { proof } : {}) });
 
 export const V2_ITEMS: readonly V2Item[] = [
-  // --- NEW (24) ---
+  // --- NEW (25) ---
   item("new", BOTH, `FIRST Tech Challenge: CompSocrates now supports FTC as well as FRC. Pick your program on the landing page and switch between them any time`, "config/programs/ftc.ts"),
   item("new", BOTH, `Redesign: a new look and layout across the whole site`),
   item("new", BOTH, `Sidebar Customization: admins can rearrange, rename, hide, and group sidebar pages for their team (Admin Panel > Sidebar). By default, all forms are under one "Forms" menu`, "components/admin/sidebar-panel.tsx"),
@@ -42,19 +42,20 @@ export const V2_ITEMS: readonly V2Item[] = [
   item("new", BOTH, `Changelog: one changelog for the whole site, with each change tagged FRC or FTC and a "Show all programs" option`, "app/(app)/[program]/changelog/page.tsx"),
   item("new", BOTH, `Credits: one Credits page for the whole site, reachable from the landing page without signing in`, "app/(marketing)/credits/page.tsx"),
   item("new", FRC_ONLY, `CHARGED UP: the 2023 game is now available in forms, Practice Scouting, and Analytics`, "config/games/charged-up.ts"),
-  item("new", FRC_ONLY, `Match Prediction: a new analytics page that estimates how a match may play out from your team's scouted stats`, "app/(app)/[program]/analytics/match-prediction/page.tsx"),
-  item("new", FRC_ONLY, `Team Communication: post announcements, strategy notes, and match alerts for your team (Team Management)`, "components/announcements/announcements-panel.tsx"),
+  item("new", BOTH, `Match Prediction: a new analytics page that estimates how a match may play out from your team's scouted stats`, "app/(app)/[program]/analytics/match-prediction/page.tsx"),
+  item("new", BOTH, `Team Communication: post announcements, strategy notes, and match alerts for your team (Team Management)`, "components/announcements/announcements-panel.tsx"),
   item("new", FTC_ONLY, `BIOBUZZ Scouting: Match Scout Form, scoring, and Analytics for the BIOBUZZ game`, "config/games/ftc/biobuzz.ts"),
   item("new", FTC_ONLY, `Hive and Garden Roles: when both scouts of an alliance are assigned, one records the Hive and Flower objectives and the other records the Garden objectives, picked automatically each match`, "lib/forms/alliance-role.ts"),
   item("new", FTC_ONLY, `Scouting Forms: Match Scout, Pit Scout, Team Strategy, Match Strategy, Drive Reflection, Helper, and Lead Scout Forms, each with a notes panel`, "app/(app)/[program]/pit-scout-form/page.tsx"),
   item("new", FTC_ONLY, `Practice Scouting: solo, live, and lobby practice, with accuracy scores once a match has an official score`, "components/practice/lobby/lobby-flow.tsx"),
   item("new", FTC_ONLY, `Scout Accuracy: accuracy scores from practice scouting`, "app/(app)/[program]/scout-accuracy/page.tsx"),
-  item("new", FTC_ONLY, `Analytics: a page for every form (Match Scout, Lead Scout, Pit Scout, Team Strategy, Match Strategy, Drive Reflection, and Helper), plus Team Averages, Team Breakdown, Match Breakdown, Rankings, Pick List, Scout Status, Robot Radar, and Performance Reliability`, "app/(app)/[program]/analytics/page.tsx"),
+  item("new", FTC_ONLY, `Analytics: a page for every form (Match Scout, Lead Scout, Pit Scout, Team Strategy, Match Strategy, Drive Reflection, and Helper), plus Team Averages, Team Breakdown, Match Breakdown, Rankings, Pick List, Scout Status, Robot Radar, Performance Reliability, Accuracy Verification, and Compare`, "app/(app)/[program]/analytics/page.tsx"),
   item("new", FTC_ONLY, `Events: Active Events, Assignments, and Match List with FTC schedules, plus a page for every event`, "app/(app)/[program]/match-list/page.tsx"),
   item("new", FTC_ONLY, `Match Library: admins can add practice matches by hand or import them from the FTC schedule, and enter official scores (Admin Panel > Match Library)`, "components/admin/match-library-panel.tsx"),
   item("new", FTC_ONLY, `Field Teams: manage more than one robot team under your FTC team, assign members to each, and switch between them (Team Settings)`, "components/team/account-teams-section.tsx"),
   item("new", FTC_ONLY, `Join Requests: admins can approve or deny people joining with a team code (Team Management)`, "data/ftc/join-requests.ts"),
-  item("new", FTC_ONLY, `Admin Panel: Forms and templates, Page Access, Sidebar, Achievements, Form Submissions, Sessions, Rescore, Audit Log, and Backups`, "config/programs/ftc.ts"),
+  item("new", FTC_ONLY, `Admin Panel: Forms and templates, Page Access, Sidebar, Achievements, Form Submissions, Entries, Sessions, Match Scout IDs, Practice Session IDs, Rescore, Audit Log, Backups, Team Applications, and Setup Check`, "config/programs/ftc.ts"),
+  item("new", FTC_ONLY, `Team Tools: Sub-ins, a Judge Book with FTC award categories, ownership transfer (Team Settings), and re-scouting to check scout accuracy`, "config/programs/ftc.ts"),
 
   // --- IMPROVED (16) ---
   item("improved", BOTH, `Themes: new solid and gradient themes with light and dark modes, plus more pride flag gradients (20 in all). Flags have one color set, so they have no light or dark mode`, "lib/themes.ts"),
