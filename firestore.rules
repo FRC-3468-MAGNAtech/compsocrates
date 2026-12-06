@@ -2215,6 +2215,30 @@ service cloud.firestore {
         allow delete: if ftc_sameTeam(resource.data.teamId) && ftc_isAdmin();
       }
 
+      // T-007: subInRequests/{id}: the FTC twin of the root rule (D7). Every teammate reads; any member creates their own open request; any OTHER member
+      // claims an open one (status -> claimed, claimedById = themself, nothing else changes); the requester cancels their own open one (status -> cancelled,
+      // nothing else changes); a team admin deletes (single or "clear all").
+      match /subInRequests/{docId} {
+        allow read: if ftc_sameTeam(resource.data.teamId);
+        allow create: if ftc_sameTeam(request.resource.data.teamId)
+          && request.resource.data.requestedById == request.auth.uid
+          && request.resource.data.status == 'open';
+        allow update: if ftc_sameTeam(resource.data.teamId)
+          && request.resource.data.teamId == resource.data.teamId
+          && request.resource.data.requestedById == resource.data.requestedById
+          && resource.data.status == 'open'
+          && (
+            (resource.data.requestedById != request.auth.uid
+              && request.resource.data.status == 'claimed'
+              && request.resource.data.claimedById == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimedById', 'claimedByName', 'claimedAt']))
+            || (resource.data.requestedById == request.auth.uid
+              && request.resource.data.status == 'cancelled'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+          );
+        allow delete: if ftc_sameTeam(resource.data.teamId) && ftc_isAdmin();
+      }
+
       // P6: assignments/{teamId}_{eventCode} — the published scouting
       // schedule, `current` + one level of `previous` for undo (see
       // lib/assignments.ts). Admin-only write (generating/publishing/manual

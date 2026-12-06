@@ -49,6 +49,7 @@ export const FTC_DELETION_ENTRIES: readonly RegistryEntry[] = [
     note: "found by reading the team's assignment documents (uids inside slots cannot be queried); each published schedule keeps its slots under the opaque id",
   },
   { id: "formTemplates", collection: "formTemplates", action: "rewrite", fields: ["createdBy"], finders: [{ kind: "equals", field: "createdBy" }], rewrite: { pairs: [pair("createdBy")] }, note: "authorName is the team's label here, not a person: kept" },
+  { id: "subInRequests", collection: "subInRequests", action: "rewrite", fields: ["requestedById", "requestedByName", "claimedById", "claimedByName"], finders: [{ kind: "equals", field: "requestedById" }, { kind: "equals", field: "claimedById" }], rewrite: { pairs: [pair("requestedById", "requestedByName"), pair("claimedById", "claimedByName")] }, note: "sub-in requests stay with the team" },
   { id: "teamAnnouncements", collection: "teamAnnouncements", action: "rewrite", fields: ["authorId", "authorName"], finders: [{ kind: "equals", field: "authorId" }], rewrite: { pairs: [pair("authorId", "authorName")] }, note: "announcements stay with the team" },
   {
     id: "rateLimitsExtra", collection: "rateLimits", scope: "site", action: "delete", fields: ["key"],

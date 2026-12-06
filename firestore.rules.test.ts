@@ -607,6 +607,91 @@ describe("subInRequests/{id} (D7)", () => {
   });
 });
 
+// T-007: the FTC twin of subInRequests (programs/ftc/subInRequests): the same rules over the FTC profile.
+describe("programs/ftc/subInRequests/{id}", () => {
+  const FT1 = "FTEAMONE";
+  const FT2 = "FTEAMTWO";
+  const F_SCOUT = "ftc-sub-scout";
+  const F_SCOUT2 = "ftc-sub-scout2";
+  const F_ADMIN = "ftc-sub-admin";
+  const F_OTHER = "ftc-sub-other";
+  const F_OTHER_ADMIN = "ftc-sub-other-admin";
+  const COL = "programs/ftc/subInRequests";
+  const ftcUser = (teamId: string | null, isAdmin = false) => ({ email: "f@example.com", teamId, primaryRole: isAdmin ? "team-coach" : "match-scout", secondaryRoles: [], isAdmin });
+  const open = (over: Record<string, unknown> = {}) => ({
+    teamId: FT1,
+    eventKey: "2026ftcx",
+    matchKey: "Q12",
+    matchLabel: "Qualification 12",
+    teamNumber: 7000,
+    requestedById: F_SCOUT,
+    requestedByName: "Scout",
+    requestedAt: Date.now(),
+    status: "open",
+    claimedById: null,
+    claimedByName: null,
+    claimedAt: null,
+    expiresAt: Date.now() + 6 * 3600_000,
+    ...over,
+  });
+  const claim = (uid: string) => ({ status: "claimed", claimedById: uid, claimedByName: "Taker", claimedAt: Date.now() });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      for (const [uid, u] of [[F_SCOUT, ftcUser(FT1)], [F_SCOUT2, ftcUser(FT1)], [F_ADMIN, ftcUser(FT1, true)], [F_OTHER, ftcUser(FT2)], [F_OTHER_ADMIN, ftcUser(FT2, true)]] as const) {
+        await setDoc(doc(db, "programs/ftc/users", uid), u);
+      }
+      await setDoc(doc(db, COL, "s1"), open());
+      await setDoc(doc(db, COL, "claimed"), open({ ...claim(F_SCOUT2) }));
+    });
+  });
+
+  it("is created by a member for themselves, open, in their team", async () => {
+    await assertSucceeds(addDoc(collection(as(F_SCOUT2), COL), open({ requestedById: F_SCOUT2 })));
+    await assertFails(addDoc(collection(as(F_SCOUT2), COL), open({ requestedById: F_SCOUT })));
+    await assertFails(addDoc(collection(as(F_SCOUT2), COL), open({ requestedById: F_SCOUT2, status: "claimed" })));
+    await assertFails(addDoc(collection(as(F_OTHER), COL), open({ requestedById: F_OTHER })));
+    await assertFails(addDoc(collection(anon(), COL), open()));
+  });
+
+  it("is read by the team through the team query, not by another team", async () => {
+    await assertSucceeds(getDocs(query(collection(as(F_SCOUT2), COL), where("teamId", "==", FT1))));
+    await assertFails(getDocs(query(collection(as(F_OTHER), COL), where("teamId", "==", FT1))));
+    await assertFails(getDoc(doc(as(F_OTHER), COL, "s1")));
+  });
+
+  it("lets another teammate claim an open request, changing only the claim fields", async () => {
+    await assertSucceeds(updateDoc(doc(as(F_SCOUT2), COL, "s1"), claim(F_SCOUT2)));
+  });
+
+  it("refuses a claim by the requester, in someone else's name, that edits other fields, by another team, or of a claimed request", async () => {
+    await assertFails(updateDoc(doc(as(F_SCOUT), COL, "s1"), claim(F_SCOUT)));
+    await assertFails(updateDoc(doc(as(F_SCOUT2), COL, "s1"), claim(F_ADMIN)));
+    await assertFails(updateDoc(doc(as(F_SCOUT2), COL, "s1"), { ...claim(F_SCOUT2), teamNumber: 971 }));
+    await assertFails(updateDoc(doc(as(F_SCOUT2), COL, "s1"), { ...claim(F_SCOUT2), requestedById: F_SCOUT2 }));
+    await assertFails(updateDoc(doc(as(F_OTHER), COL, "s1"), claim(F_OTHER)));
+    await assertFails(updateDoc(doc(as(F_ADMIN), COL, "claimed"), claim(F_ADMIN)));
+  });
+
+  it("lets the requester cancel their own open request (status only), nobody else", async () => {
+    await assertFails(updateDoc(doc(as(F_SCOUT2), COL, "s1"), { status: "cancelled" }));
+    await assertFails(updateDoc(doc(as(F_SCOUT), COL, "s1"), { status: "cancelled", teamNumber: 1 }));
+    await assertSucceeds(updateDoc(doc(as(F_SCOUT), COL, "s1"), { status: "cancelled" }));
+    await assertFails(updateDoc(doc(as(F_SCOUT2), COL, "claimed"), { status: "cancelled" })); // a claimed one is final
+  });
+
+  it("is deleted by a team admin of that team only", async () => {
+    await assertFails(deleteDoc(doc(as(F_SCOUT), COL, "s1")));
+    await assertFails(deleteDoc(doc(as(F_OTHER_ADMIN), COL, "s1")));
+    await assertSucceeds(deleteDoc(doc(as(F_ADMIN), COL, "s1")));
+  });
+
+  it("is closed to an FRC account whose team code matches, and the root collection is not reached from here", async () => {
+    await assertFails(getDoc(doc(as(SCOUT), COL, "s1")));
+    await assertFails(addDoc(collection(as(SCOUT), COL), open({ teamId: TEAM1, requestedById: SCOUT })));
+  });
+});
+
 describe("judgeBookCards/{id} (legacy) and versionReleases/{id} (legacy)", () => {
   beforeEach(async () => {
     await seed(async (db) => {

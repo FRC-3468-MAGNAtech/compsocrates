@@ -43,7 +43,6 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   d("membership", "How a membership maps onto each program's own user and team documents (field names, join requests, owner fields)."),
 
   // ---- features ----
-  p("connection.features.subIns", "T-007:sub-ins", "Sub-in requests exist for FRC only; same store pattern as announcements, built second."),
   p("connection.features.applications", "T-007:applications", "Team applications and the applications switch exist for FRC only."),
 
   // ---- admin panel ----
