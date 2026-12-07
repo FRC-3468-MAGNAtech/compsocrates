@@ -24,8 +24,16 @@ const tools = (over: Partial<RecommendTools> = {}): RecommendTools => ({
 });
 
 describe("RecommendPanel (T-046)", () => {
-  it("lists the scouts a mentor may pick, with their current picks checked and the limit stated", () => {
+  it("T-209: starts collapsed, showing only its heading and how many are picked", () => {
     const out = html(<RecommendPanel tools={tools()} />);
+    expect(out).toContain('data-testid="achievements-recommend"');
+    expect(out).toMatch(/aria-expanded="false"[^>]*data-testid="recommend-toggle"|data-testid="recommend-toggle"[^>]*aria-expanded="false"/);
+    expect(out).toContain("1 of 3 picked");
+    expect(out).not.toContain('data-testid="recommend-choices"');
+    expect(out).not.toContain('data-testid="recommend-save"');
+  });
+  it("lists the scouts a mentor may pick, with their current picks checked and the limit stated", () => {
+    const out = html(<RecommendPanel tools={tools()} defaultOpen />);
     expect(out).toContain('data-testid="achievements-recommend"');
     expect(out).toContain("Scout One");
     expect(out).toContain("Scout Two");
@@ -37,11 +45,11 @@ describe("RecommendPanel (T-046)", () => {
     expect(out).toContain("Nobody sees who recommended them.");
   });
   it("saving is off until something changes", () => {
-    const out = html(<RecommendPanel tools={tools()} />);
+    const out = html(<RecommendPanel tools={tools()} defaultOpen />);
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*data-testid="recommend-save"|<button[^>]*data-testid="recommend-save"[^>]*disabled=""/);
   });
   it("says so when nobody is eligible to be recommended", () => {
-    const out = html(<RecommendPanel tools={tools({ choices: [], selected: [] })} />);
+    const out = html(<RecommendPanel tools={tools({ choices: [], selected: [] })} defaultOpen />);
     expect(out).toContain('data-testid="recommend-empty"');
     expect(out).not.toContain('data-testid="recommend-choices"');
   });

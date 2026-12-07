@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { ThumbsUp } from "lucide-react";
+import { useId, useState } from "react";
+import { ChevronRight, ThumbsUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { GlassPanel } from "@/components/ui/glass-panel";
@@ -12,7 +12,9 @@ import type { RecommendTools } from "@/lib/achievements/use-achievements";
  * recommended scout's Best Scout score gets the team's bonus. Nobody is told who recommended them. Saving replaces the person's own picks; the server checks the role,
  * the team and eligibility again.
  */
-export function RecommendPanel({ tools }: { tools: RecommendTools }) {
+export function RecommendPanel({ tools, defaultOpen = false }: { tools: RecommendTools; defaultOpen?: boolean }) {
+  const bodyId = useId();
+  const [open, setOpen] = useState(defaultOpen);
   const [picked, setPicked] = useState<string[]>(tools.selected);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,8 +42,25 @@ export function RecommendPanel({ tools }: { tools: RecommendTools }) {
 
   return (
     <section aria-label="Recommend a scout" className="flex flex-col gap-3" data-testid="achievements-recommend">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Recommend a scout</h2>
-      <GlassPanel className="flex flex-col gap-3 text-sm">
+      {/* T-209: starts collapsed so it stays out of the way; the picks are kept while it is closed. */}
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+        <button
+          type="button"
+          className="flex min-h-11 w-full items-center gap-2 text-left uppercase tracking-wide"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen((o) => !o)}
+          data-testid="recommend-toggle"
+        >
+          <ChevronRight className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden />
+          Recommend a scout
+          <span className="ml-auto text-xs font-normal normal-case tracking-normal">
+            {picked.length} of {tools.limit} picked
+          </span>
+        </button>
+      </h2>
+      {open && (
+      <GlassPanel id={bodyId} className="flex flex-col gap-3 text-sm">
         <div className="flex items-start gap-3">
           <ThumbsUp className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
           <p className="text-[var(--muted-foreground)]">
@@ -89,6 +108,7 @@ export function RecommendPanel({ tools }: { tools: RecommendTools }) {
           </Button>
         </div>
       </GlassPanel>
+      )}
     </section>
   );
 }
