@@ -69,7 +69,7 @@ export function AchievementsView({
 
       {titles && titles.length > 0 && <BestScoutTitles titles={titles} />}
 
-      {showcase && showcase.status !== "not-eligible" && <ShowcasePanel standing={showcase} />}
+      {showcase && <ShowcasePanel standing={showcase} />}
 
       {recommend && <RecommendPanel tools={recommend} />}
 
@@ -106,9 +106,9 @@ export function AchievementsView({
 
 /**
  * T-046: the signed-in scout's own Best Scout standing, this game only. It says where THEY stand (rank among the ranked scouts) or what is still needed to be ranked,
- * and nothing about anyone else. A person the team's settings leave out of the showcase never sees this (the caller passes nothing for them).
+ * and nothing about anyone else. T-211: a person the team's settings leave out is told so (like "not ranked yet"), instead of seeing nothing.
  */
-export function ShowcasePanel({ standing }: { standing: Exclude<ShowcaseStanding, { status: "not-eligible" }> }) {
+export function ShowcasePanel({ standing }: { standing: ShowcaseStanding }) {
   return (
     <section aria-label="Best Scout" className="flex flex-col gap-3" data-testid="achievements-showcase">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Showcase</h2>
@@ -120,6 +120,11 @@ export function ShowcasePanel({ standing }: { standing: Exclude<ShowcaseStanding
               Best Scout: you are ranked {standing.rank} of {standing.of}
             </span>
             <span className="text-xs text-[var(--muted-foreground)]">This game only. Ranked from practice accuracy, sessions completed, and real-event accuracy and matches scouted.</span>
+          </div>
+        ) : standing.status === "not-eligible" ? (
+          <div className="flex flex-col gap-0.5" data-testid="showcase-not-eligible">
+            <span className="font-medium">Best Scout: not eligible</span>
+            <span className="text-xs text-[var(--muted-foreground)]">Your team&apos;s Best Scout settings do not include you, so you are not ranked. An admin chooses who is eligible.</span>
           </div>
         ) : (
           <div className="flex flex-col gap-0.5" data-testid="showcase-needs-sessions">

@@ -107,8 +107,15 @@ describe("Best Scout standing (T-046)", () => {
     expect(html).toContain("Complete 2 more practice sessions");
     expect(renderToString(<AchievementsView items={items} noTeam={false} showcase={{ status: "needs-sessions", sessions: 2, needed: 3 }} />)).toContain("Complete 1 more practice session ");
   });
-  it("shows nothing for a person who is not eligible, or when there is no standing", () => {
-    expect(renderToString(<AchievementsView items={items} noTeam={false} showcase={{ status: "not-eligible" }} />)).not.toContain("achievements-showcase");
+  it("tells a person who is not eligible that they are not eligible (T-211), with no rank or count", () => {
+    const html = renderToString(<AchievementsView items={items} noTeam={false} showcase={{ status: "not-eligible" }} />);
+    expect(html).toContain('data-testid="achievements-showcase"');
+    expect(html).toContain('data-testid="showcase-not-eligible"');
+    expect(html).toContain("Best Scout: not eligible");
+    expect(html).not.toContain("you are ranked");
+    expect(html).not.toContain("more practice");
+  });
+  it("shows nothing when there is no standing", () => {
     expect(renderToString(<AchievementsView items={items} noTeam={false} showcase={null} />)).not.toContain("achievements-showcase");
     expect(renderToString(<AchievementsView items={items} noTeam={false} />)).not.toContain("achievements-showcase");
   });
