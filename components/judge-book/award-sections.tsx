@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { AwardGuidelines, type GuidelinesProps } from "@/components/judge-book/award-guidelines";
 import { CardTile } from "@/components/judge-book/card-tile";
-import { layoutByAward, type AwardSection, type JudgeBookCard } from "@/lib/judge-book/model";
+import { ALL_AWARDS, filterAwardLayout, layoutByAward, type AwardFilter, type AwardSection, type JudgeBookCard } from "@/lib/judge-book/model";
 import { useProgramConfig } from "@/lib/program/context";
 
 type Handlers = { canEdit: boolean; onEdit: (card: JudgeBookCard) => void; onDelete: (card: JudgeBookCard) => void; guidelines?: GuidelinesProps };
@@ -39,9 +39,9 @@ function Section({ section, guidelines, ...handlers }: { section: AwardSection }
  * The Judge Book by award: one section per award in the program's list (config order, with the card count; an award with no card yet shows "no cards"), a card under
  * every award it is filed under, then awards the list no longer has, then "Unassigned".
  */
-export function AwardSections({ cards, ...handlers }: { cards: JudgeBookCard[] } & Handlers) {
+export function AwardSections({ cards, filter = ALL_AWARDS, ...handlers }: { cards: JudgeBookCard[]; filter?: AwardFilter } & Handlers) {
   const { judgeBook } = useProgramConfig();
-  const layout = useMemo(() => layoutByAward(cards, judgeBook.groups), [cards, judgeBook.groups]);
+  const layout = useMemo(() => filterAwardLayout(layoutByAward(cards, judgeBook.groups), filter), [cards, judgeBook.groups, filter]);
   return (
     <div className="flex flex-col gap-8">
       {layout.groups.map((group) => (

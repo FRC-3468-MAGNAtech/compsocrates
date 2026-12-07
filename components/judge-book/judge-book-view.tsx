@@ -11,7 +11,9 @@ import { DeleteCardDialog } from "@/components/judge-book/delete-card-dialog";
 import { EditCardDialog } from "@/components/judge-book/edit-card-dialog";
 import { ListSkeleton, LoadError, NoTeamNotice } from "@/components/judge-book/load-state";
 import type { GuidelinesProps } from "@/components/judge-book/award-guidelines";
-import { searchCards, type CardDraft, type JudgeBookCard } from "@/lib/judge-book/model";
+import { AwardFilterSelect } from "@/components/judge-book/award-filter-select";
+import { filterCardsByAward, parseAwardFilter, searchCards, type CardDraft, type JudgeBookCard } from "@/lib/judge-book/model";
+import { useProgramConfig } from "@/lib/program/context";
 import { useJudgeBookSession } from "@/lib/judge-book/use-judge-book-session";
 
 /** The Judge Book list: search, the card grid, and (for editors) add, edit and delete. */
@@ -26,7 +28,11 @@ export function JudgeBookView() {
   const [notice, setNotice] = useState<string | null>(null);
   const [view, setView] = useState<"awards" | "all">("awards");
 
+  const { judgeBook } = useProgramConfig();
+  const [filterValue, setFilterValue] = useState("all");
+  const filter = useMemo(() => parseAwardFilter(filterValue, judgeBook.groups), [filterValue, judgeBook.groups]);
   const visible = useMemo(() => searchCards(book.cards, search), [book.cards, search]);
+  const filteredAll = useMemo(() => filterCardsByAward(visible, judgeBook.groups, filter), [visible, judgeBook.groups, filter]);
   const guidelines: GuidelinesProps = useMemo(
     () => ({
       byAward: book.guidelines,
@@ -85,6 +91,7 @@ export function JudgeBookView() {
             aria-label="Search Judge Book cards"
             className="md:max-w-md"
           />
+          <AwardFilterSelect groups={judgeBook.groups} value={filter} onChange={setFilterValue} />
           <div className="flex gap-2" role="group" aria-label="Show cards">
             <Button variant="glass" className="min-h-11" aria-pressed={view === "awards"} onClick={() => setView("awards")}>
               By award
@@ -111,9 +118,13 @@ export function JudgeBookView() {
       ) : visible.length === 0 ? (
         <GlassPanel className="py-10 text-center text-sm text-[var(--muted-foreground)]">No Judge Book cards match your search.</GlassPanel>
       ) : view === "awards" ? (
-        <AwardSections cards={visible} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} guidelines={guidelines} />
+        <AwardSections cards={visible} filter={filter} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} guidelines={guidelines} />
+      ) : filteredAll.length === 0 ? (
+        <GlassPanel className="py-10 text-center text-sm text-[var(--muted-foreground)]" data-testid="judge-book-filter-empty">
+          No cards are filed under this filter.
+        </GlassPanel>
       ) : (
-        <AllCards cards={visible} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} />
+        <AllCards cards={filteredAll} canEdit={book.canEdit} onEdit={setEditing} onDelete={setDeleting} />
       )}
 
       {/* With no card yet the book still lists the awards, so a team can write its questions before it has a single card. */}

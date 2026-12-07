@@ -335,6 +335,51 @@ export function layoutByAward(cards: readonly JudgeBookCard[], groups: readonly 
   };
 }
 
+// --- T-222: the filter by category (an award group) or by award ---------------------------------------------------------
+
+/** Every card, one award group (a category such as Team Attributes), or one award. As a string (for a select): "all", "group:<id>" or "award:<id>". */
+export type AwardFilter = { kind: "all" } | { kind: "group"; id: string } | { kind: "award"; id: string };
+export const ALL_AWARDS: AwardFilter = { kind: "all" };
+
+export function awardFilterValue(filter: AwardFilter): string {
+  return filter.kind === "all" ? "all" : `${filter.kind}:${filter.id}`;
+}
+
+/** Reads a select value back; anything else (or a group or award the list no longer has) is "all". */
+export function parseAwardFilter(value: string, groups: readonly AwardGroup[]): AwardFilter {
+  const [kind, ...rest] = value.split(":");
+  const id = rest.join(":");
+  if (kind === "group" && groups.some((group) => group.id === id)) return { kind: "group", id };
+  if (kind === "award" && groups.some((group) => group.awards.some((award) => award.id === id))) return { kind: "award", id };
+  return ALL_AWARDS;
+}
+
+/** The award ids a filter keeps, or null for every card. */
+function keptAwards(groups: readonly AwardGroup[], filter: AwardFilter): Set<string> | null {
+  if (filter.kind === "all") return null;
+  if (filter.kind === "award") return new Set([filter.id]);
+  return new Set(groups.find((group) => group.id === filter.id)?.awards.map((award) => award.id) ?? []);
+}
+
+/** The cards a filter keeps (order kept): a card filed under at least one of its awards; every card for "all". */
+export function filterCardsByAward(cards: readonly JudgeBookCard[], groups: readonly AwardGroup[], filter: AwardFilter): JudgeBookCard[] {
+  const kept = keptAwards(groups, filter);
+  return kept ? cards.filter((card) => card.awards.some((id) => kept.has(id))) : [...cards];
+}
+
+/** The by-award layout narrowed to a filter: only that group, or only that award inside its group. Awards the list no longer has and unassigned cards drop out while a filter is on. */
+export function filterAwardLayout(layout: AwardLayout, filter: AwardFilter): AwardLayout {
+  if (filter.kind === "all") return layout;
+  const groups =
+    filter.kind === "group"
+      ? layout.groups.filter((group) => group.id === filter.id)
+      : layout.groups.flatMap((group) => {
+          const awards = group.awards.filter((award) => award.id === filter.id);
+          return awards.length > 0 ? [{ ...group, awards }] : [];
+        });
+  return { groups, other: [], unassigned: [] };
+}
+
 /** The label of an award id from the program's groups; an id the config no longer has reads as itself. */
 export function awardLabel(groups: readonly AwardGroup[], id: string): string {
   for (const group of groups) {

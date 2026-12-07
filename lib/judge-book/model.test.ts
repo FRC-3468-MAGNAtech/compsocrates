@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { FRC_PROGRAM } from "@/config/programs/frc";
 import { FTC_PROGRAM } from "@/config/programs/ftc";
 import {
+  ALL_AWARDS,
+  awardFilterValue,
   awardLabel,
+  filterAwardLayout,
+  filterCardsByAward,
+  parseAwardFilter,
   awardListProblems,
   cardToDraft,
   layoutByAward,
@@ -309,5 +314,43 @@ describe("each program's award list", () => {
     const count = (p: typeof FRC_PROGRAM) => p.judgeBook.groups.reduce((n, g) => n + g.awards.length, 0);
     expect(count(FRC_PROGRAM)).toBe(17);
     expect(count(FTC_PROGRAM)).toBe(11);
+  });
+});
+
+describe("the award filter (T-222)", () => {
+  const groups = [
+    { id: "g1", label: "One", awards: [{ id: "a", label: "A" }, { id: "b", label: "B" }] },
+    { id: "g2", label: "Two", awards: [{ id: "c", label: "C" }] },
+  ];
+  const mk = (id: string, awards: string[]) => normalizeJudgeBookCard({ id, prompt: id, awards })!;
+  const cards = [mk("x", ["a", "c"]), mk("y", []), mk("z", ["b", "old"]), mk("w", ["a"])];
+  const ids = (list: { id: string }[]) => list.map((c) => c.id);
+
+  it("reads a select value back, and anything unknown is every award", () => {
+    expect(parseAwardFilter("group:g2", groups)).toEqual({ kind: "group", id: "g2" });
+    expect(parseAwardFilter("award:b", groups)).toEqual({ kind: "award", id: "b" });
+    expect(parseAwardFilter("award:gone", groups)).toEqual(ALL_AWARDS);
+    expect(parseAwardFilter("group:a", groups)).toEqual(ALL_AWARDS);
+    expect(parseAwardFilter("nonsense", groups)).toEqual(ALL_AWARDS);
+    expect(awardFilterValue({ kind: "award", id: "b" })).toBe("award:b");
+    expect(awardFilterValue(ALL_AWARDS)).toBe("all");
+  });
+
+  it("keeps the cards filed under the category's awards, or under the one award, in order", () => {
+    expect(ids(filterCardsByAward(cards, groups, ALL_AWARDS))).toEqual(["x", "y", "z", "w"]);
+    expect(ids(filterCardsByAward(cards, groups, { kind: "group", id: "g1" }))).toEqual(["x", "z", "w"]);
+    expect(ids(filterCardsByAward(cards, groups, { kind: "group", id: "g2" }))).toEqual(["x"]);
+    expect(ids(filterCardsByAward(cards, groups, { kind: "award", id: "b" }))).toEqual(["z"]);
+  });
+
+  it("narrows the by-award layout to the category or the award, and drops Other and Unassigned while on", () => {
+    const layout = layoutByAward(cards, groups);
+    expect(filterAwardLayout(layout, ALL_AWARDS)).toBe(layout);
+    const byGroup = filterAwardLayout(layout, { kind: "group", id: "g2" });
+    expect(byGroup.groups.map((g) => [g.id, g.awards.map((a) => a.id)])).toEqual([["g2", ["c"]]]);
+    expect(byGroup.other).toEqual([]);
+    expect(byGroup.unassigned).toEqual([]);
+    const byAward = filterAwardLayout(layout, { kind: "award", id: "b" });
+    expect(byAward.groups.map((g) => [g.id, g.awards.map((a) => [a.id, ids(a.cards)])])).toEqual([["g1", [["b", ["z"]]]]]);
   });
 });
