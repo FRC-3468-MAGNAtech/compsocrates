@@ -6,7 +6,7 @@ import { APP_SETTINGS_PATH, invalidateAppSettingsCache } from "@/lib/server/team
 
 /**
  * Platform-owner-only switch backing Admin Panel's "Profile picture uploads" toggle. Writes the additive field `avatarUploadsEnabled` on appSettings/global
- * (missing means ON). Same gate as /api/admin/admins-see-profiles. Turning it off hides the Upload option and makes the upload route refuse; pictures already
+ * (missing means OFF: uploads are allowed only when it is explicitly true, see `getAvatarUploadsEnabled`). Same gate as /api/admin/admins-see-profiles. Turning it off hides the Upload option and makes the upload route refuse; pictures already
  * uploaded keep showing.
  */
 export async function POST(request: Request) {
