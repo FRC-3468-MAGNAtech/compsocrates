@@ -104,6 +104,7 @@ export const ADMIN_TAB_IDS = [
   "page-access",
   "sidebar",
   "achievements",
+  "recap",
   "submissions",
   "entries",
   "sessions",

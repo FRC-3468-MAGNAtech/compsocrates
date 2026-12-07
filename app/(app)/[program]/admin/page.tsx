@@ -31,6 +31,7 @@ import { usePendingApplicationCount } from "@/lib/applications-client";
 import { useAuth } from "@/lib/auth";
 import { SidebarPanel } from "@/components/admin/sidebar-panel";
 import { AchievementsPanel } from "@/components/admin/achievements-panel";
+import { RecapAwardsHost } from "@/components/recap/recap-awards-host";
 import { AdminsSeeProfilesSetting } from "@/components/admin/admins-see-profiles-setting";
 import { AvatarUploadsSetting } from "@/components/admin/avatar-uploads-setting";
 import { PlatformChangelogPanel } from "@/components/admin/platform-changelog-panel";
@@ -54,6 +55,8 @@ const TAB_LABELS: Record<AdminTab, string> = {
   sidebar: "Sidebar",
   // Session 8: rename built-in achievements, make the team's own (admins only: this whole panel is admin-only)
   achievements: "Achievements",
+  // T-204: the team's awards and recap dates (also on /recap/awards, where a Judge Book editor who is not an admin edits them)
+  recap: "Recap",
   // Session E: close new submissions for every form, or for one season's forms (team admins and owners)
   submissions: "Form Submissions",
   // Session E: every entry of every form, with Edit
@@ -190,6 +193,7 @@ export default function AdminPanelPage() {
       {tab === "page-access" && <PageAccessPanel />}
       {tab === "sidebar" && <SidebarPanel />}
       {tab === "achievements" && <AchievementsPanel />}
+      {tab === "recap" && <RecapAwardsHost allowEdit />}
       {tab === "submissions" && <SubmissionControlsPanel />}
       {tab === "entries" && <EntriesPanel />}
       {tab === "sessions" && (
