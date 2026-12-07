@@ -144,7 +144,6 @@ export async function switchActiveTeam(db: Firestore, program: ProgramId, uid: s
       const existing = snap.exists ? readMembership(snap.data()) : null;
       outgoing = { ref, exists: snap.exists, past: existing?.status === "past" };
       if (existing?.status !== "past" && !hasSnapshot(existing)) outgoing.snapshot = await readTeamSnapshot(db, txn, program, pointer);
-      if (existing?.status !== "past" && !hasSnapshot(existing)) outgoing.snapshot = await readTeamSnapshot(db, txn, program, pointer);
       if (!snap.exists) {
         const built = buildMembershipFromUser(program, uid, user, nowMs);
         if (!built.ok) throw new MembershipError(409, "invalid_pointer", "Your current team cannot be saved, so the switch was not made.");
