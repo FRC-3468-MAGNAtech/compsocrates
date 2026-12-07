@@ -4,7 +4,7 @@ import type { TeamAssignmentsDoc } from "@/lib/team-assignments/model";
 
 // T-054: a profile's "events attended" is derived from Assignments. A person attended an event when a published scouting assignment names them
 // there: a match slot, a pit scouting team or a team strategy team. Pure functions over data the app already loads; no Firebase here.
-// The attendance checklist on the Assignments page stays what it was (the scout pool of that page), it just no longer feeds the profile.
+// The attendance checklist on the Assignments page is the other source: `computeProfileStats` adds the events it lists the person on (T-226).
 
 export type AssignedEventsInput = {
   uid: string;

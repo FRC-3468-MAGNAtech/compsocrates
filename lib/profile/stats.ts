@@ -50,9 +50,9 @@ export type ProfileStatsInput = {
   sessions: PracticeSession[];
   entries: ScoutEntry[];
   libraryMatchesById: Map<string, LibraryMatch>;
-  /** The attendance lists: still the input of the scout stats engine (Event filter); the Events card and the event achievements do NOT read it (T-054). */
+  /** The attendance lists (Assignments > attendance checklist): the input of the scout stats engine (Event filter), and an event listed with the member counts as attended (T-226). */
   attendance: EventAttendance[];
-  /** The event codes where the member has a published assignment (`assignedEventCodes()`): what "attended" means on a profile (T-054). Not canonical yet. */
+  /** The event codes where the member has a published assignment (`assignedEventCodes()`): with the attendance lists, what "attended" means on a profile (T-054, T-226). Not canonical yet. */
   assignedEventCodes: readonly string[];
   now?: Date;
   /**
@@ -110,8 +110,10 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
   const canon = (key: string) => (scope ? canonicalEventKey(scope.keyShape, key) : key);
   const entriesByEvent = new Map<string, number>();
   for (const e of ownEntries) entriesByEvent.set(canon(e.eventCode), (entriesByEvent.get(canon(e.eventCode)) ?? 0) + 1);
-  // Attended = the member has a published assignment at that event (match slot, pit or team strategy). Entries never add an event without one.
-  const attendedKeys = [...new Set(input.assignedEventCodes.map(canon))];
+  // Attended = the member has a published assignment at that event (match slot, pit or team strategy), or an admin listed them in that event's
+  // attendance checklist on Assignments (T-226). Entries never add an event without one of the two.
+  const listedCodes = attendance.filter((a) => a.eventCode && a.uids.includes(uid)).map((a) => a.eventCode);
+  const attendedKeys = [...new Set([...input.assignedEventCodes, ...listedCodes].map(canon))];
   const events: EventEntries[] = attendedKeys
     .filter((key) => !scope || seasonOfEventKey(scope.keyShape, key) === scope.season)
     .map((key) => ({ eventCode: key, entries: entriesByEvent.get(key) ?? 0 }))

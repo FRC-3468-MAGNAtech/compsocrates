@@ -5,9 +5,9 @@ import type { TeamMember } from "@/lib/team-members";
 import { computeProfileStats, type ProfileStatsInput } from "./stats";
 
 // The owner's report: a member's profile listed 8 events (Arkansas 2 entries, Bayou 0, six others 0) when the team only went to
-// Bayou and Arkansas in 2026. T-054: "attended" now means a published assignment names the member at that event (see assigned-events.ts),
-// so the attendance checklist's extra names cannot add events. These fixtures cover the season filter, key normalization and the
-// entry counts for both programs.
+// Bayou and Arkansas in 2026. T-054: "attended" meant a published assignment names the member at that event (see assigned-events.ts);
+// T-226 (owner, 2026-12-07): an event the member is listed on in the attendance checklist counts too. These fixtures cover the season
+// filter, key normalization and the entry counts for both programs.
 
 const FRC_2026 = { season: 2026, keyShape: "tba" } as const;
 const FTC_2025 = { season: 2025, keyShape: "season-code" } as const;
@@ -87,9 +87,9 @@ describe("events attended: the owner's report (FRC, season 2026)", () => {
     expect(run({ assignedEventCodes: [], entries: [entry("a1", "2026lake")], eventScope: FRC_2026 }).events).toEqual([]);
   });
 
-  it("the attendance checklist no longer adds events (T-054): listed everywhere, assigned nowhere", () => {
-    const attendance: EventAttendance[] = ["2026lake", "2026arli", "2026a"].map((code) => ({ id: `t_${code}`, teamId: "t", eventCode: code, uids: ["me"], updatedAt: null }));
-    expect(run({ attendance, assignedEventCodes: ["2026arli"], eventScope: FRC_2026 }).events.map((e) => e.eventCode)).toEqual(["2026arli"]);
+  it("the attendance checklist adds events again (T-226): listed but not assigned still counts, once per event, in the season only", () => {
+    const attendance: EventAttendance[] = ["2026lake", "2026ARLI", "2025lake"].map((code) => ({ id: `t_${code}`, teamId: "t", eventCode: code, uids: ["me"], updatedAt: null }));
+    expect(run({ attendance, assignedEventCodes: ["2026arli"], eventScope: FRC_2026 }).events.map((e) => e.eventCode).sort()).toEqual(["2026arli", "2026lake"]);
   });
 
   it("a key with no season (not a real event key) is left off the season card", () => {

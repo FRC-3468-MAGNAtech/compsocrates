@@ -67,9 +67,11 @@ describe("built-in achievements: earned states for fixed fixtures", () => {
     expect(earnedFor({ assignedEventCodes: attended(2) })).toEqual([]);
   });
 
-  it("the attendance lists no longer count: only assignments do (T-054)", () => {
-    const lists = attended(5).map((id) => ({ id, teamId: "t", eventCode: id, uids: ["me"], updatedAt: null }));
-    expect(earnedFor({ attendance: lists } as never)).toEqual([]);
+  it("the attendance lists count again, like assignments (T-226): 3 listed events earn it, 2 do not, and a list without the member adds nothing", () => {
+    const lists = (n: number, uids = ["me"]) => attended(n).map((id) => ({ id, teamId: "t", eventCode: id, uids, updatedAt: null }));
+    expect(earnedFor({ attendance: lists(3) } as never)).toEqual(["event-veteran"]);
+    expect(earnedFor({ attendance: lists(2) } as never)).toEqual([]);
+    expect(earnedFor({ attendance: lists(5, ["peer"]) } as never)).toEqual([]);
   });
 
   it("practice only: 1, 10 and 50 sessions at the boundaries (80% so no accuracy badge)", () => {

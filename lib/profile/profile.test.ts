@@ -347,6 +347,16 @@ describe("computeProfileStats", () => {
     ]);
   });
 
+  it("counts an event the member is listed on in the attendance checklist, with or without an assignment there (T-226)", () => {
+    const attendance = [
+      { id: "t_EV3", teamId: "t", eventCode: "EV3", uids: ["me"], updatedAt: null },
+      { id: "t_EV1", teamId: "t", eventCode: "EV1", uids: ["me", "peer"], updatedAt: null },
+      { id: "t_EV4", teamId: "t", eventCode: "EV4", uids: ["peer"], updatedAt: null },
+    ];
+    const s = run({ attendance, assignedEventCodes: ["EV1"] });
+    expect(s.events.map((e) => e.eventCode).sort()).toEqual(["EV1", "EV3"]);
+  });
+
   it("last active is the latest of sessions and entries", () => {
     const s = run({ sessions: [session("1", "me", { finishedAt: "2026-03-01T10:00:00.000Z" })], entries: [entry("a", "me", { submittedAt: "2026-04-01T00:00:00.000Z" })] });
     expect(s.lastActiveMs).toBe(Date.parse("2026-04-01T00:00:00.000Z"));
