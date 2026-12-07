@@ -1,0 +1,2 @@
+# Line endings (T-184): the repository stores LF for every text file, whatever the machine's core.autocrlf says.
+* text=auto eol=lf
