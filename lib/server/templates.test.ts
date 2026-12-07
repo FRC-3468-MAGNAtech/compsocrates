@@ -164,8 +164,8 @@ describe("FRC is unchanged", () => {
 describe("seed-official", () => {
   it("each program seeds its own games only: FTC gets its match scout form and the blank starter, FRC gets its games, the six non-match forms and the blank starter", async () => {
     const ftc = (await act("platform", { action: "seed-official", program: "ftc" }, platform)) as { results: { id: string; result: string }[] };
-    expect(ftc.results.map((r) => r.id).sort()).toEqual(["official-biobuzz", "official-blank"]);
-    expect(fake.ids("programs/ftc/formTemplates").sort()).toEqual(["official-biobuzz", "official-blank", "tpl1"]);
+    expect(ftc.results.map((r) => r.id).sort()).toEqual(["official-biobuzz", "official-blank", "official-lead-scout", "official-match-strategy", "official-drive-reflection", "official-pit-scout", "official-team-strategy", "official-helper"].sort());
+    expect(fake.ids("programs/ftc/formTemplates").sort()).toEqual(["official-biobuzz", "official-blank", "official-lead-scout", "official-match-strategy", "official-drive-reflection", "official-pit-scout", "official-team-strategy", "official-helper", "tpl1"].sort());
     expect(fake.read("programs/ftc/formTemplates/official-biobuzz")).toMatchObject({ visibility: "public", official: true, version: 1 });
     expect(fake.ids("formTemplates")).toEqual(["tplF"]); // nothing at the root
 
