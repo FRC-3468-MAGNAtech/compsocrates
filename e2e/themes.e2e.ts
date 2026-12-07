@@ -31,8 +31,11 @@ test.describe("blurs survive every theme", () => {
         combos++;
         const label = `${theme.id}/${mode}`;
         const result = await inspectGlass(page);
-        for (const p of result.problems) failures.push(`${label}: ${p}`);
+        // T-228: a Legacy theme takes the old app's flat look on purpose: its glass shapes have no blur (floating overlays keep theirs).
+        const flat = theme.kind === "legacy";
+        for (const p of result.problems) if (!(flat && /backdrop-filter is "none"/.test(p))) failures.push(`${label}: ${p}`);
         for (const [name, value] of Object.entries(result.samples)) {
+          if (flat && value === "none") continue;
           if (value !== baseline.samples[name]) failures.push(`${label}: ${name} backdrop-filter changed from "${baseline.samples[name]}" to "${value}"`);
         }
         // the status chip's backing must stay fully opaque in every theme
