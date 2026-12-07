@@ -29,6 +29,8 @@ import { matchSortValue } from "@/lib/analytics/game-schema";
 import { getPercentColor } from "@/lib/accuracy/engine";
 import { computeScoutStats } from "@/lib/scout-stats/engine";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
+import { ShowcasePanel } from "@/components/achievements/achievements-view";
+import { useMyShowcaseStanding } from "@/lib/achievements/use-achievements";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory } from "@/lib/scout-stats/types";
 import type { RoleId } from "@/lib/roles";
 
@@ -108,6 +110,8 @@ function MyScoutingContent() {
   const rescoutsOffered = !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
   const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
   const rawSources = useScoutStatsSources(teamId, "include", teamRescouts);
+  // T-210: the person's own Best Scout rank, also shown on Achievements (from the sources already loaded here; no new Firestore read).
+  const showcase = useMyShowcaseStanding(user?.uid ?? null, teamId, rawSources);
 
   // Every filter offers only what applies to the signed-in person, derived from their WHOLE dataset (never the filtered subset): the read stays team-wide.
   const uid = user?.uid ?? "";
@@ -275,6 +279,8 @@ function MyScoutingContent() {
               return <MyScoutingCard key={category} category={category} detail={detail} rank={rank} index={i} />;
             })}
           </div>
+
+          {showcase && <ShowcasePanel standing={showcase} />}
 
           {assignmentEvents.map((event) => (
             <UpcomingAssignmentsPanel key={event.code} teamId={teamId} uid={user.uid} event={event} />

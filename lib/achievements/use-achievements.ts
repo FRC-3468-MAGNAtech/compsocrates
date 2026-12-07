@@ -171,6 +171,29 @@ export function useAchievementItems(facts: AchievementFacts | null, config: Achi
 export type RecommendTools = { choices: { uid: string; name: string }[]; selected: string[]; limit: number; save: (uids: string[]) => Promise<void> };
 
 /**
+ * T-046 / T-210: the signed-in person's own Best Scout standing for the current game, from the scouting sources a page already loaded (null while they load, or
+ * with no team). Shown on Achievements and on My Scouting. Only this person's own standing leaves this hook: nobody else's number is kept.
+ */
+export function useMyShowcaseStanding(
+  uid: string | null,
+  teamId: string | null,
+  sources: ReturnType<typeof useScoutStatsSources>,
+  /** Records the caller already loaded, so the route is not asked twice; omitted, the hook asks it. */
+  loadedRecords?: ShowcaseRecordsState
+): ShowcaseStanding | null {
+  const hasTeam = !!teamId;
+  const showcaseSettings = useShowcaseSettings(hasTeam);
+  const { defaultSeasonId } = useForms();
+  const ownRecords = useShowcaseRecords(hasTeam && !loadedRecords, defaultSeasonId);
+  const { records, settled } = loadedRecords ?? ownRecords;
+  const candidates = useShowcaseCandidates(sources, hasTeam);
+  return useMemo<ShowcaseStanding | null>(() => {
+    if (!uid || !hasTeam || !candidates || !showcaseSettings || !settled) return null;
+    return showcaseFor(uid, sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole })), candidates, showcaseSettings, records.recommended);
+  }, [uid, hasTeam, candidates, sources.members, showcaseSettings, settled, records.recommended]);
+}
+
+/**
  * T-046 / T-227: "Recommend a scout" tools for the signed-in person, from the team members a page already loaded (no new Firestore read: the Best Scout
  * settings come from their cached config read and the records from the server route). Null unless the person may recommend. A recommender picks from the
  * eligible members (never themselves); the route checks all of it again.
@@ -232,11 +255,9 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
   const settings = useAchievementConfig(true);
   const [nowMs] = useState(() => Date.now());
   const hasTeam = !!teamId;
-  const showcaseSettings = useShowcaseSettings(hasTeam);
   const { defaultSeasonId, seasonFor } = useForms();
   const recordsState = useShowcaseRecords(hasTeam, defaultSeasonId);
   const { records } = recordsState;
-  const candidates = useShowcaseCandidates(sources, hasTeam);
   // "Events attended" follows Assignments and the attendance lists here exactly as it does on the profile (T-054, T-226), so the two pages never disagree.
   const { slotsByEvent, loaded: slotsLoaded } = useTeamAssignmentSlots(teamId);
   const { docs: teamAssignmentDocs, loaded: teamDocsLoaded } = useTeamAssignmentDocs(teamId);
@@ -261,11 +282,7 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
     });
   }, [uid, hasTeam, sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, nowMs, eventRules.seasonKind, eventRules.keyShape]);
 
-  // Only this person's own standing leaves this block: nobody else's number is kept.
-  const showcase = useMemo<ShowcaseStanding | null>(() => {
-    if (!uid || !hasTeam || !candidates || !showcaseSettings || !recordsState.settled) return null;
-    return showcaseFor(uid, sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole })), candidates, showcaseSettings, records.recommended);
-  }, [uid, hasTeam, candidates, sources.members, showcaseSettings, recordsState.settled, records.recommended]);
+  const showcase = useMyShowcaseStanding(uid, teamId, sources, recordsState);
 
   const recommend = useRecommendTools(uid, teamId, sources.members, sources.loaded, recordsState);
   const titles = useMemo(() => (uid ? records.winners.filter((w) => w.uid === uid).map((w) => seasonFor(w.seasonId).name) : []), [uid, records.winners, seasonFor]);
