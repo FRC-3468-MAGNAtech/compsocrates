@@ -64,6 +64,16 @@ describe("default layout (no config)", () => {
     }
   });
 
+  it("T-205: on the guest page Scout Accuracy stays selected for the team, and a guest's own item is the selected one", () => {
+    const activeFor = (primaryRole: AccessUser["primaryRole"]) => {
+      const u: AccessUser = { uid: "u1", isAdmin: false, isOwner: false, primaryRole, secondaryRoles: [] };
+      const out = resolveSidebar(input({ isAdmin: false, can: (id) => canAccessPage(u, id, null), pathname: "/scout-accuracy/guests" }));
+      return flat(out.main).filter((n) => n.active).map((n) => n.id);
+    };
+    expect(activeFor("lead-scout")).toEqual(["scout-accuracy"]);
+    expect(activeFor("guest")).toEqual(["guest-scout-accuracy"]);
+  });
+
   it("is the same for every team that never customized (null, an empty config, an unreadable one)", () => {
     const base = resolveSidebar(input());
     expect(resolveSidebar(input({ config: parseSidebarConfig({ version: 1, rev: 0, entries: [] }) }))).toEqual(base);

@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Target } from "lucide-react";
+import { ArrowLeft, Target } from "lucide-react";
+import Link from "@/components/program/link";
 import { GameSelect } from "@/components/scout-stats/game-select";
 import { GuestLeaderboard } from "@/components/scout-stats/guest-leaderboard";
 import { OutreachEditor, OutreachFilter, windowRange } from "@/components/scout-stats/outreach-windows";
@@ -15,8 +16,12 @@ import { guestLeaderboard } from "@/lib/scout-stats/guests";
 import { sessionsInWindow } from "@/lib/scout-stats/outreach";
 import { useOutreachSettings } from "@/lib/scout-stats/use-outreach";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
+import { usePageAccess } from "@/lib/page-access/store";
 
 type GuestMode = "trial" | "competitive";
+
+const SCOUT_ACCURACY_PAGE_ID = "scout-accuracy";
+const SCOUT_ACCURACY_PATH = "/scout-accuracy";
 
 /**
  * T-048: Guest Scout Accuracy, the one accuracy page a guest account opens. The filter is forced: only practice sessions written by guest accounts, grouped by the name each visitor typed;
@@ -24,6 +29,7 @@ type GuestMode = "trial" | "competitive";
  */
 export default function GuestScoutAccuracyPage() {
   const { profile } = useAuth();
+  const pageAccess = usePageAccess();
   const teamId = profile?.teamId ?? null;
   const [mode, setMode] = useState<GuestMode>("trial");
   const { seasons, defaultSeasonId } = useForms();
@@ -46,10 +52,17 @@ export default function GuestScoutAccuracyPage() {
         <span className="flex h-11 w-11 items-center justify-center rounded-2xl" style={{ background: "rgba(var(--glow), 0.16)" }}>
           <Target className="h-5 w-5" style={{ color: "var(--color-primary)" }} />
         </span>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-lg font-semibold">Guest Scout Accuracy</h1>
           <p className="text-sm text-[var(--muted-foreground)]">How guests did in practice. Each name is one person: two guests who type the same name are counted together.</p>
         </div>
+        {/* T-206: the way back to Scout Accuracy, for whoever can open it (a guest account cannot, and has no link). */}
+        {pageAccess.can(SCOUT_ACCURACY_PAGE_ID) && (
+          <Link href={SCOUT_ACCURACY_PATH} className="glass-pill inline-flex min-h-11 shrink-0 items-center gap-1.5 px-4 text-sm font-medium" data-testid="scout-accuracy-back">
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            Scout Accuracy
+          </Link>
+        )}
       </GlassPanel>
 
       <div className="flex flex-wrap items-center gap-3">

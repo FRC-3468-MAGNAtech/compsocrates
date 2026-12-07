@@ -55,7 +55,8 @@ export const mainNav: NavItem[] = [
   { id: "helper-form", href: "/helper-form", formType: "helper", label: "Helper Form", icon: HandHelping },
   { id: "analytics", href: "/analytics", label: "Analytics", icon: BarChart3, matchPrefix: true },
   { id: "practice-scouting", href: "/practice-scouting", label: "Practice Scouting", icon: FlaskConical },
-  { id: "scout-accuracy", href: "/scout-accuracy", label: "Scout Accuracy", icon: Target },
+  // T-205: matchPrefix keeps Scout Accuracy selected on its Guest Scout Accuracy sub-page.
+  { id: "scout-accuracy", href: "/scout-accuracy", label: "Scout Accuracy", icon: Target, matchPrefix: true },
   // T-102: reached through a link on Scout Accuracy, so it has a sidebar item only for someone who cannot open Scout Accuracy (a guest account).
   { id: "guest-scout-accuracy", href: "/scout-accuracy/guests", label: "Guest Scout Accuracy", icon: Target, hideWhenCan: "scout-accuracy" },
   { id: "my-scouting", href: "/my-scouting", label: "My Scouting", icon: UserCircle },

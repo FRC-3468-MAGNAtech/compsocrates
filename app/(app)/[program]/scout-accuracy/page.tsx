@@ -110,9 +110,9 @@ export default function ScoutAccuracyPage() {
           <h1 className="text-lg font-semibold">Scout Accuracy</h1>
           <p className="text-sm text-[var(--muted-foreground)]">How consistent each scout&apos;s data has been.</p>
         </div>
-        {/* T-102: Guest Scout Accuracy has no sidebar item for the team; it is reached from here (shown only to someone who can open it). */}
+        {/* T-102: Guest Scout Accuracy has no sidebar item for the team; it is reached from here (shown only to someone who can open it). T-207: a pill button. */}
         {pageAccess.can(GUEST_ACCURACY_PAGE_ID) && (
-          <Link href={GUEST_ACCURACY_PATH} className="shrink-0 rounded-xl px-3 py-2 text-sm font-medium text-[var(--color-primary)] underline-offset-2 hover:underline">
+          <Link href={GUEST_ACCURACY_PATH} className="glass-pill inline-flex min-h-11 shrink-0 items-center px-4 text-sm font-medium" data-testid="guest-accuracy-link">
             Guest Scout Accuracy
           </Link>
         )}
