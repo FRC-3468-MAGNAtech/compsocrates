@@ -47,7 +47,23 @@ export function AlliancePointersPanel({
   children: ReactNode;
 }) {
   const switchId = useId();
-  if (scouted === null) return <>{children}</>;
+  // No scouted alliance yet (no match and robot picked): the switch still shows, off and disabled, saying what unlocks it, so it can be found.
+  if (scouted === null) {
+    return (
+      <div className="flex flex-col gap-3" data-testid="alliance-pointers">
+        <div className="glass-card flex items-center justify-between gap-3 p-3">
+          <label htmlFor={switchId} className="min-w-0 text-sm font-semibold">
+            {config.label}
+            <span className="block text-xs font-normal text-[var(--muted-foreground)]" data-testid="alliance-pointers-locked">
+              {`Pick a match and the robot you are scouting to record each ${config.itemLabel.toLowerCase()} by its owner.`}
+            </span>
+          </label>
+          <Switch id={switchId} checked={false} disabled aria-label={config.label} />
+        </div>
+        {children}
+      </div>
+    );
+  }
   const items = pointerItems(values, fieldKey, config.items);
   const scoutedLabel = ALLIANCES.find((a) => a.id === scouted)?.label ?? scouted;
   return (

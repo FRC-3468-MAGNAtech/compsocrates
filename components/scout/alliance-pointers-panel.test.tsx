@@ -14,10 +14,13 @@ const render = (over: { scouted?: "red" | "blue" | null; on?: boolean; values?: 
   );
 
 describe("AlliancePointersPanel", () => {
-  it("shows only the ordinary counter until the scouted alliance is known", () => {
-    const html = render({ scouted: null });
+  it("shows the ordinary counter and a locked switch that says what unlocks it until the scouted alliance is known", () => {
+    const html = render({ scouted: null, on: true });
     expect(html).toContain("plain counter");
-    expect(html).not.toContain("Flower scoring pointers");
+    expect(html).toContain("Flower scoring pointers");
+    expect(html).toContain("Pick a match and the robot you are scouting to record each flower by its owner.");
+    expect(html).toContain("disabled");
+    expect(html).not.toContain("Flower 1");
   });
 
   it("offers the switch with the ordinary counter while the switch is off", () => {
