@@ -14,6 +14,8 @@ import { useAuth } from "@/lib/auth";
 import { useForms } from "@/lib/forms/forms-context";
 import { usePathname, useSearchParams } from "@/lib/program/navigation";
 import { useProgramConfig } from "@/lib/program/context";
+import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
+import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
 import { filterByGame, readGameParam } from "@/lib/scout-stats/game-filter";
 import { deriveMyScoutingFilterOptions, effectiveGame, keepValid, storedEventKey, storedEventKeys, type FilterEntry, type FilterSession } from "@/lib/scout-stats/my-scouting-filters";
 import { useActiveEvents } from "@/lib/active-event";
@@ -80,7 +82,8 @@ function MyScoutingContent() {
 
   // Game select: the program's games, the current one by default, kept in the URL (`?game=`; `all` = every game).
   const { seasons, defaultSeasonId } = useForms();
-  const { event: eventRules } = useProgramConfig();
+  const programConfig = useProgramConfig();
+  const { event: eventRules } = programConfig;
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
@@ -100,7 +103,11 @@ function MyScoutingContent() {
   const [rankingBasis, setRankingBasis] = useState<RankingBasisId>("preserve");
   const [scopeSelected, setRealEventScope] = useState<RealEventCalculationScope>({ eventCode: null, variant: "plain" });
 
-  const rawSources = useScoutStatsSources(teamId);
+  // T-201: a failed re-scout leaves that alliance out of the person's Real Event accuracy, as on Scout Accuracy (one query of the team's re-scouts, remembered for a
+  // few minutes, only in a program that has Accuracy Verification).
+  const rescoutsOffered = !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
+  const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
+  const rawSources = useScoutStatsSources(teamId, "include", teamRescouts);
 
   // Every filter offers only what applies to the signed-in person, derived from their WHOLE dataset (never the filtered subset): the read stays team-wide.
   const uid = user?.uid ?? "";

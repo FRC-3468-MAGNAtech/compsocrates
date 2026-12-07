@@ -60,6 +60,12 @@ export default function ScoutAccuracyPage() {
       ? "preserve"
       : rankingBasis;
 
+  // T-099: the re-scout checks, on Real Event only and only in a program that has Accuracy Verification (one query of the team's re-scouts, remembered for a few minutes).
+  // T-201: they also leave a failed alliance out of its scouts' accuracy.
+  const programConfig = useProgramConfig();
+  const rescoutsOffered = category === "real-event" && !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
+  const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
+
   const { result, loaded, sources } = useScoutStats({
     teamId,
     category,
@@ -70,6 +76,7 @@ export default function ScoutAccuracyPage() {
     seasonId: seasonId || null,
     // Data that belongs to no member is only shown to an admin.
     includeUnassigned: can("manageScoutData"),
+    rescouts: teamRescouts,
   });
   // Cross-event page: reads every selected event, archived ones included (archiving only affects event pickers).
   const { allEvents: activeEvents, storedPrimaryCode: primaryCode } = useActiveEvents();
@@ -81,10 +88,6 @@ export default function ScoutAccuracyPage() {
 
   const sessionsById = useMemo(() => new Map(sources.sessions.map((s) => [s.id, s])), [sources.sessions]);
 
-  // T-099: the re-scout checks, on Real Event only and only in a program that has Accuracy Verification (one query of the team's re-scouts, remembered for a few minutes).
-  const programConfig = useProgramConfig();
-  const rescoutsOffered = category === "real-event" && !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
-  const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
   const rescoutMarks = useMemo(() => (teamRescouts.length === 0 ? undefined : scoutRescoutMarks(rescoutChecks(teamRescouts, sources.entries, programConfig.event.allianceSize))), [teamRescouts, sources.entries, programConfig.event.allianceSize]);
   const showRescoutFlags = canSeeRescoutFlags(profile);
 

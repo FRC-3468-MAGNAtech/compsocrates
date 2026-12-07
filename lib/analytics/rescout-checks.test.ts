@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RESCOUT_FLAG_ID, isRescoutExcluded } from "@/lib/analytics/rescout-flag";
-import { rescoutChecks, scoutRescoutMarks, withRescoutFlags } from "@/lib/analytics/rescout-checks";
+import { flagFailedRescouts, rescoutChecks, scoutRescoutMarks, withRescoutFlags } from "@/lib/analytics/rescout-checks";
 import { toRescout } from "@/lib/analytics/rescouts";
 import type { ScoutEntry } from "@/lib/scout-entries";
 
@@ -119,6 +119,14 @@ describe("withRescoutFlags", () => {
   it("flags nothing for a passed alliance and returns the same list", () => {
     const passed = rescoutChecks([rescoutRow(1, 40), rescoutRow(2, 30), rescoutRow(3, 30)], entries);
     expect(withRescoutFlags(entries, passed, new Set())).toBe(entries);
+  });
+
+  it("T-201: flagFailedRescouts derives the same flags from the re-scouts and the flag states, and leaves the list alone without re-scouts", () => {
+    const rows = [rescoutRow(1, 20), rescoutRow(2, 30), rescoutRow(3, 50)];
+    const flagged = flagFailedRescouts(entries, rows, undefined, (id) => id === "e1");
+    expect(isRescoutExcluded(flagged.find((e) => e.id === "e1")!)).toBe(false);
+    expect(isRescoutExcluded(flagged.find((e) => e.id === "e2")!)).toBe(true);
+    expect(flagFailedRescouts(entries, [], undefined, () => false)).toBe(entries);
   });
 
   it("keeps the flags an entry already has", () => {

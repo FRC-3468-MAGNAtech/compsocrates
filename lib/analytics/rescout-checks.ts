@@ -87,6 +87,17 @@ export function withRescoutFlags(entries: readonly ScoutEntry[], checks: Readonl
   });
 }
 
+/**
+ * T-201: the entries with the re-scout flag added for every failed check, the dismissals read from the team's flag states (`isDismissed`). The same derivation the
+ * Analytics data uses, for Scout Accuracy and My Scouting, so a failed alliance also leaves its scouts' real-event accuracy. No re-scouts: the entries unchanged.
+ */
+export function flagFailedRescouts(entries: readonly ScoutEntry[], rescouts: readonly Rescout[], allianceSize: number | undefined, isDismissed: (entryId: string) => boolean): ScoutEntry[] {
+  if (rescouts.length === 0) return entries as ScoutEntry[];
+  const checks = rescoutChecks(rescouts, entries, allianceSize);
+  const dismissed = new Set(entries.filter((e) => isDismissed(e.id)).map((e) => e.id));
+  return withRescoutFlags(entries, checks, dismissed);
+}
+
 /** What the checks say about one scout. */
 export type ScoutRescoutMarks = {
   /** Alliances whose re-scout passed the check with this scout among its live scouts. */
