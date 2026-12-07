@@ -12,6 +12,8 @@ import { UnassignedRow } from "@/components/scout-stats/unassigned-row";
 import Link from "@/components/program/link";
 import { useAuth } from "@/lib/auth";
 import { usePageAccess } from "@/lib/page-access/store";
+import { RecommendPanel } from "@/components/achievements/recommend-panel";
+import { useRecommendTools } from "@/lib/achievements/use-achievements";
 import { rescoutChecks, scoutRescoutMarks } from "@/lib/analytics/rescout-checks";
 import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
 import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
@@ -85,6 +87,8 @@ export default function ScoutAccuracyPage() {
 
   // The Role filter offers only roles some member holds (T-059).
   const roleOptions = useMemo(() => teamRoleOptions(sources.members), [sources.members]);
+
+  const recommend = useRecommendTools(user?.uid ?? null, teamId, sources.members, loaded);
 
   const sessionsById = useMemo(() => new Map(sources.sessions.map((s) => [s.id, s])), [sources.sessions]);
 
@@ -165,6 +169,9 @@ export default function ScoutAccuracyPage() {
           {result.unassigned && (result.unassigned.sessions > 0 || result.unassigned.entries > 0) && <UnassignedRow category={category} stats={result.unassigned} />}
         </>
       )}
+
+      {/* T-227: "Recommend a scout" (Best Scout bonus) lives here, collapsed, for whoever may recommend; it was on Achievements. */}
+      {recommend && <RecommendPanel tools={recommend} />}
 
       {teamId && user && (
         <ScoutDetailsDialog

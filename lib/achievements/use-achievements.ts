@@ -12,6 +12,7 @@ import { useProgramData } from "@/lib/program/data";
 import { seasonOfEntryFor, useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
 import { useTeamAssignmentSlots } from "@/lib/scout-status/use-assignments";
 import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
+import type { TeamMember } from "@/lib/team-members";
 import { EMPTY_ACHIEVEMENT_CONFIG, parseAchievementConfig, type AchievementConfig } from "./config";
 import type { AchievementFacts } from "./metrics";
 import { SHOWCASE_LIMITS, parseShowcaseSettings, recommendableMembers, showcaseFor, type ShowcaseCandidate, type ShowcaseSettings, type ShowcaseStanding, type ShowcaseWinner } from "./showcase";
@@ -166,8 +167,44 @@ export function useAchievementItems(facts: AchievementFacts | null, config: Achi
   return useMemo(() => (facts ? buildItems(config, facts, achievementMetrics) : null), [facts, config, achievementMetrics]);
 }
 
-/** What a recommender sees on the Achievements page: the scouts they may pick (eligible, not themselves), their current picks and how to save them. */
+/** What a recommender sees on Scout Accuracy (T-227; it was on Achievements): the scouts they may pick (eligible, not themselves), their current picks and how to save them. */
 export type RecommendTools = { choices: { uid: string; name: string }[]; selected: string[]; limit: number; save: (uids: string[]) => Promise<void> };
+
+/**
+ * T-046 / T-227: "Recommend a scout" tools for the signed-in person, from the team members a page already loaded (no new Firestore read: the Best Scout
+ * settings come from their cached config read and the records from the server route). Null unless the person may recommend. A recommender picks from the
+ * eligible members (never themselves); the route checks all of it again.
+ */
+export function useRecommendTools(
+  uid: string | null,
+  teamId: string | null,
+  members: readonly TeamMember[],
+  membersLoaded: boolean,
+  /** Records the caller already loaded (Achievements), so the route is not asked twice; omitted, the hook asks it. */
+  loadedRecords?: ShowcaseRecordsState
+): RecommendTools | null {
+  const hasTeam = !!teamId;
+  const showcaseSettings = useShowcaseSettings(hasTeam);
+  const { defaultSeasonId } = useForms();
+  const program = useProgram();
+  const ownRecords = useShowcaseRecords(hasTeam && !loadedRecords, defaultSeasonId);
+  const { records, reload: reloadRecords } = loadedRecords ?? ownRecords;
+  return useMemo<RecommendTools | null>(() => {
+    if (!uid || !hasTeam || !membersLoaded || !showcaseSettings || !records.canRecommend) return null;
+    if (!members.some((m) => m.uid === uid)) return null;
+    const byUid = new Map(members.map((m) => [m.uid, m]));
+    const choices = recommendableMembers(uid, members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole })), showcaseSettings).map((m) => ({ uid: m.uid, name: byUid.get(m.uid)?.name || "Team member" }));
+    return {
+      choices,
+      selected: records.mine.filter((u) => choices.some((c) => c.uid === u)),
+      limit: SHOWCASE_LIMITS.recommendationsPerRecommender,
+      save: async (uids) => {
+        await saveMyRecommendations(program, defaultSeasonId, uids);
+        reloadRecords();
+      },
+    };
+  }, [uid, hasTeam, membersLoaded, members, showcaseSettings, records.canRecommend, records.mine, program, defaultSeasonId, reloadRecords]);
+}
 
 export type MyAchievements =
   | { status: "loading" }
@@ -179,7 +216,7 @@ export type MyAchievements =
       settingsError: string | null;
       noTeam: boolean;
       showcase: ShowcaseStanding | null;
-      /** Null unless the person may recommend. */
+      /** Null unless the person may recommend. The page shows it only to a recommender who cannot open Scout Accuracy, where it lives (T-227). */
       recommend: RecommendTools | null;
       /** The seasons (games) this person was recorded as Best Scout, by game name. */
       titles: string[];
@@ -197,11 +234,10 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
   const hasTeam = !!teamId;
   const showcaseSettings = useShowcaseSettings(hasTeam);
   const { defaultSeasonId, seasonFor } = useForms();
-  const program = useProgram();
   const recordsState = useShowcaseRecords(hasTeam, defaultSeasonId);
-  const { records, reload: reloadRecords } = recordsState;
+  const { records } = recordsState;
   const candidates = useShowcaseCandidates(sources, hasTeam);
-  // "Events attended" follows Assignments here exactly as it does on the profile (T-054), so the two pages never disagree.
+  // "Events attended" follows Assignments and the attendance lists here exactly as it does on the profile (T-054, T-226), so the two pages never disagree.
   const { slotsByEvent, loaded: slotsLoaded } = useTeamAssignmentSlots(teamId);
   const { docs: teamAssignmentDocs, loaded: teamDocsLoaded } = useTeamAssignmentDocs(teamId);
   const assigned = useMemo(() => (uid ? assignedEventCodes({ uid, slotsByEvent, teamDocs: teamAssignmentDocs }) : []), [uid, slotsByEvent, teamAssignmentDocs]);
@@ -231,23 +267,7 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
     return showcaseFor(uid, sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole })), candidates, showcaseSettings, records.recommended);
   }, [uid, hasTeam, candidates, sources.members, showcaseSettings, recordsState.settled, records.recommended]);
 
-  // A recommender picks from the eligible members (never themselves); the route checks all of it again.
-  const recommend = useMemo<RecommendTools | null>(() => {
-    if (!uid || !hasTeam || !sources.loaded || !showcaseSettings || !records.canRecommend) return null;
-    const me = sources.members.find((m) => m.uid === uid);
-    if (!me) return null;
-    const byUid = new Map(sources.members.map((m) => [m.uid, m]));
-    const choices = recommendableMembers(uid, sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole })), showcaseSettings).map((m) => ({ uid: m.uid, name: byUid.get(m.uid)?.name || "Team member" }));
-    return {
-      choices,
-      selected: records.mine.filter((u) => choices.some((c) => c.uid === u)),
-      limit: SHOWCASE_LIMITS.recommendationsPerRecommender,
-      save: async (uids) => {
-        await saveMyRecommendations(program, defaultSeasonId, uids);
-        reloadRecords();
-      },
-    };
-  }, [uid, hasTeam, sources.loaded, sources.members, showcaseSettings, records.canRecommend, records.mine, program, defaultSeasonId, reloadRecords]);
+  const recommend = useRecommendTools(uid, teamId, sources.members, sources.loaded, recordsState);
   const titles = useMemo(() => (uid ? records.winners.filter((w) => w.uid === uid).map((w) => seasonFor(w.seasonId).name) : []), [uid, records.winners, seasonFor]);
 
   const facts: AchievementFacts | null = stats?.achievementFacts ?? null;

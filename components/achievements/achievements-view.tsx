@@ -40,7 +40,7 @@ export function AchievementsView({
   noTeam: boolean;
   streaks?: StreakCard[];
   showcase?: ShowcaseStanding | null;
-  /** T-046: shown only to a person who may recommend. */
+  /** T-046: shown only to a person who may recommend and cannot open Scout Accuracy, where the panel lives (T-227). */
   recommend?: RecommendTools | null;
   /** T-046: the games this person was recorded as Best Scout. */
   titles?: string[];
