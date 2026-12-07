@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
 import { isFirebaseConfigured } from "@/lib/firebase/client";
+import { readFailureReporter } from "@/lib/read-failures";
 import { useTeamDoc } from "@/lib/team";
 import { DEFAULT_SEASON_ID, getEnabledSeasons, getSeason, SEASONS } from "@/lib/seasons";
 import { getDefaultSeason, getSelectableSeasons } from "@/lib/events/config";
@@ -140,14 +141,18 @@ export function FormsProvider({ children }: { children: ReactNode }) {
       return;
     }
     const subscribe = data ? data.forms.subscribeDocs : subscribeFormDocs;
+    // A data port reports its own failures to the shell's banner; the default program's root read does the same here (T-176), because
+    // without the team's forms every page silently falls back to the built-in ones.
+    const reporter = data ? null : readFailureReporter("Couldn't load the team's forms", "forms where teamId == ours");
     return subscribe(
       teamId,
       (next) => {
+        reporter?.ok();
         setDocs(next);
         setLoaded(true);
       },
       (err) => {
-        console.error("forms subscription failed:", err);
+        if (reporter) reporter.fail(err);
         setDocs(new Map());
         setLoaded(true);
       }

@@ -29,6 +29,7 @@ import { isQuotaExceeded } from "@/lib/quota";
 import { currentFlagStates, subscribeFlagStates } from "@/lib/flag-states";
 import { clearLegacyCache, legacyCacheKey, readLegacy, writeLegacy } from "@/lib/legacy-cache";
 import type { FirestoreFailure } from "@/lib/firestore-errors";
+import { readFailureReporter } from "@/lib/read-failures";
 import { assertSubmissionOpen, type SubmissionGateInput } from "@/lib/forms/submission-guard";
 import type { MatchType } from "@/lib/events/types";
 import type { Form, FormValues, StickyNote } from "@/lib/forms/types";
@@ -227,14 +228,17 @@ function toEntries(rows: readonly RawRow[], teamId: string, flags: ReadonlyMap<s
 function subscribeEntryQuery(teamId: string, q: Query, callback: (entries: ScoutEntry[], pendingWrites: number) => void, label: string): Unsubscribe {
   let rows: RawRow[] = [];
   const emit = () => callback(toEntries(rows, teamId, currentFlagStates(teamId)), rows.filter((r) => r.pending).length);
+  // A failed read is shown in the shell's banner (T-176) instead of only the console.
+  const reporter = readFailureReporter("Couldn't load scouting entries", `${COLLECTION} where teamId == ours (${label})`);
   const unsubscribeRows = onSnapshot(
     q,
     { includeMetadataChanges: true },
     (snap) => {
+      reporter.ok();
       rows = snap.docs.map(toRaw);
       emit();
     },
-    (err) => console.error(`${label} subscription failed:`, err)
+    (err) => reporter.fail(err)
   );
   const unsubscribeFlags = subscribeFlagStates(teamId, emit);
   return () => {
@@ -490,15 +494,18 @@ function subscribeTeamFeed(teamId: string, listener: (s: TeamSnapshot) => void):
       created.listeners.forEach((l) => l(created.snapshot));
     };
     let alive = true;
+    // A failed read is shown in the shell's banner (T-176), so an empty list is never mistaken for "no entries".
+    const reporter = readFailureReporter("Couldn't load the team's scouting entries", `${COLLECTION} where teamId == ours`);
     const unsubscribeRows = onSnapshot(
       teamQuery(teamId),
       (snap) => {
+        reporter.ok();
         primary = snap.docs.map(toRaw);
         primaryLoaded = true;
         emit();
       },
       (err) => {
-        console.error("team scouting subscription failed:", err);
+        reporter.fail(err);
         // The daily quota running out must not blank a page that is already showing data: keep the last rows. Any other failure clears them, as before.
         if (!isQuotaExceeded(err)) primary = [];
         primaryLoaded = true;

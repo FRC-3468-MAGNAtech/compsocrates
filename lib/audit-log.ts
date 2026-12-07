@@ -4,6 +4,7 @@ import { addDoc, collection, doc, onSnapshot, query, serverTimestamp, where } fr
 import { useEffect, useState } from "react";
 import { DEFAULT_PROGRAM, type ProgramId } from "@/config/programs/types";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
+import { readFailureReporter } from "@/lib/read-failures";
 import { programPath } from "@/lib/firebase/paths";
 import { useProgram } from "@/lib/program/context";
 
@@ -157,17 +158,21 @@ export function useAuditLog(teamId: string | null) {
       setLoaded(true);
       return;
     }
-    const q = query(collection(db, programPath(program, COLLECTION)), where("teamId", "==", teamId));
+    const path = programPath(program, COLLECTION);
+    const q = query(collection(db, path), where("teamId", "==", teamId));
+    // A failed read is shown in the shell's banner (T-176), so an empty log is never a silent stand-in for "couldn't read it".
+    const reporter = readFailureReporter("Couldn't load the audit log", `${path} where teamId == ours`);
     const unsubscribe = onSnapshot(
       q,
       (snap) => {
+        reporter.ok();
         const next = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as AuditLogEntry);
         next.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
         setEntries(next);
         setLoaded(true);
       },
       (err) => {
-        console.error("auditLog subscription failed:", err);
+        reporter.fail(err);
         setEntries([]);
         setLoaded(true);
       }

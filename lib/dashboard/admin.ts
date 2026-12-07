@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { collection, onSnapshot, query, where } from "@/lib/firebase/metered";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { programPath } from "@/lib/firebase/paths";
+import { readFailureReporter } from "@/lib/read-failures";
 import { useProgram } from "@/lib/program/context";
 import { fetchTeamCreationEnabled } from "@/lib/team-enrollment";
 
@@ -24,10 +25,11 @@ function toMillis(value: unknown): number {
  * action's entries — rather than the whole audit log the Admin Panel reads.
  * `lastMs` is null when no export has ever been logged.
  */
-export function useLastBackup(teamId: string | null): { lastMs: number | null; loaded: boolean } {
+export function useLastBackup(teamId: string | null): { lastMs: number | null; loaded: boolean; failed: boolean } {
   const program = useProgram();
   const [lastMs, setLastMs] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(() => !isFirebaseConfigured());
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!teamId || !isFirebaseConfigured()) {
@@ -36,22 +38,27 @@ export function useLastBackup(teamId: string | null): { lastMs: number | null; l
       return;
     }
     const q = query(collection(db, programPath(program, "auditLog")), where("teamId", "==", teamId), where("action", "==", "export-backup"));
+    // A failed read is shown in the shell's banner (T-176) and the strip says "Couldn't load", never "Never".
+    const reporter = readFailureReporter("Couldn't read the last backup time", `${programPath(program, "auditLog")} where teamId == ours, action == export-backup`);
     return onSnapshot(
       q,
       (snap) => {
+        reporter.ok();
         const times = snap.docs.map((d) => toMillis(d.data().createdAt)).filter((t) => t > 0);
         setLastMs(times.length === 0 ? null : Math.max(...times));
+        setFailed(false);
         setLoaded(true);
       },
       (err) => {
-        console.error("last backup subscription failed:", err);
+        reporter.fail(err);
         setLastMs(null);
+        setFailed(true);
         setLoaded(true);
       }
     );
   }, [teamId, program]);
 
-  return { lastMs, loaded };
+  return { lastMs, loaded, failed };
 }
 
 /** Whether Signup currently offers "Create a team" — the public config route's one boolean (never a direct Firestore read; `appSettings` is denied to clients). `null` while loading. */
