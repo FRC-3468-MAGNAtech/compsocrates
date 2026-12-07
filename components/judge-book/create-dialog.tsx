@@ -66,7 +66,7 @@ export function CreateCardsDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:w-[min(92vw,560px)]">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain sm:w-[min(92vw,560px)]">
         <DialogTitle>Add Judge Book cards</DialogTitle>
         <DialogDescription>One card, many at once, or a CSV file.</DialogDescription>
         <Tabs
