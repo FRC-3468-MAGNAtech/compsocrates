@@ -100,12 +100,15 @@ export function offersAllEvents(events: ReadonlyArray<unknown>): boolean {
 }
 
 /**
- * The event the Event select shows: the picked event, or "All events" when that was picked and is offered, falling back to the first event
- * (the default) when the pick is missing or no longer in the list. Null when there are no events.
+ * The event the Event select shows: the picked event, or "All events" when that was picked and is offered. With no pick, or a pick that
+ * is no longer in the list, it defaults to "All events" where that is offered (more than one event), else the only event. Null when there
+ * are no events.
  */
 export function resolveEventChoice(events: ReadonlyArray<{ code: string }>, chosen: string | null): string | null {
-  if (chosen === ALL_EVENTS && offersAllEvents(events)) return ALL_EVENTS;
-  return events.find((e) => e.code === chosen)?.code ?? events[0]?.code ?? null;
+  const picked = events.find((e) => e.code === chosen)?.code;
+  if (picked) return picked;
+  if (offersAllEvents(events)) return ALL_EVENTS;
+  return events[0]?.code ?? null;
 }
 
 /** The rows of the chosen event, or every row for "All events". No choice (no events) shows nothing. */

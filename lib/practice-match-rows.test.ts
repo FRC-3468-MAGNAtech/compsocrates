@@ -181,10 +181,11 @@ describe("event choice (All events)", () => {
     expect(offersAllEvents(events)).toBe(true);
   });
 
-  it("defaults to the first event and keeps a picked event", () => {
-    expect(resolveEventChoice(events, null)).toBe("AAA");
+  it("defaults to All events and keeps a picked event", () => {
+    expect(resolveEventChoice(events, null)).toBe(ALL_EVENTS);
     expect(resolveEventChoice(events, "BBB")).toBe("BBB");
-    expect(resolveEventChoice(events, "GONE")).toBe("AAA");
+    expect(resolveEventChoice(events, "GONE")).toBe(ALL_EVENTS);
+    expect(resolveEventChoice([{ code: "AAA" }], null)).toBe("AAA");
     expect(resolveEventChoice([], null)).toBeNull();
   });
 
