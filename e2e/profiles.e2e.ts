@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { BUILTIN_ACHIEVEMENTS } from "@/lib/achievements/builtins";
 
 // P25: member profiles in a real browser, on the fixture page (/e2e/profiles): the real profile screen, header, activity sections and Settings editor on fixed data,
 // with no login. (What the database lets each person read and write is proved by the emulator rules tests, not here.) Screenshots go to e2e/screenshots/ (not committed).
@@ -20,7 +21,7 @@ async function expectNoHorizontalScroll(page: Page) {
 
 const saves = (page: Page) => page.evaluate(() => window.__saves ?? []);
 
-// Built-in achievement ids (lib/achievements/builtins.ts). On the fixture Ada has earned six of the eight; "10 Sessions" is the closest (6 of 10).
+// Built-in achievement ids (lib/achievements/builtins.ts). On the fixture Ada has earned these six (of every built-in one); "10 Sessions" is the closest (6 of 10).
 const EARNED_BADGES = ["first-session", "perfect-session", "excellent", "streak", "event-veteran", "perfect-alliance"];
 const UNEARNED_BADGES = ["ten-sessions", "fifty-sessions"];
 
@@ -184,7 +185,8 @@ test.describe("your own profile", () => {
   test("the owner sees the earned badges, the count and a progress bar for the closest unearned one (and no tile for the unearned ones)", async ({ page }) => {
     await open(page, "?viewer=self");
     const section = page.getByTestId("profile-achievements");
-    await expect(section).toContainText(`${EARNED_BADGES.length} of ${EARNED_BADGES.length + UNEARNED_BADGES.length}`);
+    // the total is every built-in achievement (the catalog grew past the eight these ids name: King of the Hill and the practice ones)
+    await expect(section).toContainText(`${EARNED_BADGES.length} of ${BUILTIN_ACHIEVEMENTS.length}`);
     for (const id of EARNED_BADGES) await expect(page.getByTestId(`badge-${id}`)).toHaveAttribute("data-earned", "true");
     await expect(page.getByTestId("profile-badges").locator("li")).toHaveCount(EARNED_BADGES.length);
     for (const id of UNEARNED_BADGES) await expect(page.getByTestId(`badge-${id}`)).toHaveCount(0);

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { accessPageGroups } from "@/lib/page-access/page-list";
 import { normalizeEntries } from "@/lib/sidebar/layout";
+import { ROLES } from "@/lib/roles";
 
 // P26: Admin Panel > Page Access and the no-access screen in a real browser, on /e2e/page-access (the real components on in-memory data). What the database
 // lets each person write is proved by the emulator rules tests; who can open what is proved by lib/page-access/access.test.ts. This checks the screens.
@@ -30,7 +31,7 @@ test.describe("the role matrix", () => {
     await expect(matrix.locator("tbody tr[data-page]")).toHaveCount(expectedPageRows());
     await expect(page.getByTestId("matrix-media-match-list")).toHaveAttribute("data-state", "checked");
     await expect(page.getByTestId("matrix-media-dashboard")).toBeDisabled();
-    await expect(matrix.locator("thead th")).toHaveCount(10); // the page column + 9 roles
+    await expect(matrix.locator("thead th")).toHaveCount(ROLES.length + 1); // the page column + every role
     for (const [role, pageId] of [
       ["lead-scout", "assignments"],
       ["lead-scout", "lead-scout-form"],
