@@ -31,6 +31,14 @@ const SCRIPT_STATUS_LABEL: Record<AccuracyStatus, string> = {
   "not-applicable": "-",
 };
 
+/**
+ * T-223: a row is shown as excluded (struck through and dimmed, as in the old app) when it is left out of the stats for ANY reason: the entry itself, its
+ * practice session, or a failed re-scout check. Analytics rows carry that as `isExcluded` (lib/analytics/entries.ts); a plain entry has only `excluded`.
+ */
+export function rowExcluded(entry: ScoutEntry & { isExcluded?: boolean }): boolean {
+  return entry.excluded || entry.isExcluded === true;
+}
+
 function groupConsecutive(columns: AnalyticsColumn[], keyFn: (c: AnalyticsColumn) => string) {
   const groups: { key: string; span: number; startIndex: number }[] = [];
   columns.forEach((c, i) => {
@@ -190,6 +198,7 @@ export function AnalyticsDataTable({
         <div style={{ height: rowVirtualizer.getTotalSize(), position: "relative" }}>
           {rowVirtualizer.getVirtualItems().map((virtualRow) => {
             const entry = entries[virtualRow.index];
+            const excluded = rowExcluded(entry);
             return (
               <div
                 key={entry.id}
@@ -198,12 +207,13 @@ export function AnalyticsDataTable({
                 data-testid="analytics-row"
                 data-entry={entry.id}
                 data-team={entry.teamNumber}
-                data-excluded={entry.excluded ? "true" : undefined}
+                data-excluded={excluded ? "true" : undefined}
+                title={excluded ? "Excluded from stats" : undefined}
                 style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${virtualRow.start}px)` }}
                 className={cn(
                   "flex border-b border-[var(--glass-border)] transition-colors hover:bg-white/5",
                   isOurs(entry.teamNumber) && OUR_TEAM_ROW_CLASS,
-                  entry.excluded && "opacity-60"
+                  excluded && "opacity-60"
                 )}
               >
                 {columns.map((col, i) => (
@@ -214,7 +224,7 @@ export function AnalyticsDataTable({
                       "flex shrink-0 items-center px-3 py-2.5 text-sm tabular-nums",
                       col.type !== "actions" && "min-w-0 overflow-hidden [overflow-wrap:anywhere]",
                       col.sticky && "table-pinned-cell sticky z-20",
-                      entry.excluded && col.type !== "actions" && "line-through"
+                      excluded && col.type !== "actions" && "line-through"
                     )}
                     style={{ ...cellSize(col.width, columnCanGrow(col.type, col.sticky)), left: col.sticky ? leftOffsets[i] : undefined, minHeight: ROW_MIN_HEIGHT }}
                   >
