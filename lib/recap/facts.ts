@@ -16,6 +16,12 @@ export type RecapFactsInput = {
   uid: string;
   /** The event, in the program's canonical key form. */
   eventKey: string;
+  /** T-203: a game recap covers every event of the game: these keys replace `eventKey` when given. */
+  eventKeys?: readonly string[];
+  /** T-203: a game recap counts EVERY practice session of the game (`seasonId`), not only sessions against its events. */
+  seasonId?: string;
+  /** T-203: the names of the season's events the person was assigned to, listed on the first screen. */
+  eventNames?: readonly string[];
   keyShape: EventKeyShape;
   entries: readonly ScoutEntry[];
   formEntries: readonly FormEntry[];
@@ -46,17 +52,19 @@ const best = (values: number[]) => (values.length > 0 ? Math.round(Math.max(...v
 export function buildRecapFacts(input: RecapFactsInput): RecapFacts {
   const { uid, keyShape } = input;
   const canon = (key: string | null | undefined) => canonicalEventKey(keyShape, key ?? "");
-  const here = canon(input.eventKey);
+  const scope = new Set((input.eventKeys ?? [input.eventKey]).map(canon));
+  const inScope = (key: string | null | undefined) => scope.has(canon(key));
   const facts = emptyRecapFacts();
 
   facts.event = {
     assigned: input.assigned,
     assignedMatches: input.assignedMatches,
     eventsAttendedInSeason: new Set(input.assignedEventKeysInSeason.map(canon)).size,
+    ...(input.eventNames && input.eventNames.length > 0 ? { eventNames: [...new Set(input.eventNames)] } : {}),
   };
 
-  // Match scouting: the person's real (event or live) entries at this event; practice and excluded entries are out, as on the profile.
-  const own = input.entries.filter((e) => e.uid === uid && (e.source === "event" || e.source === "live") && !e.excluded && canon(e.eventCode) === here);
+  // Match scouting: the person's real (event or live) entries at this event (or the game's events); practice and excluded entries are out, as on the profile.
+  const own = input.entries.filter((e) => e.uid === uid && (e.source === "event" || e.source === "live") && !e.excluded && inScope(e.eventCode));
   if (own.length > 0) {
     const scored = own.filter((e) => e.accuracy?.status === "complete" && e.accuracy.value !== null);
     const accuracies = scored.map((e) => pct(e.accuracy?.value ?? 0));
@@ -73,9 +81,10 @@ export function buildRecapFacts(input: RecapFactsInput): RecapFacts {
     };
   }
 
-  // Practice scouting: completed solo Trial and Competitive sessions against a match of this event.
+  // Practice scouting: completed solo Trial and Competitive sessions against a match of this event, or (a game recap, T-203) every such session of the game.
+  const sessionInScope = (s: PracticeSession) => (input.seasonId !== undefined ? s.seasonId === input.seasonId : s.eventCode !== null && inScope(s.eventCode));
   const sessions = input.sessions.filter(
-    (s) => s.uid === uid && s.kind === "solo" && s.status === "completed" && (s.mode === "trial" || s.mode === "competitive") && !s.excluded && s.eventCode !== null && canon(s.eventCode) === here,
+    (s) => s.uid === uid && s.kind === "solo" && s.status === "completed" && (s.mode === "trial" || s.mode === "competitive") && !s.excluded && sessionInScope(s),
   );
   if (sessions.length > 0) {
     const accuracies = sessions.map((s) => s.accuracy).filter((a): a is number => a !== null);
@@ -93,7 +102,7 @@ export function buildRecapFacts(input: RecapFactsInput): RecapFacts {
   // Forms (every non-match-scout form): one row per form, so a person who filled Pit Scout and Drive Reflection gets both screens.
   const byForm = new Map<string, { label: string; entries: number; teams: Set<number>; matches: Set<string> }>();
   for (const e of input.formEntries) {
-    if (e.uid !== uid || e.excluded || canon(e.eventCode) !== here) continue;
+    if (e.uid !== uid || e.excluded || !inScope(e.eventCode)) continue;
     const row = byForm.get(e.formId) ?? { label: input.formLabel(e), entries: 0, teams: new Set<number>(), matches: new Set<string>() };
     row.entries += 1;
     if (typeof e.teamNumber === "number") row.teams.add(e.teamNumber);

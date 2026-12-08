@@ -30,14 +30,14 @@ describe("RecapStory (T-093)", () => {
 });
 
 describe("RecapList (T-093)", () => {
-  const ready = (over: Partial<Extract<MyRecaps, { status: "ready" }>>): MyRecaps => ({ status: "ready", eligible: true, recaps: [], pending: [], notes: [], ...over });
+  const ready = (over: Partial<Extract<MyRecaps, { status: "ready" }>>): MyRecaps => ({ status: "ready", eligible: true, recaps: [], pending: [], notes: [], games: [], ...over });
 
-  it("links each finished event to its story and lists the ones still running", () => {
-    const out = html(<RecapList state={ready({ recaps: [{ eventKey: "2026miket", name: "Detroit Regional 2026", parts, dateEnd: "2026-03-07" }], pending: [{ eventKey: "2026mimid", name: "Midland 2026" }] })} />);
-    expect(out).toContain('href="/recap/2026miket"');
+  it("links each open game recap to its story and lists the games still running (T-203)", () => {
+    const out = html(<RecapList state={ready({ recaps: [{ gameId: "rebuilt", name: "REBUILT", parts, dateEnd: "2026-05-02" }], pending: [{ gameId: "biocore", name: "BIOCORE" }] })} />);
+    expect(out).toContain('href="/recap/rebuilt"');
     expect(out).toContain("1 screen");
-    expect(out).toContain("ended 2026-03-07");
-    expect(out).toContain("Opens when the event ends: Midland 2026.");
+    expect(out).toContain("season ended 2026-05-02");
+    expect(out).toContain("Opens when the season ends: BIOCORE.");
   });
 
   it("says so when there is none, and when the account has no recap at all (guest or no team)", () => {
@@ -48,7 +48,7 @@ describe("RecapList (T-093)", () => {
 
 describe("RecapList awards link (T-113)", () => {
   it("links to the team's awards page for an eligible person", () => {
-    const out = html(<RecapList state={{ status: "ready", eligible: true, recaps: [], pending: [], notes: [] }} />);
+    const out = html(<RecapList state={{ status: "ready", eligible: true, recaps: [], pending: [], notes: [], games: [] }} />);
     expect(out).toContain('href="/recap/awards"');
   });
 });

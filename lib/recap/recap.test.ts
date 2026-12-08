@@ -98,7 +98,7 @@ describe("recapParts: the action-based rule", () => {
 
   it("shows a streak only when practice spanned more than one day, and singular wording for one", () => {
     const one = recapParts({ ...emptyRecapFacts(), practice: { sessions: 1, meanAccuracy: null, bestAccuracy: null, perfectSessions: 0, activeDays: 1, longestStreakDays: 1 } });
-    expect(one[0].headline).toBe("You finished 1 practice session for this event.");
+    expect(one[0].headline).toBe("You finished 1 practice session this season.");
     expect(one[0].stats.map((s) => s.id)).toEqual(["sessions"]);
   });
 
@@ -269,194 +269,180 @@ describe("isRecapAvailable", () => {
   });
 });
 
-import { findRecap, planRecaps, type RecapPlanInput } from "@/lib/recap/plan";
+import { findRecap, isGameRecapOpen, planRecaps, teamRecapDate, type RecapGame, type RecapPlanInput } from "@/lib/recap/plan";
 
-describe("planRecaps", () => {
-  const dated = (dateEnd: string) => ({ dateStart: dateEnd, dateEnd, timezone: "America/Detroit" });
-  const plan = (over: Partial<RecapPlanInput> = {}) =>
-    planRecaps({
-      uid: ME,
-      keyShape: "tba",
-      entries: [],
-      sessions: [],
-      assignedEventKeys: [],
-      assignedMatchesByKey: new Map(),
-      eventInfo: () => null,
-      eventName: (k) => `Name ${k}`,
-      now: new Date("2026-06-01T12:00:00Z"),
-      ...over,
-    });
-
-  it("lists an ended event the person scouted at, newest first, and holds back one still running", () => {
-    const out = plan({
-      entries: [entry({ eventCode: "2026miket" }), entry({ id: "2", eventCode: "2026mimid" }), entry({ id: "3", eventCode: "2026miwmi" })],
-      eventInfo: (k) => ({ "2026miket": dated("2026-03-07"), "2026mimid": dated("2026-04-07"), "2026miwmi": dated("2026-06-20") })[k] ?? null,
-    });
-    expect(out.recaps.map((r) => r.eventKey)).toEqual(["2026mimid", "2026miket"]);
-    expect(out.pending).toEqual([{ eventKey: "2026miwmi", name: "Name 2026miwmi" }]);
+// T-203: one recap per game. REEFSCAPE is 2025, REBUILT 2026, BIOCORE 2027 (no Championship date yet). Einstein: 2025-04-19 and 2026-05-02.
+const GAMES: RecapGame[] = [
+  { id: "reefscape", name: "REEFSCAPE", apiSeason: 2025 },
+  { id: "rebuilt", name: "REBUILT", apiSeason: 2026 },
+  { id: "biocore", name: "BIOCORE", apiSeason: 2027 },
+];
+const ENDS = [
+  { apiSeason: 2025, date: "2025-04-19" },
+  { apiSeason: 2026, date: "2026-05-02" },
+];
+const NOW = new Date("2026-06-01T12:00:00Z");
+const planWith = (over: Partial<RecapPlanInput> = {}) =>
+  planRecaps({
+    uid: ME,
+    keyShape: "tba",
+    games: GAMES,
+    championshipEnds: ENDS,
+    entries: [],
+    sessions: [],
+    assignedEventKeys: [],
+    assignedMatchesByKey: new Map(),
+    eventName: (k) => `Name ${k}`,
+    now: NOW,
+    ...over,
   });
 
-  it("skips an event with nothing to tell, and never opens one with no dates", () => {
-    const out = plan({ entries: [entry({ source: "practice" }), entry({ id: "u", eventCode: "2026nodate" })], assignedEventKeys: [] });
-    expect(out.recaps).toEqual([]);
-    expect(out.pending.map((p) => p.eventKey)).toEqual(["2026nodate"]);
+describe("planRecaps: one recap per game (T-203)", () => {
+  it("rolls every event of a game into one recap, newest season first, and holds back a game whose Championship has not ended", () => {
+    const out = planWith({
+      entries: [entry({ eventCode: "2026miket" }), entry({ id: "2", eventCode: "2026mimid" }), entry({ id: "3", eventCode: "2025miket" }), entry({ id: "4", eventCode: "2027miket" })],
+    });
+    expect(out.recaps.map((r) => [r.gameId, r.name, r.dateEnd])).toEqual([
+      ["rebuilt", "REBUILT", "2026-05-02"],
+      ["reefscape", "REEFSCAPE", "2025-04-19"],
+    ]);
+    expect(out.recaps[0].parts.find((p) => p.id === "scouting")?.stats.find((s) => s.id === "entries")?.value).toBe(2);
+    expect(out.pending).toEqual([{ gameId: "biocore", name: "BIOCORE" }]);
   });
 
-  it("includes an assigned event with no entries (the event screen) and counts the season's events", () => {
-    const out = plan({
+  it("opens the day after the Championship, not on it", () => {
+    const on = planWith({ entries: [entry({})], now: new Date("2026-05-02T12:00:00Z") });
+    expect(on.recaps).toEqual([]);
+    expect(planWith({ entries: [entry({})], now: new Date("2026-05-04T12:00:00Z") }).recaps.map((r) => r.gameId)).toEqual(["rebuilt"]);
+  });
+
+  it("counts every practice session of the game, whatever match it was against (T-203 (c))", () => {
+    const out = planWith({
+      sessions: [session({ id: "a", seasonId: "rebuilt", eventCode: null }), session({ id: "b", seasonId: "rebuilt", eventCode: "2026other" }), session({ id: "c", seasonId: "reefscape" })],
+    });
+    const rebuilt = out.recaps.find((r) => r.gameId === "rebuilt");
+    expect(rebuilt?.parts.find((p) => p.id === "practice")?.stats.find((s) => s.id === "sessions")?.value).toBe(2);
+    expect(rebuilt?.parts.find((p) => p.id === "practice")?.headline).toBe("You finished 2 practice sessions this season.");
+    expect(out.recaps.map((r) => r.gameId)).toEqual(["rebuilt", "reefscape"]);
+  });
+
+  it("skips entries with nothing to tell or no game (practice entries, a key with no season)", () => {
+    const out = planWith({ entries: [entry({ source: "practice" }), entry({ id: "u", eventCode: "app-testing" })] });
+    expect(out).toEqual({ recaps: [], pending: [] });
+  });
+
+  it("the first screen is the season: matches scheduled across its events, events attended, and their names", () => {
+    const out = planWith({
       assignedEventKeys: ["2026miket", "2026mimid", "2025oldie"],
-      assignedMatchesByKey: new Map([["2026miket", 9]]),
-      eventInfo: () => dated("2026-03-07"),
+      assignedMatchesByKey: new Map([["2026miket", 9], ["2026mimid", 3]]),
     });
-    const ket = out.recaps.find((r) => r.eventKey === "2026miket");
-    expect(ket?.parts[0]).toMatchObject({ id: "event", headline: "You were on the schedule for 9 matches." });
-    expect(ket?.parts[0].stats.map((s) => [s.id, s.value])).toEqual([["assigned-matches", 9], ["events-attended", 2]]);
+    const rebuilt = out.recaps.find((r) => r.gameId === "rebuilt");
+    expect(rebuilt?.parts[0]).toMatchObject({ id: "event", title: "Your season", headline: "You were on the schedule for 12 matches.", items: ["Name 2026miket", "Name 2026mimid"] });
+    expect(rebuilt?.parts[0].stats.map((s) => [s.id, s.value])).toEqual([["assigned-matches", 12], ["events-attended", 2]]);
   });
 
-  it("opens an undated event on a team recap date and finds it by a differently-cased key", () => {
-    const out = plan({ entries: [entry({ eventCode: "2026custom" })], recapDate: () => "2026-05-01" });
-    expect(findRecap(out.recaps, "2026CUSTOM", "tba")?.eventKey).toBe("2026custom");
-    expect(findRecap(out.recaps, "2026nope", "tba")).toBeNull();
+  it("finds a recap by its game id, or by an older link to one of the game's events", () => {
+    const out = planWith({ entries: [entry({})] });
+    expect(findRecap(out.recaps, "rebuilt", "tba", GAMES)?.gameId).toBe("rebuilt");
+    expect(findRecap(out.recaps, "2026MIKET", "tba", GAMES)?.gameId).toBe("rebuilt");
+    expect(findRecap(out.recaps, "reefscape", "tba", GAMES)).toBeNull();
+    expect(findRecap(out.recaps, "nope", "tba", GAMES)).toBeNull();
   });
 });
 
-describe("planRecaps: forms and judging (T-112)", () => {
+describe("planRecaps: forms and judging (T-112), by game", () => {
   const tz = "America/Detroit";
   const events = [
     { key: "2026miket", dateStart: "2026-03-05", dateEnd: "2026-03-07", timezone: tz },
     { key: "2026mimid", dateStart: "2026-04-08", dateEnd: "2026-04-10", timezone: tz },
-    { key: "2026miwmi", dateStart: "2026-06-18", dateEnd: "2026-06-20", timezone: tz },
+    { key: "2027miket", dateStart: "2027-03-04", dateEnd: "2027-03-06", timezone: tz },
   ];
-  const info = (k: string) => {
-    const e = events.find((x) => x.key === k);
-    return e ? { dateStart: e.dateStart, dateEnd: e.dateEnd, timezone: tz } : null;
-  };
-  const plan = (over: Partial<RecapPlanInput> = {}) =>
-    planRecaps({
-      uid: ME,
-      keyShape: "tba",
-      entries: [],
-      sessions: [],
-      assignedEventKeys: [],
-      assignedMatchesByKey: new Map(),
-      eventInfo: info,
-      eventName: (k) => `Name ${k}`,
-      now: new Date("2026-06-01T12:00:00Z"),
-      judgingEvents: events,
-      awardLabel: (id) => id.toUpperCase(),
-      ...over,
-    });
+  const plan = (over: Partial<RecapPlanInput> = {}) => planWith({ judgingEvents: events, awardLabel: (id) => id.toUpperCase(), ...over });
   const mine = (id: string, iso: string, awards: string[] = []) => card({ id, createdByUid: ME, updatedByUid: ME, createdAt: Date.parse(iso), updatedAt: Date.parse(iso), awards });
 
-  it("gives a judge with no other fact a recap of the event the cards belong to (and holds back one still to come)", () => {
-    const out = plan({
-      judgeCards: [mine("a", "2026-03-06T17:00:00Z", ["impact"]), mine("b", "2026-03-20T17:00:00Z", ["innovate"]), mine("c", "2026-06-10T17:00:00Z")],
-    });
-    expect(out.recaps.map((r) => [r.eventKey, r.parts.map((p) => p.id)])).toEqual([
-      ["2026mimid", ["judging"]],
-      ["2026miket", ["judging"]],
-    ]);
-    expect(out.recaps.find((r) => r.eventKey === "2026miket")?.parts[0].items).toEqual(["IMPACT"]);
-    expect(out.pending).toEqual([{ eventKey: "2026miwmi", name: "Name 2026miwmi" }]);
-  });
-
-  it("counts a card once, in the one event it belongs to", () => {
-    const out = plan({ judgeCards: [mine("a", "2026-03-20T17:00:00Z")] });
-    expect(out.recaps.map((r) => r.eventKey)).toEqual(["2026mimid"]);
+  it("gives a judge with no other fact a recap of the game whose events the cards belong to", () => {
+    const out = plan({ judgeCards: [mine("a", "2026-03-06T17:00:00Z", ["impact"]), mine("b", "2026-03-20T17:00:00Z", ["innovate"]), mine("c", "2027-02-10T17:00:00Z")] });
+    expect(out.recaps.map((r) => [r.gameId, r.parts.map((p) => p.id)])).toEqual([["rebuilt", ["judging"]]]);
+    expect(out.recaps[0].parts[0].stats.find((s) => s.id === "cards-written")?.value).toBe(2);
+    expect(out.recaps[0].parts[0].items).toEqual(["IMPACT", "INNOVATE"]);
+    expect(out.pending).toEqual([{ gameId: "biocore", name: "BIOCORE" }]);
   });
 
   it("shows nothing for cards by someone else, or outside every event", () => {
     const out = plan({ judgeCards: [card({ id: "x", createdAt: Date.parse("2026-03-06T17:00:00Z"), updatedAt: Date.parse("2026-03-06T17:00:00Z") }), mine("late", "2026-07-15T17:00:00Z")] });
-    expect(out.recaps).toEqual([]);
-    expect(out.pending).toEqual([]);
+    expect(out).toEqual({ recaps: [], pending: [] });
   });
 
-  it("adds the form screens only when form entries are passed, labelled by the caller", () => {
-    const withoutForms = plan({ entries: [entry({})] });
-    expect(withoutForms.recaps[0].parts.map((p) => p.id)).toEqual(["scouting"]);
+  it("adds the form screens only when form entries are passed, across the game's events", () => {
+    expect(plan({ entries: [entry({})] }).recaps[0].parts.map((p) => p.id)).toEqual(["scouting"]);
     const withForms = plan({
       entries: [entry({})],
-      formEntries: [formEntry({ id: "f1", formId: "pit" }), formEntry({ id: "f2", formId: "pit", teamNumber: 33 }), formEntry({ id: "f3", formId: "drive", uid: OTHER })],
+      formEntries: [formEntry({ id: "f1", formId: "pit" }), formEntry({ id: "f2", formId: "pit", teamNumber: 33, eventCode: "2026mimid" }), formEntry({ id: "f3", formId: "drive", uid: OTHER })],
       formLabel: (e) => (e.formId === "pit" ? "Pit Scout" : e.formId),
     });
     expect(withForms.recaps[0].parts.map((p) => p.id)).toEqual(["scouting", "form:pit"]);
     expect(withForms.recaps[0].parts[1]).toMatchObject({ title: "Pit Scout", headline: "You filled in Pit Scout 2 times." });
   });
 
-  it("makes a person with only form entries at an event appear when the entries are passed", () => {
-    expect(plan({ formEntries: [formEntry({})] }).recaps.map((r) => r.eventKey)).toEqual(["2026miket"]);
-    expect(plan({}).recaps).toEqual([]);
-  });
-
-  it("with no Judge Book cards it adds no candidate events", () => {
-    expect(plan({ judgeCards: [] })).toEqual({ recaps: [], pending: [] });
+  it("makes a person with only form entries appear when the entries are passed", () => {
+    expect(plan({ formEntries: [formEntry({})] }).recaps.map((r) => r.gameId)).toEqual(["rebuilt"]);
+    expect(plan({})).toEqual({ recaps: [], pending: [] });
   });
 });
 
-describe("planRecaps: the team's awards and recap dates (T-113)", () => {
+describe("planRecaps: the team's awards and recap dates (T-113), by game", () => {
   const tz = "America/Detroit";
   const events = [
     { key: "2026miket", dateStart: "2026-03-05", dateEnd: "2026-03-07", timezone: tz },
     { key: "2026mimid", dateStart: "2026-04-08", dateEnd: "2026-04-10", timezone: tz },
   ];
-  const info = (k: string) => {
-    const e = events.find((x) => x.key === k);
-    return e ? { dateStart: e.dateStart, dateEnd: e.dateEnd, timezone: tz } : null;
-  };
   const config = (awards: RecapAward[], recapDates: Record<string, string> = {}): RecapConfig => ({ ...EMPTY_RECAP_CONFIG, version: 1, awards, recapDates });
   const award = (over: Partial<RecapAward> = {}): RecapAward => ({ id: "a1", title: "Judges' Award", eventKey: "2026miket", judgeAwardId: null, people: [ME], ...over });
-  const plan = (over: Partial<RecapPlanInput> = {}) =>
-    planRecaps({
-      uid: ME,
-      keyShape: "tba",
-      entries: [],
-      sessions: [],
-      assignedEventKeys: [],
-      assignedMatchesByKey: new Map(),
-      eventInfo: info,
-      eventName: (k) => `Name ${k}`,
-      now: new Date("2026-06-01T12:00:00Z"),
-      judgingEvents: events,
-      ...over,
-    });
+  const plan = (over: Partial<RecapPlanInput> = {}) => planWith({ judgingEvents: events, ...over });
   const at = (iso: string) => Date.parse(iso);
 
-  it("a manual award gives its person a recap of the event, with the title on an awards screen", () => {
-    const out = plan({ recapConfig: config([award()]) });
-    expect(out.recaps.map((r) => r.eventKey)).toEqual(["2026miket"]);
-    const part = out.recaps[0].parts.find((p) => p.items?.includes("Judges' Award"));
-    expect(part).toBeDefined();
+  it("awards from every event of the game land on the game's awards screen", () => {
+    const out = plan({ recapConfig: config([award(), award({ id: "a2", title: "Imagery Award", eventKey: "2026mimid" })]) });
+    expect(out.recaps.map((r) => r.gameId)).toEqual(["rebuilt"]);
+    expect(out.recaps[0].parts.find((p) => p.id === "awards")?.items).toEqual(["Judges' Award", "Imagery Award"]);
   });
 
   it("an award for someone else, or a banquet award with no event, adds nothing", () => {
-    const out = plan({ recapConfig: config([award({ people: [OTHER] }), award({ id: "a2", title: "Banquet", eventKey: null })]) });
-    expect(out).toEqual({ recaps: [], pending: [] });
+    expect(plan({ recapConfig: config([award({ people: [OTHER] }), award({ id: "a2", title: "Banquet", eventKey: null })]) })).toEqual({ recaps: [], pending: [] });
   });
 
-  it("with no config the plan is as before", () => {
-    expect(plan({})).toEqual({ recaps: [], pending: [] });
-  });
-
-  it("an award tied to a Judge Book award is credited to the people who worked its cards inside the event window", () => {
-    const mineCard = card({ id: "c1", createdByUid: ME, updatedByUid: ME, createdAt: at("2026-03-06T17:00:00Z"), updatedAt: at("2026-03-06T17:00:00Z"), awards: ["impact"] });
+  it("an award tied to a Judge Book award is credited to the people who worked its cards inside that event's window", () => {
     const elsewhere = card({ id: "c2", createdByUid: ME, updatedByUid: ME, createdAt: at("2026-04-09T17:00:00Z"), updatedAt: at("2026-04-09T17:00:00Z"), awards: ["impact"] });
-    const out = plan({ judgeCards: [mineCard, elsewhere], recapConfig: config([award({ people: [], judgeAwardId: "impact" })]) });
-    const ket = out.recaps.find((r) => r.eventKey === "2026miket");
-    expect(ket?.parts.some((p) => p.items?.includes("Judges' Award"))).toBe(true);
-    const mid = out.recaps.find((r) => r.eventKey === "2026mimid");
-    expect(mid?.parts.some((p) => p.items?.includes("Judges' Award"))).toBeFalsy();
+    const out = plan({ judgeCards: [elsewhere], recapConfig: config([award({ people: [], judgeAwardId: "impact" })]) });
+    expect(out.recaps[0].parts.some((p) => p.id === "awards")).toBe(false);
+    const mineCard = card({ id: "c1", createdByUid: ME, updatedByUid: ME, createdAt: at("2026-03-06T17:00:00Z"), updatedAt: at("2026-03-06T17:00:00Z"), awards: ["impact"] });
+    const credited = plan({ judgeCards: [mineCard], recapConfig: config([award({ people: [], judgeAwardId: "impact" })]) });
+    expect(credited.recaps[0].parts.find((p) => p.id === "awards")?.items).toEqual(["Judges' Award"]);
   });
 
-  it("a team's recap date holds an ended event back, and opens one that is still running", () => {
-    const early = plan({ entries: [entry({})], recapConfig: config([], { "2026miket": "2026-07-01" }) });
-    expect(early.recaps).toEqual([]);
-    expect(early.pending.map((p) => p.eventKey)).toEqual(["2026miket"]);
-    const open = plan({ entries: [entry({})], now: new Date("2026-03-06T12:00:00Z"), recapConfig: config([], { "2026miket": "2026-03-06" }) });
-    expect(open.recaps.map((r) => r.eventKey)).toEqual(["2026miket"]);
+  it("a team's recap date (the latest of the game's events) holds an ended game back, and opens one still running", () => {
+    const held = plan({ entries: [entry({}), entry({ id: "2", eventCode: "2026mimid" })], recapConfig: config([], { "2026miket": "2026-05-10", "2026mimid": "2026-07-01" }) });
+    expect(held.recaps).toEqual([]);
+    expect(held.pending.map((p) => p.gameId)).toEqual(["rebuilt"]);
+    const early = plan({ entries: [entry({})], now: new Date("2026-03-06T12:00:00Z"), recapConfig: config([], { "2026miket": "2026-03-06" }) });
+    expect(early.recaps.map((r) => r.gameId)).toEqual(["rebuilt"]);
   });
 
   it("the caller's own recap date wins over the team's", () => {
     const out = plan({ entries: [entry({})], recapDate: () => "2026-05-01", recapConfig: config([], { "2026miket": "2026-07-01" }) });
-    expect(out.recaps.map((r) => r.eventKey)).toEqual(["2026miket"]);
+    expect(out.recaps.map((r) => r.gameId)).toEqual(["rebuilt"]);
+  });
+});
+
+describe("teamRecapDate and isGameRecapOpen (T-203)", () => {
+  const config = (recapDates: Record<string, string>): RecapConfig => ({ ...EMPTY_RECAP_CONFIG, recapDates });
+  it("a date stored under the game wins; else the latest of its events; else none", () => {
+    expect(teamRecapDate(config({ rebuilt: "2026-01-01", "2026miket": "2026-09-01" }), "rebuilt", ["2026miket"])).toBe("2026-01-01");
+    expect(teamRecapDate(config({ "2026miket": "2026-05-10", "2026mimid": "2026-07-01" }), "rebuilt", ["2026miket", "2026mimid"])).toBe("2026-07-01");
+    expect(teamRecapDate(undefined, "rebuilt", ["2026miket"])).toBeNull();
+  });
+  it("never opens with neither a recap date nor a Championship date", () => {
+    expect(isGameRecapOpen({ recapDate: null, championshipEnd: null, now: NOW })).toBe(false);
+    expect(isGameRecapOpen({ recapDate: "2026-06-01", championshipEnd: null, now: NOW })).toBe(true);
   });
 });

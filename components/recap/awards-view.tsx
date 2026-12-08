@@ -166,7 +166,7 @@ function AwardsEditor({ config, events, eventName, members, judgeAwards, onSave,
       </div>
 
       <h2 className="text-lg font-semibold">Recap dates</h2>
-      <p className="text-sm text-[var(--muted-foreground)]">By default a recap opens when its event ends. Set a day to open it earlier or later for the whole team.</p>
+      <p className="text-sm text-[var(--muted-foreground)]">There is one recap per game. By default it opens when that season&apos;s Championship ends. Set a day on one of the game&apos;s events to open it earlier or later for the whole team (with several, the latest day wins).</p>
       {draft.dates.map((d, i) => (
         <div key={i} data-testid={`recap-date-${i}`} className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">

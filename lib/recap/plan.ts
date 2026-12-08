@@ -3,32 +3,46 @@ import type { FormEntry } from "@/lib/form-entries-model";
 import type { JudgeBookCard } from "@/lib/judge-book/model";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { ScoutEntry } from "@/lib/scout-entries";
-import { isRecapAvailable, type RecapEvent } from "@/lib/recap/availability";
+import { isRecapAvailable } from "@/lib/recap/availability";
 import { awardEventKeysForPerson, awardsForPerson, judgeWorkers, type RecapAward, type RecapConfig } from "@/lib/recap/awards";
 import { buildRecapFacts } from "@/lib/recap/facts";
 import { inJudgingWindow, judgingWindows, type JudgingEvent } from "@/lib/recap/judging";
 import { recapParts, type RecapPart } from "@/lib/recap/model";
 
-// T-093: the events a person has a recap for. Pure: the hook passes what the app already loaded. A recap is NOT stored: this list is "every event
-// the person has facts for", split into the ones whose event is over (open now, the archive) and the ones still running (listed, not opened).
+// T-093, T-203: the recaps a person has. ONE RECAP PER GAME (season), not per event (owner, 2026-12-06): a game's recap covers every event of that game and EVERY
+// practice session of it, and opens once that season's Championship has ended (the program config's `championshipEnds`, the same dates Best Scout resets on), or on
+// the team's own recap date. Pure: the hook passes what the app already loaded. A recap is NOT stored: this list is "every game the person has facts for", split into
+// the ones that are open (the archive) and the ones still running (listed, not opened).
 
-export type RecapListItem = { eventKey: string; name: string; parts: RecapPart[]; dateEnd: string | null };
-export type PendingRecap = { eventKey: string; name: string };
+export type RecapListItem = {
+  /** The game's season id ("rebuilt"): the story's route segment. */
+  gameId: string;
+  name: string;
+  parts: RecapPart[];
+  /** The day the season's Championship ended (`YYYY-MM-DD`), or null when no date is known. */
+  dateEnd: string | null;
+};
+export type PendingRecap = { gameId: string; name: string };
+
+/** A game the program knows: its season id, name and the API season year its events carry. */
+export type RecapGame = { id: string; name: string; apiSeason: number };
 
 export type RecapPlanInput = {
   uid: string;
   keyShape: EventKeyShape;
+  /** Every game of the program (the scouted ones and the config-only ones), so an event key finds its game through its season year. */
+  games: readonly RecapGame[];
+  /** The program's Championship end dates by API season (`ProgramConfig.event.championshipEnds`). A game with none never opens on its own. */
+  championshipEnds?: readonly { apiSeason: number; date: string }[];
   entries: readonly ScoutEntry[];
   sessions: readonly PracticeSession[];
   /** Every event with a published assignment for the person (any season), as the profile reads them. */
   assignedEventKeys: readonly string[];
   /** Match slots the person was given, by canonical event key. */
   assignedMatchesByKey: ReadonlyMap<string, number>;
-  /** What is known of an event (dates and place), or null. An event with no end date never opens on its own. */
-  eventInfo: (key: string) => RecapEvent | null;
   eventName: (key: string) => string;
-  /** A recap date set by the caller for an event, or null. Wins over the team's own date in `recapConfig`. */
-  recapDate?: (key: string) => string | null;
+  /** A recap date set by the caller for a game, or null. Wins over the team's own dates in `recapConfig`. */
+  recapDate?: (gameId: string) => string | null;
   /** T-113: the team's manual awards and recap dates (`lib/recap/awards.ts`). Absent: no awards, no dates. */
   recapConfig?: RecapConfig;
   now: Date | number;
@@ -39,68 +53,114 @@ export type RecapPlanInput = {
   /** T-112: the team's Judge Book cards and the award names. */
   judgeCards?: readonly JudgeBookCard[];
   awardLabel?: (id: string) => string;
-  /** T-112: the team's dated events (any the app knows), which decide what event a Judge Book card belongs to (`lib/recap/judging.ts`). A judge with no other fact at an event still gets its recap from here. */
+  /** T-112: the team's dated events (any the app knows), which decide what event a Judge Book card belongs to (`lib/recap/judging.ts`). A judge with no other fact still gets a recap from here. */
   judgingEvents?: readonly JudgingEvent[];
 };
+
+/**
+ * The team's own recap date for a game: a date stored under the game's id, else the LATEST date stored under one of its events (the Awards page sets dates per event; a
+ * game recap opens once the last of them has come). Null when there is none.
+ */
+export function teamRecapDate(config: RecapConfig | undefined, gameId: string, eventKeys: readonly string[]): string | null {
+  if (!config) return null;
+  if (config.recapDates[gameId]) return config.recapDates[gameId];
+  const dates = eventKeys.map((k) => config.recapDates[k]).filter((d): d is string => !!d);
+  return dates.length > 0 ? dates.sort().at(-1)! : null;
+}
+
+/** Whether a game's recap is open: on the team's (or caller's) recap date when there is one, else after the season's Championship has ended; never without either. */
+export function isGameRecapOpen(input: { recapDate: string | null; championshipEnd: string | null; now: Date | number }): boolean {
+  if (input.recapDate) return isRecapAvailable({ event: {}, now: input.now, recapDate: input.recapDate });
+  if (!input.championshipEnd) return false;
+  return isRecapAvailable({ event: { dateStart: input.championshipEnd, dateEnd: input.championshipEnd }, now: input.now });
+}
 
 export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pending: PendingRecap[] } {
   const { uid, keyShape } = input;
   const canon = (key: string | null | undefined) => canonicalEventKey(keyShape, key ?? "");
-  const keys = new Set<string>();
-  for (const e of input.entries) if (e.uid === uid && (e.source === "event" || e.source === "live") && !e.excluded && e.eventCode) keys.add(canon(e.eventCode));
-  for (const s of input.sessions) if (s.uid === uid && s.eventCode) keys.add(canon(s.eventCode));
-  const assigned = [...new Set(input.assignedEventKeys.map(canon))];
-  for (const key of assigned) keys.add(key);
+  const gameOfKey = (key: string): RecapGame | null => {
+    const year = seasonOfEventKey(keyShape, key);
+    return year === null ? null : (input.games.find((g) => g.apiSeason === year) ?? null);
+  };
+
+  // Each game's candidate events (canonical keys), and the games with practice only.
+  const keysByGame = new Map<string, Set<string>>();
+  const addKey = (raw: string | null | undefined) => {
+    const key = canon(raw);
+    const game = key ? gameOfKey(key) : null;
+    if (!game) return;
+    const set = keysByGame.get(game.id) ?? new Set<string>();
+    set.add(key);
+    keysByGame.set(game.id, set);
+  };
+  for (const e of input.entries) if (e.uid === uid && (e.source === "event" || e.source === "live") && !e.excluded && e.eventCode) addKey(e.eventCode);
+  const gameIds = new Set<string>();
+  // Practice (T-203 (c)): every session of a game counts in its recap, whatever match it was against.
+  for (const s of input.sessions) if (s.uid === uid && input.games.some((g) => g.id === s.seasonId)) gameIds.add(s.seasonId);
+  const assigned = [...new Set(input.assignedEventKeys.map(canon))].filter((k) => k !== "");
+  for (const key of assigned) addKey(key);
   // Forms (story page only): an event where the person filled a form counts even with no scouting or assignment there.
-  for (const f of input.formEntries ?? []) if (f.uid === uid && !f.excluded && f.eventCode) keys.add(canon(f.eventCode));
-  // Judging: every dated event is a candidate; one with no fact for the person yields no part and is dropped below.
+  for (const f of input.formEntries ?? []) if (f.uid === uid && !f.excluded && f.eventCode) addKey(f.eventCode);
+  // Judging: every dated event is a candidate; one with no fact for the person yields nothing.
   const windows = judgingWindows(input.judgingEvents ?? [], keyShape);
   const judgeCards = input.judgeCards ?? [];
-  if (judgeCards.length > 0) for (const key of windows.keys()) keys.add(key);
+  if (judgeCards.length > 0) for (const key of windows.keys()) addKey(key);
   // T-113: an award credited to the person (written in by the team, or derived from the Judge Book cards under a Judge Book award) makes its event a candidate too.
   const config = input.recapConfig;
   const derivedFor = (a: RecapAward): string[] =>
     a.judgeAwardId && a.eventKey ? judgeWorkers(judgeCards, a.judgeAwardId, (ms) => inJudgingWindow(windows.get(canon(a.eventKey)), ms)) : [];
-  if (config) for (const key of awardEventKeysForPerson({ config, uid, derivedFor })) keys.add(canon(key));
-  keys.delete("");
+  if (config) for (const key of awardEventKeysForPerson({ config, uid, derivedFor })) addKey(key);
+  for (const id of keysByGame.keys()) gameIds.add(id);
 
   const recaps: RecapListItem[] = [];
   const pending: PendingRecap[] = [];
-  for (const eventKey of keys) {
-    const season = seasonOfEventKey(keyShape, eventKey);
+  for (const gameId of gameIds) {
+    const game = input.games.find((g) => g.id === gameId);
+    if (!game) continue;
+    const keys = [...(keysByGame.get(gameId) ?? [])];
+    const assignedHere = assigned.filter((k) => keys.includes(k));
     const parts = recapParts(
       buildRecapFacts({
         uid,
-        eventKey,
+        eventKey: keys[0] ?? "",
+        eventKeys: keys,
+        seasonId: gameId,
         keyShape,
         entries: input.entries,
         sessions: input.sessions,
         // Forms are read only on the story page (T-112, the read-cost report), so the list passes none; the Judge Book is one document and is always passed.
         formEntries: input.formEntries ?? [],
         judgeCards,
-        inJudgingWindow: (ms) => inJudgingWindow(windows.get(eventKey), ms),
-        assigned: assigned.includes(eventKey),
-        assignedMatches: input.assignedMatchesByKey.get(eventKey) ?? 0,
-        assignedEventKeysInSeason: assigned.filter((k) => seasonOfEventKey(keyShape, k) === season),
+        inJudgingWindow: (ms) => keys.some((k) => inJudgingWindow(windows.get(k), ms)),
+        assigned: assignedHere.length > 0,
+        assignedMatches: assignedHere.reduce((sum, k) => sum + (input.assignedMatchesByKey.get(k) ?? 0), 0),
+        assignedEventKeysInSeason: assignedHere,
+        eventNames: assignedHere.map((k) => input.eventName(k)).sort((a, b) => a.localeCompare(b)),
         formLabel: input.formLabel ?? ((e) => e.formType),
         awardLabel: input.awardLabel ?? ((id) => id),
-        awards: config ? awardsForPerson({ config, uid, eventKey, canon, derivedFor }) : [],
+        awards: config ? keys.flatMap((eventKey) => awardsForPerson({ config, uid, eventKey, canon, derivedFor })) : [],
       }),
     );
     if (parts.length === 0) continue;
-    const info = input.eventInfo(eventKey);
-    const name = input.eventName(eventKey);
-    const open = isRecapAvailable({ event: info ?? {}, now: input.now, recapDate: input.recapDate?.(eventKey) ?? config?.recapDates[eventKey] ?? null });
-    if (open) recaps.push({ eventKey, name, parts, dateEnd: info?.dateEnd ? info.dateEnd.slice(0, 10) : null });
-    else pending.push({ eventKey, name });
+    const championshipEnd = input.championshipEnds?.find((c) => c.apiSeason === game.apiSeason)?.date ?? null;
+    const recapDate = input.recapDate?.(gameId) ?? teamRecapDate(config, gameId, keys);
+    if (isGameRecapOpen({ recapDate, championshipEnd, now: input.now })) recaps.push({ gameId, name: game.name, parts, dateEnd: championshipEnd });
+    else pending.push({ gameId, name: game.name });
   }
   recaps.sort((a, b) => (b.dateEnd ?? "").localeCompare(a.dateEnd ?? "") || a.name.localeCompare(b.name));
   pending.sort((a, b) => a.name.localeCompare(b.name));
   return { recaps, pending };
 }
 
-/** The recap of one event of the plan, or null (not available yet, or nothing to tell). */
-export const findRecap = (recaps: readonly RecapListItem[], eventKey: string, keyShape: EventKeyShape): RecapListItem | null => {
-  const want = canonicalEventKey(keyShape, eventKey);
-  return recaps.find((r) => r.eventKey === want) ?? null;
-};
+/**
+ * The recap of one game of the plan, or null (not available yet, or nothing to tell). `segment` is the route segment: a game id, or (an older link to an event's recap)
+ * an event key, which opens its game's recap.
+ */
+export function findRecap(recaps: readonly RecapListItem[], segment: string, keyShape: EventKeyShape, games: readonly RecapGame[]): RecapListItem | null {
+  const want = segment.trim().toLowerCase();
+  const direct = recaps.find((r) => r.gameId === want);
+  if (direct) return direct;
+  const year = seasonOfEventKey(keyShape, segment);
+  const game = year === null ? null : games.find((g) => g.apiSeason === year);
+  return game ? (recaps.find((r) => r.gameId === game.id) ?? null) : null;
+}

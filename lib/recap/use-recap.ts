@@ -14,7 +14,8 @@ import { useJudgeBook } from "@/lib/judge-book/store";
 import { assignedEventCodes } from "@/lib/profile/assigned-events";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { useRecapConfig } from "@/lib/recap/use-recap-config";
-import { planRecaps, type PendingRecap, type RecapListItem } from "@/lib/recap/plan";
+import { planRecaps, type PendingRecap, type RecapGame, type RecapListItem } from "@/lib/recap/plan";
+import { upcomingGameId } from "@/lib/analytics/event-defaults";
 import { isGuestMember } from "@/lib/scout-stats/guests";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
 import { useTeamAssignmentSlots } from "@/lib/scout-status/use-assignments";
@@ -35,7 +36,16 @@ export type MyRecaps =
       pending: PendingRecap[];
       /** What could not be read, in plain words (a read that fails must say so). */
       notes: string[];
+      /** The program's games (T-203), so a story route can find its game. */
+      games: readonly RecapGame[];
     };
+
+/** T-203: every game of the program: the scouted ones and the config-only ones (an upcoming or unscouted game still has events and recaps). */
+export function recapGames(seasons: readonly { id: string; name: string; apiSeason: number }[], otherGames: readonly { apiSeason: number; name: string }[] = []): RecapGame[] {
+  const games: RecapGame[] = seasons.map((s) => ({ id: s.id, name: s.name, apiSeason: s.apiSeason }));
+  for (const o of otherGames) if (!games.some((g) => g.apiSeason === o.apiSeason)) games.push({ id: upcomingGameId(o.name), name: o.name, apiSeason: o.apiSeason });
+  return games;
+}
 
 export function useMyRecaps(uid: string | null, teamId: string | null, options: { withForms?: boolean } = {}): MyRecaps {
   const withForms = options.withForms === true;
@@ -54,6 +64,8 @@ export function useMyRecaps(uid: string | null, teamId: string | null, options: 
   const displayNames = useFormDisplayNames();
   const [nowMs] = useState(() => Date.now());
   const keyShape = eventRules.keyShape;
+  const games = useMemo(() => recapGames(forms.allSeasons, eventRules.otherGames), [forms.allSeasons, eventRules.otherGames]);
+  const championshipEnds = eventRules.championshipEnds;
 
   const assigned = useMemo(() => (uid ? assignedEventCodes({ uid, slotsByEvent, teamDocs }) : []), [uid, slotsByEvent, teamDocs]);
   const assignedMatchesByKey = useMemo(() => {
@@ -84,13 +96,11 @@ export function useMyRecaps(uid: string | null, teamId: string | null, options: 
   const teamRecapConfig = recapConfig.config;
 
   return useMemo<MyRecaps>(() => {
-    if (!uid || !teamId) return { status: "ready", eligible: false, recaps: [], pending: [], notes: [] };
+    if (!uid || !teamId) return { status: "ready", eligible: false, recaps: [], pending: [], notes: [], games };
     if (!ready) return { status: "loading" };
-    if (me && isGuestMember(me)) return { status: "ready", eligible: false, recaps: [], pending: [], notes: [] };
+    if (me && isGuestMember(me)) return { status: "ready", eligible: false, recaps: [], pending: [], notes: [], games };
     const byKey = new Map<string, { code: string; info: (typeof allEvents)[number] | null }>();
     for (const code of codes) byKey.set(canonicalEventKey(keyShape, code), { code, info: allEvents.find((e) => canonicalEventKey(keyShape, e.code) === canonicalEventKey(keyShape, code)) ?? null });
-    // Every event the team knows is a candidate for the judging screens (a judge need not have a match or an assignment at the event); one with
-    // nothing to tell for the person is dropped by the plan.
     for (const e of allEvents) {
       const key = canonicalEventKey(keyShape, e.code);
       if (!byKey.has(key)) byKey.set(key, { code: e.code, info: e });
@@ -102,15 +112,12 @@ export function useMyRecaps(uid: string | null, teamId: string | null, options: 
     const { recaps, pending } = planRecaps({
       uid,
       keyShape,
+      games,
+      championshipEnds,
       entries: sources.entries,
       sessions: sources.sessions,
       assignedEventKeys: assigned,
       assignedMatchesByKey,
-      eventInfo: (key) => {
-        const row = byKey.get(key);
-        const info = row?.info ?? (row ? names[row.code]?.info ?? null : null);
-        return info ? { dateStart: info.dateStart, dateEnd: info.dateEnd, timezone: info.timezone, country: info.country, stateProv: info.stateProv } : null;
-      },
       eventName: (key) => {
         const row = byKey.get(key);
         const raw = row?.info?.name ?? (row ? names[row.code]?.name : undefined) ?? eventLabel({ key });
@@ -126,7 +133,7 @@ export function useMyRecaps(uid: string | null, teamId: string | null, options: 
     });
     const notes: string[] = [];
     if (judgeBookFailed) notes.push("The Judge Book could not be read, so judging screens are missing.");
-    if (recapConfigFailed) notes.push("The team's awards and recap dates could not be read, so awards are missing and recaps open on the event's end date.");
-    return { status: "ready", eligible: true, recaps, pending, notes };
-  }, [uid, teamId, ready, me, codes, allEvents, keyShape, sources.entries, sources.sessions, assigned, assignedMatchesByKey, names, nowMs, withForms, formEntries, forms, displayNames, book, judgeBookFailed, judgeBook, recapConfigFailed, teamRecapConfig]);
+    if (recapConfigFailed) notes.push("The team's awards and recap dates could not be read, so awards are missing and recaps open when the season's Championship ends.");
+    return { status: "ready", eligible: true, recaps, pending, notes, games };
+  }, [uid, teamId, ready, me, codes, allEvents, keyShape, games, championshipEnds, sources.entries, sources.sessions, assigned, assignedMatchesByKey, names, nowMs, withForms, formEntries, forms, displayNames, book, judgeBookFailed, judgeBook, recapConfigFailed, teamRecapConfig]);
 }

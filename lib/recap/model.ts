@@ -28,7 +28,7 @@ export type RecapPart = {
 
 export type RecapFacts = {
   /** Assigned at this event (a published match slot, pit or team strategy row), and the match slots they were given there. */
-  event: { assigned: boolean; assignedMatches: number; eventsAttendedInSeason: number };
+  event: { assigned: boolean; assignedMatches: number; eventsAttendedInSeason: number; /** T-203: the season's events the person was assigned to, by name. */ eventNames?: string[] };
   scouting: {
     entries: number;
     teams: number;
@@ -79,9 +79,11 @@ function eventPart(f: RecapFacts["event"]): RecapPart | null {
   return {
     id: "event",
     kind: "event",
-    title: "Your event",
-    headline: f.assignedMatches > 0 ? `You were on the schedule for ${plural(f.assignedMatches, "match", "matches")}.` : "You were part of the team at this event.",
+    // T-203: one recap per game, so the first screen is the season and lists its events.
+    title: "Your season",
+    headline: f.assignedMatches > 0 ? `You were on the schedule for ${plural(f.assignedMatches, "match", "matches")}.` : "You were part of the team this season.",
     stats: some(ifPositive("assigned-matches", "Matches scheduled", f.assignedMatches), ifPositive("events-attended", "Events this season", f.eventsAttendedInSeason)),
+    ...(f.eventNames && f.eventNames.length > 0 ? { items: f.eventNames } : {}),
   };
 }
 
@@ -109,7 +111,7 @@ function practicePart(f: RecapFacts["practice"]): RecapPart | null {
     id: "practice",
     kind: "practice",
     title: "Practice scouting",
-    headline: `You finished ${plural(f.sessions, "practice session")} for this event.`,
+    headline: `You finished ${plural(f.sessions, "practice session")} this season.`,
     stats: some(
       stat("sessions", "Sessions", f.sessions),
       ifValue("mean-accuracy", "Average accuracy", f.meanAccuracy, "percent"),
