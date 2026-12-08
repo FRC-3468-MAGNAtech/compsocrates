@@ -1240,7 +1240,8 @@ describe("6. sub-in requests", () => {
     expect(await subIns.cancelSubIn("frc", id)).toEqual({ ok: true });
     expect(await raw(`subInRequests/${id}`)).toEqual({ ...data, status: "cancelled" });
     const hook = feed(team);
-    const { requests } = await hook.waitFor((s) => s.requests.length === 1);
+    // The client's local cache still holds the "open" copy this client wrote; the listener shows it first, then the server's "cancelled" one.
+    const { requests } = await hook.waitFor((s) => s.requests.length === 1 && s.requests[0].status === "cancelled");
     expect(subInModel.visibleRequests(requests, "2026arli", Date.now())).toEqual([]);
     hook.unmount();
   });
@@ -1275,7 +1276,9 @@ describe("6. sub-in requests", () => {
 
     await as(zed);
     const hook = feed(team);
-    await hook.waitFor((s) => s.loaded);
+    // The same client wrote the request as ada, so its local cache shows it to the new listener first; the server then refuses the query and the
+    // hook reports the error and empties the list.
+    await hook.waitFor((s) => s.loaded && s.requests.length === 0);
     expect(hook.result.current.requests).toEqual([]); // the team-scoped query is refused
     await denied(getDocs(query(collection(db, "subInRequests"), where("teamId", "==", team))));
     await denied(getDoc(doc(db, "subInRequests", id)));
