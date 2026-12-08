@@ -9,6 +9,8 @@ import { MembershipError, pointerOf } from "@/lib/memberships/model";
 import { EMPTY_RECAP_CONFIG, parseRecapConfig, validateRecapInput, type RecapConfig } from "@/lib/recap/awards";
 import { teamAuditDoc } from "@/lib/server/audit";
 import { standingOnTeam } from "@/lib/server/judge-book-flows";
+import { readCoachPowers } from "@/lib/server/coach-powers";
+import { withCoachPowers } from "@/lib/roles";
 import { flowFail, runFlow, type Actor, type FlowResult } from "@/lib/server/membership-flows";
 import { parseProgram } from "@/lib/server/memberships";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
@@ -67,7 +69,9 @@ export async function recapConfigFlow(db: Firestore, actor: Actor, input: RecapC
     const teamSnap = await teamRef.get();
     const standing = teamSnap.exists ? standingOnTeam(program, actor.uid, teamId, user, undefined) : null;
     if (!standing) return saving ? flowFail(403, "not_a_member", "You are not on that team.") : none();
-    const canEdit = canEditJudgeBook(standing.editor, judgeBookEditGrants((teamSnap.data() ?? {}).formAccessOverrides));
+    // T-221: a Team Mentor without Team Coach powers counts as a Match Scout.
+    const editor = withCoachPowers(standing.editor, await readCoachPowers(db, program, teamId, actor.uid));
+    const canEdit = canEditJudgeBook(editor, judgeBookEditGrants((teamSnap.data() ?? {}).formAccessOverrides));
 
     const ref = db.doc(recapConfigPath(program, teamId));
     if (!saving) {

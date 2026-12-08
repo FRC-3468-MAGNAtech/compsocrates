@@ -17,7 +17,8 @@ import {
 } from "@/lib/judge-book/model";
 import { userIsAdmin } from "@/lib/memberships/flows";
 import { MembershipError, membershipKey, pointerOf, readMembership, readRoleSnapshot, type ProgramId } from "@/lib/memberships/model";
-import { normalizeLegacyRole, type RoleId } from "@/lib/roles";
+import { normalizeLegacyRole, withCoachPowers, type RoleId } from "@/lib/roles";
+import { coachPowersIn, pageAccessDocPath } from "@/lib/server/coach-powers";
 import { runFlow, type Actor, type FlowResult } from "@/lib/server/membership-flows";
 import { parseProgram } from "@/lib/server/memberships";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
@@ -151,12 +152,15 @@ export async function judgeBookWrite(db: Firestore, actor: Actor, input: JudgeBo
     const teamRef = db.doc(`${programPath(program, "teams")}/${teamId}`);
     const userRef = db.doc(`${programPath(program, "users")}/${actor.uid}`);
     const membershipRef = db.doc(`${programPath(program, "memberships")}/${key.id}`);
+    const pageAccessRef = db.doc(pageAccessDocPath(program, teamId));
 
     return db.runTransaction(async (txn): Promise<FlowResult> => {
-      const [teamSnap, userSnap, memSnap] = await Promise.all([txn.get(teamRef), txn.get(userRef), txn.get(membershipRef)]);
+      const [teamSnap, userSnap, memSnap, accessSnap] = await Promise.all([txn.get(teamRef), txn.get(userRef), txn.get(membershipRef), txn.get(pageAccessRef)]);
       if (!teamSnap.exists) throw new MembershipError(404, "no_team", "That team was not found.");
-      const standing = standingOnTeam(program, actor.uid, teamId, userSnap.exists ? userSnap.data() : undefined, memSnap.exists ? memSnap.data() : undefined);
-      if (!standing) throw new MembershipError(403, "not_a_member", "You are not on that team.");
+      const onTeam = standingOnTeam(program, actor.uid, teamId, userSnap.exists ? userSnap.data() : undefined, memSnap.exists ? memSnap.data() : undefined);
+      if (!onTeam) throw new MembershipError(403, "not_a_member", "You are not on that team.");
+      // T-221: a Team Mentor whose Team Coach powers an admin turned off edits like a Match Scout.
+      const standing = { ...onTeam, editor: withCoachPowers(onTeam.editor, coachPowersIn(accessSnap.exists ? accessSnap.data() : undefined, actor.uid)) };
       const team = teamSnap.data() ?? {};
       const who = { uid: actor.uid, name: standing.name || actor.name };
 

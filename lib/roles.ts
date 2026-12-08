@@ -56,6 +56,20 @@ const ROLE_IDS: readonly string[] = ROLES.map((r) => r.id);
  */
 export const COACH_LEVEL_ROLE_IDS: readonly RoleId[] = ["team-coach", "team-mentor"];
 
+/**
+ * T-221 (owner decision 2026-12-07): an admin may take ONE Team Mentor's Team Coach powers away (Admin Panel > Page Access, per person; stored as
+ * `memberOverrides.<uid>.coachPowers: false`). Without them the mentor has exactly a Match Scout's powers: every Team Mentor role is read as
+ * Match Scout, the other roles stay. `coachPowers` true (the default) returns the person unchanged. firestore.rules' `myRoleList` and
+ * `ftc_myRoleList` are the twins of this.
+ */
+export function withCoachPowers<T extends { primaryRole?: RoleId; secondaryRoles?: readonly RoleId[] }>(person: T, coachPowers: boolean): T {
+  const secondary = person.secondaryRoles ?? [];
+  if (coachPowers || (person.primaryRole !== "team-mentor" && !secondary.includes("team-mentor"))) return person;
+  const swap = (r: RoleId): RoleId => (r === "team-mentor" ? "match-scout" : r);
+  const primaryRole = person.primaryRole === undefined ? undefined : swap(person.primaryRole);
+  return { ...person, primaryRole, secondaryRoles: [...new Set(secondary.map(swap))].filter((r) => r !== primaryRole) };
+}
+
 /** True for one of the eleven canonical role ids. */
 export function isRoleId(value: unknown): value is RoleId {
   return typeof value === "string" && ROLE_IDS.includes(value);

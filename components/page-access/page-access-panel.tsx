@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { KeyRound, Table2 } from "lucide-react";
 import { MemberAccessEditor, PreviewAsMember, RequestsList } from "@/components/page-access/parts";
 import { MembersMatrix } from "@/components/page-access/members-matrix";
@@ -11,9 +11,10 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
 import { useProgram } from "@/lib/program/context";
-import { setMemberPageState, setOpenRestriction, setRoleGrant, type MemberPageState, type PageAccessConfig } from "@/lib/page-access/access";
+import { hasCoachPowers, setMemberCoachPowers, setMemberPageState, setOpenRestriction, setRoleGrant, type MemberPageState, type PageAccessConfig } from "@/lib/page-access/access";
 import { decidePageAccessRequest, describeSaveFailure, updatePageAccess, usePageAccess, usePageAccessRequests, type PageAccessRequest } from "@/lib/page-access/store";
 import { getRole, type RoleId } from "@/lib/roles";
 import type { TeamMember } from "@/lib/team-members";
@@ -23,11 +24,52 @@ type Tab = "requests" | "roles" | "members";
 
 const asAccessUser = (m: TeamMember) => ({ uid: m.uid, name: m.name, isAdmin: m.isAdmin, isOwner: m.isOwner, primaryRole: m.primaryRole, secondaryRoles: m.secondaryRoles });
 
+/**
+ * T-221: the per-person "Team Coach powers" switch, shown for a member who holds the Team Mentor role (not an admin or the owner, who keep
+ * everything). Off: their Team Mentor role counts as Match Scout everywhere (pages, Judge Book, Pick List, re-scout flags, recommending).
+ */
+function CoachPowersSwitch({ member, config, onSet, disabled }: { member: TeamMember; config: PageAccessConfig; onSet: (on: boolean) => void; disabled?: boolean }) {
+  const id = useId();
+  const on = hasCoachPowers(config, member.uid);
+  return (
+    <div className="glass-card flex items-start justify-between gap-4 p-4" data-testid="coach-powers-switch">
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={id} className="text-sm font-semibold">
+          Team Coach powers
+        </label>
+        <p className="text-xs text-[var(--muted-foreground)]">
+          {on
+            ? `${member.name} has a Team Coach's powers through the Team Mentor role.`
+            : `Off: ${member.name}'s Team Mentor role counts as Match Scout, so they have a Match Scout's powers. Their other roles stay.`}
+        </p>
+      </div>
+      <Switch id={id} checked={on} disabled={disabled} onCheckedChange={(v) => onSet(v)} aria-label={`Team Coach powers for ${member.name}`} />
+    </div>
+  );
+}
+
+const holdsMentorRole = (m: TeamMember) => m.primaryRole === "team-mentor" || (m.secondaryRoles ?? []).includes("team-mentor");
+
 /** One member's editor plus their "Preview as member" (shared by the Members tab and Team Management's Page access dialog). */
-export function MemberAccessBody({ member, config, onSet, disabled }: { member: TeamMember; config: PageAccessConfig; onSet: (pageId: string, state: MemberPageState) => void; disabled?: boolean }) {
+export function MemberAccessBody({
+  member,
+  config,
+  onSet,
+  onSetCoachPowers,
+  disabled,
+}: {
+  member: TeamMember;
+  config: PageAccessConfig;
+  onSet: (pageId: string, state: MemberPageState) => void;
+  onSetCoachPowers?: (on: boolean) => void;
+  disabled?: boolean;
+}) {
   const user = asAccessUser(member);
   return (
     <div className="flex flex-col gap-5">
+      {onSetCoachPowers && holdsMentorRole(member) && !member.isAdmin && !member.isOwner && (
+        <CoachPowersSwitch member={member} config={config} onSet={onSetCoachPowers} disabled={disabled} />
+      )}
       <MemberAccessEditor member={user} config={config} onSet={onSet} disabled={disabled} />
       {!member.isAdmin && !member.isOwner && (
         <div className="flex flex-col gap-2">
@@ -50,6 +92,7 @@ export function PageAccessPanelView({
   onToggleRole,
   onToggleOpenRole,
   onSetMemberPage,
+  onSetCoachPowers,
   onDecide,
   busyId,
   error,
@@ -64,6 +107,8 @@ export function PageAccessPanelView({
   /** Close (`restricted` true) or re-open an open page for a role. */
   onToggleOpenRole: (role: RoleId, pageId: string, restricted: boolean) => void;
   onSetMemberPage: (member: TeamMember, pageId: string, state: MemberPageState) => void;
+  /** T-221: turn one Team Mentor's Team Coach powers on or off. */
+  onSetCoachPowers?: (member: TeamMember, on: boolean) => void;
   onDecide: (request: PageAccessRequest, approve: boolean) => void;
   busyId?: string | null;
   error?: string | null;
@@ -168,7 +213,12 @@ export function PageAccessPanelView({
               }}
             />
           ) : member ? (
-            <MemberAccessBody member={member} config={config} onSet={(pageId, state) => onSetMemberPage(member, pageId, state)} />
+            <MemberAccessBody
+              member={member}
+              config={config}
+              onSet={(pageId, state) => onSetMemberPage(member, pageId, state)}
+              onSetCoachPowers={onSetCoachPowers ? (on) => onSetCoachPowers(member, on) : undefined}
+            />
           ) : (
             <p className="glass-card px-4 py-6 text-center text-sm text-[var(--muted-foreground)]">Pick a member to grant or deny pages for them, see where their access comes from, and preview what they see.</p>
           )}
@@ -203,6 +253,7 @@ function usePageAccessEditing() {
     toggleRole: (role: RoleId, pageId: string, on: boolean) => run((c) => setRoleGrant(c, role, pageId, on), { kind: "role", role, pageId, on }),
     toggleOpenRole: (role: RoleId, pageId: string, restricted: boolean) => run((c) => setOpenRestriction(c, role, pageId, restricted), { kind: "open-restriction", role, pageId, restricted }),
     setMemberPage: (member: TeamMember, pageId: string, state: MemberPageState) => run((c) => setMemberPageState(c, member.uid, pageId, state), { kind: "member", targetUid: member.uid, targetName: member.name, pageId, state }),
+    setCoachPowers: (member: TeamMember, on: boolean) => run((c) => setMemberCoachPowers(c, member.uid, on), { kind: "coach-powers", targetUid: member.uid, targetName: member.name, on }),
   };
 }
 
@@ -238,6 +289,7 @@ export function PageAccessPanel() {
       onToggleRole={(r, p, on) => void edit.toggleRole(r, p, on)}
       onToggleOpenRole={(r, p, restricted) => void edit.toggleOpenRole(r, p, restricted)}
       onSetMemberPage={(m, p, s) => void edit.setMemberPage(m, p, s)}
+      onSetCoachPowers={(m, on) => void edit.setCoachPowers(m, on)}
       onDecide={(r, a) => void decide(r, a)}
       busyId={busyId}
       error={edit.error ?? decideError}
@@ -261,7 +313,12 @@ export function MemberAccessDialog({ member, open, onOpenChange }: { member: Tea
               {edit.error}
             </p>
           )}
-          <MemberAccessBody member={member} config={config} onSet={(pageId, state) => void edit.setMemberPage(member, pageId, state)} />
+          <MemberAccessBody
+            member={member}
+            config={config}
+            onSet={(pageId, state) => void edit.setMemberPage(member, pageId, state)}
+            onSetCoachPowers={(on) => void edit.setCoachPowers(member, on)}
+          />
         </div>
         <div className="mt-6 flex justify-end">
           <Button variant="glass" onClick={() => onOpenChange(false)}>

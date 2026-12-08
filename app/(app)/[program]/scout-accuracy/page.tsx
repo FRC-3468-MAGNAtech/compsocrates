@@ -11,7 +11,7 @@ import { ScoutDetailsDialog } from "@/components/scout-stats/scout-details-dialo
 import { UnassignedRow } from "@/components/scout-stats/unassigned-row";
 import Link from "@/components/program/link";
 import { useAuth } from "@/lib/auth";
-import { usePageAccess } from "@/lib/page-access/store";
+import { useEffectiveProfile, usePageAccess } from "@/lib/page-access/store";
 import { RecommendPanel } from "@/components/achievements/recommend-panel";
 import { StandingsPanel } from "@/components/achievements/standings-panel";
 import { useRecommendTools, useShowcaseRecords, useShowcaseStandings } from "@/lib/achievements/use-achievements";
@@ -93,13 +93,15 @@ export default function ScoutAccuracyPage() {
   const showcaseRecords = useShowcaseRecords(!!teamId, defaultSeasonId);
   const recommend = useRecommendTools(user?.uid ?? null, teamId, sources.members, loaded, showcaseRecords);
   // T-231: the full Best Scout standings, for the same staff who see the re-scout flags (admins, Team Coaches, Team Mentors).
-  const showStandings = !!teamId && canSeeRescoutFlags(profile);
+  // T-221: from the effective roles, so a Team Mentor without Team Coach powers sees neither.
+  const effectiveProfile = useEffectiveProfile();
+  const showStandings = !!teamId && canSeeRescoutFlags(effectiveProfile);
   const standings = useShowcaseStandings(showStandings, sources, showcaseRecords);
 
   const sessionsById = useMemo(() => new Map(sources.sessions.map((s) => [s.id, s])), [sources.sessions]);
 
   const rescoutMarks = useMemo(() => (teamRescouts.length === 0 ? undefined : scoutRescoutMarks(rescoutChecks(teamRescouts, sources.entries, programConfig.event.allianceSize))), [teamRescouts, sources.entries, programConfig.event.allianceSize]);
-  const showRescoutFlags = canSeeRescoutFlags(profile);
+  const showRescoutFlags = canSeeRescoutFlags(effectiveProfile);
 
   const selectedDetail = selectedUid ? (result?.detailsByUid.get(selectedUid) ?? null) : null;
   const allSessionsForSelectedScout = useMemo(

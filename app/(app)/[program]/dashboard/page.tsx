@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Shimmer } from "@/components/ui/shimmer";
 import { useAuth } from "@/lib/auth";
+import { useEffectiveProfile } from "@/lib/page-access/store";
 import { PersonalDashboard } from "@/components/dashboard/personal-dashboard";
 import { SharePracticePrompt } from "@/components/personal/share-practice-prompt";
 import { usePersonalMode } from "@/lib/personal/context";
@@ -36,6 +37,8 @@ export default function DashboardPage() {
 
 function DashboardPageInner() {
   const { user, profile } = useAuth();
+  // T-221: a Team Mentor without Team Coach powers gets the Match Scout dashboard.
+  const effective = useEffectiveProfile();
   const router = useRouter();
   const params = useSearchParams();
   const [saved, saveRole] = useSavedDashboardRole(user?.uid ?? null);
@@ -45,9 +48,9 @@ function DashboardPageInner() {
   if (!profile) return null; // the app shell only renders pages once the profile exists
 
   const isAdmin = profile.isAdmin;
-  const roles = userRoles(profile.primaryRole, profile.secondaryRoles);
+  const roles = userRoles(effective?.primaryRole ?? profile.primaryRole, effective?.secondaryRoles ?? profile.secondaryRoles);
   // `?role=` comes from the old CS role-dashboard URLs (config/legacy-redirects.ts): your own role selects it, any other is an admin preview.
-  const link = roleFromLink(params.get("role"), { primaryRole: profile.primaryRole, secondaryRoles: profile.secondaryRoles, isAdmin });
+  const link = roleFromLink(params.get("role"), { primaryRole: effective?.primaryRole ?? profile.primaryRole, secondaryRoles: effective?.secondaryRoles ?? profile.secondaryRoles, isAdmin });
   const role = resolveViewRole({ primaryRole: profile.primaryRole, secondaryRoles: profile.secondaryRoles, saved: link.own ?? saved, viewAs: isAdmin ? (viewAs ?? link.preview) : null });
 
   return (

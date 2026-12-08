@@ -2,7 +2,7 @@
 
 import { useAuth } from "@/lib/auth";
 import { usePlatformOwnerClaim } from "@/lib/use-platform-owner-claim";
-import { usePageAccess } from "@/lib/page-access/store";
+import { useEffectiveProfile, usePageAccess } from "@/lib/page-access/store";
 import { canEditPickList } from "@/lib/pick-list/permissions";
 import { canManageForms } from "@/lib/forms/permissions";
 
@@ -32,6 +32,8 @@ export function usePermissions() {
   const claim = usePlatformOwnerClaim();
   const isPlatformOwner = (profile?.isPlatformOwner ?? false) || claim;
   const pageAccess = usePageAccess();
+  // T-221: role-based powers follow the effective roles (a Team Mentor without Team Coach powers is a Match Scout).
+  const effective = useEffectiveProfile();
 
   function can(action: PermissionAction): boolean {
     switch (action) {
@@ -44,7 +46,7 @@ export function usePermissions() {
       case "reviewApplications":
         return isPlatformOwner;
       case "editPickList":
-        return canEditPickList(profile);
+        return canEditPickList(effective);
       case "editScoutTargets":
         return pageAccess.can("scout-status");
       case "editAssignments":

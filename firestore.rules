@@ -153,9 +153,18 @@ service cloud.firestore {
     }
 
     // The caller's roles: `role` plus `roles[]` plus `secondaryRoles[]`.
+    // T-221: an admin may take one Team Mentor's Team Coach powers away (`memberOverrides.<uid>.coachPowers == false` in the team's
+    // Page Access document; missing means on). That mentor then counts as a Match Scout everywhere a role grants something.
+    // `withCoachPowers` in lib/roles.ts is the twin of this (keep both in sync).
+    function myCoachPowersOff() {
+      return exists(pageAccessPath())
+        && get(pageAccessPath()).data.get('memberOverrides', {}).get(request.auth.uid, {}).get('coachPowers', true) == false;
+    }
+
     function myRoleList() {
       let d = myUserDoc().data;
-      return [d.get('role', '')].concat(d.get('roles', [])).concat(d.get('secondaryRoles', []));
+      let roles = [d.get('role', '')].concat(d.get('roles', [])).concat(d.get('secondaryRoles', []));
+      return roles.hasAny(['team-mentor']) && myCoachPowersOff() ? roles.removeAll(['team-mentor']).concat(['match-scout']) : roles;
     }
 
     function hasAnyRoleOf(roles) {
@@ -533,26 +542,84 @@ service cloud.firestore {
         || get(/databases/$(database)/documents/appSettings/global).data.get('adminsSeeAllProfiles', true) != false;
     }
 
+    // T-050: ONE profile per person for both programs. This root document is read and written by the FRC AND the FTC pages
+    // (programs/ftc/profiles is no longer written; its old documents stay readable under the FTC block until the owner deletes
+    // them). A teammate is someone who shares the person's team in EITHER program, read from each program's user document, or
+    // (as before) the team the profile was saved under (`teamId`, which keeps a removed member's profile readable to that team).
+    // The FTC helpers live inside `match /programs/ftc`, so the FTC side is read here directly.
+    function ftcUserPath(uid) {
+      return /databases/$(database)/documents/programs/ftc/users/$(uid);
+    }
+
+    function ftcTeamOf(uid) {
+      return exists(ftcUserPath(uid)) ? get(ftcUserPath(uid)).data.get('teamId', '') : '';
+    }
+
+    function frcTeamOf(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) ? userDocOf(uid).get('teamId', '') : '';
+    }
+
+    function ftcSameTeam(teamId) {
+      return signedIn() && teamId is string && teamId != '' && ftcTeamOf(request.auth.uid) == teamId;
+    }
+
+    function ftcIsAdminSelf() {
+      return signedIn() && exists(ftcUserPath(request.auth.uid)) && get(ftcUserPath(request.auth.uid)).data.get('isAdmin', false) == true;
+    }
+
+    function ftcIsTeamOwnerUid(uid, teamId) {
+      let team = get(/databases/$(database)/documents/programs/ftc/teams/$(teamId)).data;
+      return team.get('ownerUid', null) == uid
+        || (team.get('ownerUid', null) == null && exists(ftcUserPath(uid)) && get(ftcUserPath(uid)).data.get('isOwner', false) == true);
+    }
+
+    // A teammate of `uid` in the default program (FRC), and in FTC; `savedTeam` is the profile's own teamId ('' when none).
+    function frcProfileTeammate(uid, savedTeam) {
+      return sameTeam(frcTeamOf(uid)) || sameTeam(savedTeam);
+    }
+
+    function ftcProfileTeammate(uid, savedTeam) {
+      return ftcSameTeam(ftcTeamOf(uid)) || ftcSameTeam(savedTeam);
+    }
+
+    function profileTeammate(uid, savedTeam) {
+      return frcProfileTeammate(uid, savedTeam) || ftcProfileTeammate(uid, savedTeam);
+    }
+
+    // An admin of a team the person shares, in either program.
+    function profileAdmin(uid, savedTeam) {
+      return (isAdmin() && frcProfileTeammate(uid, savedTeam)) || (ftcIsAdminSelf() && ftcProfileTeammate(uid, savedTeam));
+    }
+
+    // The caller's own team in either program (what a save may record as `teamId`).
+    function myTeamInEitherProgram(teamId) {
+      return sameTeam(teamId) || ftcSameTeam(teamId);
+    }
+
     match /profiles/{uid} {
       allow get: if signedIn() && (
         request.auth.uid == uid
         || isPlatformOwner()
         || (resource == null
-          ? sameTeam(userDocOf(uid).get('teamId', ''))
-          : (sameTeam(resource.data.teamId)
-            && (resource.data.visibility == 'public' || (isAdmin() && adminsSeeAllProfiles())))));
+          ? profileTeammate(uid, '')
+          : (profileTeammate(uid, resource.data.teamId)
+            && (resource.data.visibility == 'public' || (profileAdmin(uid, resource.data.teamId) && adminsSeeAllProfiles())))));
 
       allow create: if signedIn() && request.auth.uid == uid
-        && sameTeam(request.resource.data.teamId)
+        && myTeamInEitherProgram(request.resource.data.teamId)
         && validProfile(request.resource.data);
 
+      // The member: the team recorded stays, or becomes their team in the program they saved from. An admin of a shared team
+      // (either program) may only clear the bio and pronouns, never of that team's owner.
       allow update: if signedIn() && (
         (request.auth.uid == uid
-          && request.resource.data.teamId == resource.data.teamId
+          && (request.resource.data.teamId == resource.data.teamId || myTeamInEitherProgram(request.resource.data.teamId))
           && validProfile(request.resource.data))
         || (request.auth.uid != uid
-          && isAdmin() && sameTeam(resource.data.teamId)
-          && !isTeamOwnerUid(uid, resource.data.teamId)
+          && ((isAdmin() && frcProfileTeammate(uid, resource.data.teamId)
+                && !isTeamOwnerUid(uid, frcTeamOf(uid) != '' ? frcTeamOf(uid) : resource.data.teamId))
+            || (ftcIsAdminSelf() && ftcProfileTeammate(uid, resource.data.teamId)
+                && !ftcIsTeamOwnerUid(uid, ftcTeamOf(uid) != '' ? ftcTeamOf(uid) : resource.data.teamId)))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bio', 'pronouns', 'updatedAt'])
           && request.resource.data.bio == '' && request.resource.data.pronouns == ''
           && request.resource.data.updatedAt == request.time));
@@ -1226,7 +1293,7 @@ service cloud.firestore {
       function ftc_canEditPickList() {
         let p = ftc_myProfile();
         let editors = ['lead-strategist', 'lead-scout', 'team-coach', 'team-mentor', 'drive-team'];
-        return ftc_isSignedIn() && (p.isAdmin == true || p.primaryRole in editors || p.secondaryRoles.hasAny(editors));
+        return ftc_isSignedIn() && (p.isAdmin == true || ftc_myRoleList().hasAny(editors));
       }
 
       // P26: page access. `canAccessPage()` in lib/page-access/access.ts is the twin of this (keep both in sync): an admin
@@ -1240,8 +1307,20 @@ service cloud.firestore {
         return /databases/$(database)/documents/programs/ftc/teams/$(ftc_myProfile().teamId)/settings/pageAccess;
       }
 
+      // T-221: the root block's `myRoleList` twin: a Team Mentor whose Team Coach powers an admin turned off
+      // (`memberOverrides.<uid>.coachPowers == false` in this team's Page Access document) counts as a Match Scout.
+      function ftc_myCoachPowersOff() {
+        return exists(ftc_pageAccessPath())
+          && get(ftc_pageAccessPath()).data.get('memberOverrides', {}).get(request.auth.uid, {}).get('coachPowers', true) == false;
+      }
+
+      function ftc_myRoleList() {
+        let roles = [ftc_myProfile().primaryRole].concat(ftc_myProfile().get('secondaryRoles', []));
+        return roles.hasAny(['team-mentor']) && ftc_myCoachPowersOff() ? roles.removeAll(['team-mentor']).concat(['match-scout']) : roles;
+      }
+
       function ftc_hasAnyRoleOf(roles) {
-        return ftc_myProfile().primaryRole in roles || ftc_myProfile().secondaryRoles.hasAny(roles);
+        return ftc_myRoleList().hasAny(roles);
       }
 
       function ftc_pageAccessAllowed(pageId, defaultRoles) {

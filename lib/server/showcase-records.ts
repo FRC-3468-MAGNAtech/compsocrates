@@ -7,6 +7,8 @@ import { callerMembership, programOf, type AchievementCaller, type RouteResult }
 import { teamAuditDoc } from "@/lib/server/audit";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 import { showcaseConfigPath } from "@/lib/server/showcase-config";
+import { readCoachPowers } from "@/lib/server/coach-powers";
+import { withCoachPowers, type RoleId } from "@/lib/roles";
 
 /**
  * T-046: the Best Scout mentor recommendations and the season-winner record. Both live under the team, written and read ONLY here (Admin SDK; the Firestore rules deny
@@ -42,6 +44,11 @@ function winnerOf(id: string, data: Record<string, unknown> | undefined): Showca
   return { seasonId: typeof data.seasonId === "string" ? data.seasonId : id, uid: data.uid, score: typeof data.score === "number" && Number.isFinite(data.score) ? data.score : null, recordedAt: typeof data.recordedAt === "number" ? data.recordedAt : null };
 }
 
+/** T-221: the caller's primary role as their powers see it (a Team Mentor without Team Coach powers is a Match Scout). */
+async function effectiveRole(db: Firestore, program: ProgramId, teamId: string, uid: string, role: RoleId): Promise<RoleId> {
+  return withCoachPowers({ primaryRole: role }, await readCoachPowers(db, program, teamId, uid)).primaryRole ?? role;
+}
+
 export async function readShowcaseRecords(db: Firestore, caller: AchievementCaller, programInput: unknown, seasonInput: unknown): Promise<RouteResult> {
   const p = programOf(programInput);
   if (!p.ok) return p.result;
@@ -71,7 +78,7 @@ export async function readShowcaseRecords(db: Firestore, caller: AchievementCall
       seasonId: seasonInput,
       recommended: [...recommended],
       mine: [...mine],
-      canRecommend: isRecommender({ uid: caller.uid, primaryRole: member.primaryRole }, settings),
+      canRecommend: isRecommender({ uid: caller.uid, primaryRole: await effectiveRole(db, p.program, member.teamId, caller.uid, member.primaryRole) }, settings),
       winners,
     },
   };
@@ -89,7 +96,7 @@ export async function saveRecommendations(db: Firestore, caller: AchievementCall
   const member = await callerMembership(db, program, caller.uid);
   if (!member.teamId) return fail(403, "forbidden", "Only a recommender on a team can recommend a scout.");
   const settings = await settingsOf(db, program, member.teamId);
-  if (!isRecommender({ uid: caller.uid, primaryRole: member.primaryRole }, settings)) return fail(403, "forbidden", "Your role cannot recommend a scout. A team admin can change who can.");
+  if (!isRecommender({ uid: caller.uid, primaryRole: await effectiveRole(db, program, member.teamId, caller.uid, member.primaryRole) }, settings)) return fail(403, "forbidden", "Your role cannot recommend a scout. A team admin can change who can.");
 
   const valid = validateRecommendationInput(caller.uid, input.scoutUids);
   if (!valid.ok) return fail(400, valid.code, valid.error);

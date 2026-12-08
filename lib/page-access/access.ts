@@ -1,5 +1,5 @@
 import { NEVER_RESTRICTED_ROLES, PAGES, RESTRICTABLE_OPEN_PAGES, ROLE_DEFAULT_OPEN_RESTRICTIONS, RESTRICTED_PAGES, getPage, isRestrictableOpenPage, type PageDef } from "@/lib/page-access/pages";
-import { ROLES, type RoleId } from "@/lib/roles";
+import { ROLES, withCoachPowers, type RoleId } from "@/lib/roles";
 
 // P26: who can open a page. The ONE function behind the navigation, the route guard and the Admin Panel's preview;
 // firestore.rules' `pageAccessAllowed(pageId, defaultRoles)` is its twin for gated writes (keep both in sync).
@@ -17,7 +17,8 @@ export type PageAccessConfig = {
   openRestrictions?: Partial<Record<RoleId, string[]>>;
 };
 
-export type MemberOverride = { grant: string[]; deny: string[] };
+/** `coachPowers: false` (T-221): this member's Team Mentor role counts as Match Scout (see `withCoachPowers` in lib/roles.ts). Absent means on. */
+export type MemberOverride = { grant: string[]; deny: string[]; coachPowers?: false };
 
 /** What access needs to know about a person. An admin or the owner opens everything. */
 export type AccessUser = { uid: string; isAdmin: boolean; isOwner?: boolean; primaryRole: RoleId; secondaryRoles: RoleId[] };
@@ -86,10 +87,31 @@ export function parsePageAccess(raw: unknown): PageAccessConfig {
     const o = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
     const grant = [...new Set(asIds(o.grant))].filter((id) => grantableIds.has(id));
     const deny = [...new Set(asIds(o.deny))].filter((id) => restrictedIds.has(id));
-    if (grant.length > 0 || deny.length > 0) memberOverrides[uid] = { grant, deny };
+    const coachOff = o.coachPowers === false;
+    if (grant.length > 0 || deny.length > 0 || coachOff) memberOverrides[uid] = coachOff ? { grant, deny, coachPowers: false } : { grant, deny };
   }
   const openRestrictions = sanitizeOpenRestrictions(r.openRestrictions);
   return Object.keys(openRestrictions).length > 0 ? { roleGrants, memberOverrides, openRestrictions } : { roleGrants, memberOverrides };
+}
+
+/** T-221: whether this member keeps Team Coach powers (true unless an admin turned them off for them). */
+export function hasCoachPowers(config: PageAccessConfig | null | undefined, uid: string): boolean {
+  return config?.memberOverrides[uid]?.coachPowers !== false;
+}
+
+/** The person with a Team Mentor role read as Match Scout when their Team Coach powers are off (T-221). */
+export function effectiveAccessUser<T extends Pick<AccessUser, "uid" | "primaryRole" | "secondaryRoles">>(user: T, config: PageAccessConfig | null | undefined): T {
+  return withCoachPowers(user, hasCoachPowers(config, user.uid));
+}
+
+/** Turns one member's Team Coach powers on or off (T-221). An override that ends up empty is dropped. */
+export function setMemberCoachPowers(config: PageAccessConfig, uid: string, on: boolean): PageAccessConfig {
+  const current = config.memberOverrides[uid] ?? { grant: [], deny: [] };
+  const memberOverrides = { ...config.memberOverrides };
+  const next: MemberOverride = on ? { grant: current.grant, deny: current.deny } : { grant: current.grant, deny: current.deny, coachPowers: false };
+  if (next.grant.length === 0 && next.deny.length === 0 && next.coachPowers !== false) delete memberOverrides[uid];
+  else memberOverrides[uid] = next;
+  return { ...config, memberOverrides };
 }
 
 /** The roles of a person, primary first. */
@@ -115,7 +137,8 @@ export type AccessSource =
 export type AccessExplanation = { allowed: boolean; source: AccessSource; /** The roles that grant it (source "role"/"denied" when a role would have). */ viaRoles: RoleId[] };
 
 /** `canAccessPage` with the reason, for the Admin Panel's "where this access comes from". */
-export function explainAccess(user: AccessUser, pageId: string, config: PageAccessConfig | null | undefined): AccessExplanation {
+export function explainAccess(person: AccessUser, pageId: string, config: PageAccessConfig | null | undefined): AccessExplanation {
+  const user = effectiveAccessUser(person, config);
   const page = getPage(pageId);
   if (!page) return { allowed: false, source: "none", viaRoles: [] };
   if (user.isAdmin || user.isOwner) return { allowed: true, source: "admin", viaRoles: [] };
@@ -193,13 +216,14 @@ export function setMemberPageState(config: PageAccessConfig, uid: string, pageId
   // A restrictable OPEN page takes a grant (or "follow roles") only: there is no deny on an open page.
   if (page.access !== "restricted" && !(isRestrictableOpenPage(pageId) && state !== "deny")) return config;
   const current = config.memberOverrides[uid] ?? { grant: [], deny: [] };
+  const coachOff = current.coachPowers === false;
   const grant = current.grant.filter((id) => id !== pageId);
   const deny = current.deny.filter((id) => id !== pageId);
   if (state === "grant") grant.push(pageId);
   if (state === "deny") deny.push(pageId);
   const memberOverrides = { ...config.memberOverrides };
-  if (grant.length === 0 && deny.length === 0) delete memberOverrides[uid];
-  else memberOverrides[uid] = { grant, deny };
+  if (grant.length === 0 && deny.length === 0 && !coachOff) delete memberOverrides[uid];
+  else memberOverrides[uid] = coachOff ? { grant, deny, coachPowers: false } : { grant, deny };
   return { ...config, memberOverrides };
 }
 
@@ -223,7 +247,7 @@ export function samePageAccess(a: PageAccessConfig, b: PageAccessConfig): boolea
       g: ROLE_IDS.map((r) => [...(c.roleGrants[r] ?? [])].sort()),
       o: Object.keys(c.memberOverrides)
         .sort()
-        .map((uid) => [uid, [...c.memberOverrides[uid].grant].sort(), [...c.memberOverrides[uid].deny].sort()]),
+        .map((uid) => [uid, [...c.memberOverrides[uid].grant].sort(), [...c.memberOverrides[uid].deny].sort(), c.memberOverrides[uid].coachPowers === false]),
       r: ROLE_IDS.map((r) => [...openRestrictionsOf(c, r)].sort()),
     });
   return norm(a) === norm(b);

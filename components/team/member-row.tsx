@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { getRole } from "@/lib/roles";
+import { hasCoachPowers } from "@/lib/page-access/access";
+import { usePageAccess } from "@/lib/page-access/store";
 import { cn } from "@/lib/utils";
 import { spring } from "@/lib/motion";
 import type { MemberEditState } from "@/lib/member-access";
@@ -41,6 +43,9 @@ export function MemberRow({
   onRemove?: () => void;
 }) {
   const primaryRole = getRole(member.primaryRole);
+  // T-221: an admin turned this Team Mentor's Team Coach powers off (Page access): said beside the roles.
+  const { config } = usePageAccess();
+  const coachPowersOff = (member.primaryRole === "team-mentor" || member.secondaryRoles.includes("team-mentor")) && !hasCoachPowers(config, member.uid);
 
   return (
     <motion.div
@@ -80,6 +85,11 @@ export function MemberRow({
             {getRole(id).label}
           </Badge>
         ))}
+        {coachPowersOff && (
+          <Badge variant="glass" className="text-[10px]" data-testid={`coach-powers-off-${member.uid}`}>
+            Match Scout powers
+          </Badge>
+        )}
 
         {onPageAccess && (
           <Button size="sm" variant="glass" className="gap-1.5" onClick={onPageAccess} aria-label={`Page access for ${member.name}`} data-testid={`page-access-${member.uid}`}>

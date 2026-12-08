@@ -983,6 +983,81 @@ describe("profiles/{uid}", () => {
   });
 });
 
+// T-050: ONE profile per person for both programs, at the root. A teammate in either program reads it; an FTC admin of a shared FTC team may clear it.
+describe("profiles/{uid}: one profile for both programs (T-050)", () => {
+  const FT1 = "FTEAMONE";
+  const FT2 = "FTEAMTWO";
+  const FTC_ONLY = "t050-ftc-only"; // FTC team FT1 only
+  const FTC_MATE = "t050-ftc-mate"; // FTC team FT1 only
+  const FTC_ADMIN = "t050-ftc-admin"; // FTC team FT1 admin
+  const FTC_OWNER = "t050-ftc-owner"; // FTC team FT1 owner
+  const FTC_OTHER = "t050-ftc-other"; // FTC team FT2
+  const BOTH = "t050-both"; // FRC TEAM1 and FTC FT1
+  const ftcUser = (teamId: string, over: Record<string, unknown> = {}) => ({ email: "f@example.com", teamId, primaryRole: "match-scout", secondaryRoles: [], isAdmin: false, ...over });
+  const profile = (over: Record<string, unknown> = {}) => ({
+    teamId: FT1,
+    displayName: "Person",
+    bio: "hi",
+    pronouns: "they/them",
+    avatar: { type: "initials", value: "PE" },
+    visibility: "public",
+    updatedAt: serverTimestamp(),
+    ...over,
+  });
+  const seeded = (over: Record<string, unknown> = {}) => ({ ...profile(over), updatedAt: new Date() });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, "programs/ftc/teams", FT1), { name: "FTC One", number: 1, ownerUid: FTC_OWNER });
+      await setDoc(doc(db, "programs/ftc/teams", FT2), { name: "FTC Two", number: 2 });
+      await setDoc(doc(db, "programs/ftc/users", FTC_ONLY), ftcUser(FT1));
+      await setDoc(doc(db, "programs/ftc/users", FTC_MATE), ftcUser(FT1));
+      await setDoc(doc(db, "programs/ftc/users", FTC_ADMIN), ftcUser(FT1, { isAdmin: true }));
+      await setDoc(doc(db, "programs/ftc/users", FTC_OWNER), ftcUser(FT1, { isAdmin: true, isOwner: true }));
+      await setDoc(doc(db, "programs/ftc/users", FTC_OTHER), ftcUser(FT2));
+      await setDoc(doc(db, "users", BOTH), user({ teamId: TEAM1 }));
+      await setDoc(doc(db, "programs/ftc/users", BOTH), ftcUser(FT1));
+      await setDoc(doc(db, "profiles", BOTH), seeded({ teamId: TEAM1 }));
+      await setDoc(doc(db, "profiles", FTC_OWNER), seeded({ bio: "owner" }));
+    });
+  });
+
+  it("an FTC-only member creates and updates their profile at the root with their FTC team", async () => {
+    await assertSucceeds(setDoc(doc(as(FTC_ONLY), "profiles", FTC_ONLY), profile()));
+    await assertSucceeds(setDoc(doc(as(FTC_ONLY), "profiles", FTC_ONLY), profile({ bio: "changed" })));
+    await assertFails(setDoc(doc(as(FTC_ONLY), "profiles", FTC_ONLY), profile({ teamId: FT2 }))); // not their team
+  });
+
+  it("a person on teams in both programs may save it from either program", async () => {
+    await assertSucceeds(setDoc(doc(as(BOTH), "profiles", BOTH), profile({ teamId: FT1 })));
+    await assertSucceeds(setDoc(doc(as(BOTH), "profiles", BOTH), profile({ teamId: TEAM1 })));
+  });
+
+  it("is readable by a teammate in EITHER program, never by another team", async () => {
+    await assertSucceeds(getDoc(doc(as(SCOUT), "profiles", BOTH))); // FRC teammate
+    await assertSucceeds(getDoc(doc(as(FTC_MATE), "profiles", BOTH))); // FTC teammate, though the profile was saved under the FRC team
+    await assertFails(getDoc(doc(as(FTC_OTHER), "profiles", BOTH)));
+    await assertFails(getDoc(doc(as(OTHER_SCOUT), "profiles", BOTH)));
+    await assertSucceeds(getDoc(doc(as(FTC_MATE), "profiles", FTC_ONLY))); // no profile yet: not an error for an FTC teammate
+    await assertFails(getDoc(doc(as(FTC_OTHER), "profiles", FTC_ONLY)));
+  });
+
+  it("a private profile: an FTC admin of the shared team reads it, an FTC member does not", async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, "profiles", BOTH), seeded({ teamId: TEAM1, visibility: "private" }));
+    });
+    await assertSucceeds(getDoc(doc(as(FTC_ADMIN), "profiles", BOTH)));
+    await assertFails(getDoc(doc(as(FTC_MATE), "profiles", BOTH)));
+  });
+
+  it("an FTC admin of a shared team may only clear the bio and pronouns, never of the FTC team owner", async () => {
+    await assertSucceeds(updateDoc(doc(as(FTC_ADMIN), "profiles", BOTH), { bio: "", pronouns: "", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as(FTC_ADMIN), "profiles", BOTH), { displayName: "x", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as(FTC_MATE), "profiles", BOTH), { bio: "", pronouns: "", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as(FTC_ADMIN), "profiles", FTC_OWNER), { bio: "", pronouns: "", updatedAt: serverTimestamp() }));
+  });
+});
+
 describe("formEntries/{id} (custom forms only)", () => {
   const entry = (uid: string, over: Record<string, unknown> = {}) => ({
     teamId: TEAM1,
@@ -1874,5 +1949,51 @@ describe("a removed member (membership past, pointer cleared) loses the old team
   it("the old team's members and admins are unaffected", async () => {
     await assertSucceeds(getDoc(doc(as(SCOUT), "teams", TEAM1)));
     await assertSucceeds(getDoc(doc(as(ADMIN), "teams", TEAM1)));
+  });
+});
+
+// =====================================================================================================================
+// T-221: a Team Mentor whose Team Coach powers an admin turned off counts as a Match Scout (both programs).
+describe("T-221: per-person Team Coach powers", () => {
+  const MENTOR = "t221-mentor"; // FRC TEAM1, primary role Team Mentor
+  const FT1 = "FTEAMONE";
+  const FTC_MENTOR = "t221-ftc-mentor"; // FTC FT1, primary role Team Mentor
+  const PICK_ID = `${TEAM1}_2026arli`;
+  const list = (uid: string) => ({ teamId: TEAM1, eventCode: "2026arli", picked: [254], updatedBy: uid, updatedByName: "Mentor" });
+  const targets = (uid: string, teamId: string, eventCode: string) => ({ teamId, eventCode, ranges: {}, maxOverrides: {}, individual: {}, extraScouts: [], updatedBy: uid, updatedAt: serverTimestamp() });
+  const off = (uid: string) => ({ [uid]: { grant: [], deny: [], coachPowers: false } });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, "users", MENTOR), user({ role: "team-mentor" }));
+      await setDoc(doc(db, "programs/ftc/users", FTC_MENTOR), { email: "f@example.com", teamId: FT1, primaryRole: "team-mentor", secondaryRoles: [], isAdmin: false });
+      await setDoc(doc(db, "programs/ftc/teams", FT1), { name: "FTC One", number: 1 });
+    });
+  });
+
+  it("FRC: with powers on (the default) the mentor edits the Pick List; off, they cannot", async () => {
+    await seedPageAccess();
+    await assertSucceeds(setDoc(doc(as(MENTOR), "pickLists", PICK_ID), list(MENTOR)));
+    await seedPageAccess({ memberOverrides: off(MENTOR) });
+    await assertFails(setDoc(doc(as(MENTOR), "pickLists", PICK_ID), list(MENTOR)));
+  });
+
+  it("FRC: off, the mentor loses the Scout Accuracy writes a Match Scout lacks; another member's override does not touch them", async () => {
+    await seedPageAccess({ memberOverrides: off(SCOUT) });
+    await assertSucceeds(setDoc(doc(as(MENTOR), "scoutingFlagStates", "scoutingEntry:m1"), { teamId: TEAM1, entityType: "scoutingEntry", entityId: "m1", dismissed: true }));
+    await seedPageAccess({ memberOverrides: off(MENTOR) });
+    await assertFails(setDoc(doc(as(MENTOR), "scoutingFlagStates", "scoutingEntry:m2"), { teamId: TEAM1, entityType: "scoutingEntry", entityId: "m2", dismissed: true }));
+  });
+
+  it("FTC: off, the mentor can no longer write Scout Status targets", async () => {
+    const id = `${FT1}_2025-USCALAB`;
+    await seed(async (db) => {
+      await setDoc(doc(db, "programs/ftc/teams", FT1, "settings", "pageAccess"), { roleGrants: {}, pageRoles: {}, memberOverrides: {}, updatedBy: FTC_MENTOR, updatedAt: new Date() });
+    });
+    await assertSucceeds(setDoc(doc(as(FTC_MENTOR), "programs/ftc/scoutTargets", id), targets(FTC_MENTOR, FT1, "2025-USCALAB")));
+    await seed(async (db) => {
+      await setDoc(doc(db, "programs/ftc/teams", FT1, "settings", "pageAccess"), { roleGrants: {}, pageRoles: {}, memberOverrides: off(FTC_MENTOR), updatedBy: FTC_MENTOR, updatedAt: new Date() });
+    });
+    await assertFails(setDoc(doc(as(FTC_MENTOR), "programs/ftc/scoutTargets", id), targets(FTC_MENTOR, FT1, "2025-USCALAB"))); // the same document: an update needs the same access
   });
 });

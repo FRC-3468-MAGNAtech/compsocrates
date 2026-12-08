@@ -14,6 +14,7 @@ import {
   canAccessPage,
   defaultPageAccessConfig,
   grantMemberPage,
+  hasCoachPowers,
   pageRolesOf,
   parsePageAccess,
   samePageAccess,
@@ -22,6 +23,7 @@ import {
   type PageAccessConfig,
 } from "@/lib/page-access/access";
 import { getPage } from "@/lib/page-access/pages";
+import { withCoachPowers } from "@/lib/roles";
 
 // P26: the page-access doc `teams/{teamId}/settings/pageAccess` (realtime, one subscription shared by the nav, the route
 // guard and the Admin Panel) and the access requests `teams/{teamId}/pageAccessRequests/{uid}_{pageId}`.
@@ -251,4 +253,15 @@ export function usePageAccessRequests(teamId: string | null, opts: { all: boolea
 
   if (!key) return { requests: [], loaded: true };
   return held?.key === key ? { requests: held.requests, loaded: true } : { requests: [], loaded: false };
+}
+
+/**
+ * T-221: the signed-in person's profile as their powers see it: a Team Mentor whose Team Coach powers an admin turned off (Admin Panel > Page
+ * Access) is read as a Match Scout. Use this, not `useAuth().profile`, wherever a role grants something; firestore.rules does the same.
+ */
+export function useEffectiveProfile() {
+  const { user, profile } = useAuth();
+  const { config } = usePageAccess();
+  const uid = user?.uid ?? null;
+  return useMemo(() => (profile && uid ? withCoachPowers(profile, hasCoachPowers(config, uid)) : profile), [profile, uid, config]);
 }
