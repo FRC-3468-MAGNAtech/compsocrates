@@ -1,6 +1,6 @@
 import type { ProgramId } from "@/config/programs/types";
 
-// T-050: which programs' stats a profile offers as buttons (FRC / FTC). Pure, so it is unit tested; `use-program-buttons.ts` does the reads.
+// T-050: which programs' stats a profile offers as buttons (one per program). Pure, so it is unit tested; `use-program-buttons.ts` does the reads.
 
 /** What the reads found for one program: the viewer's team there and the person's (null when none, or when the rules refused the read). */
 export type ProgramTeams = { program: ProgramId; viewerTeam: string | null; personTeam: string | null };

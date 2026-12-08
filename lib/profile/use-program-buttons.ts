@@ -9,7 +9,7 @@ import { reportFirestoreError } from "@/lib/firestore-errors";
 import { useProgram } from "@/lib/program/context";
 import { profilePrograms, type ProgramTeams } from "@/lib/profile/program-buttons";
 
-// T-050: the FRC / FTC stat buttons on a profile. For each OTHER program, one read of the viewer's own user document there and, when they have a
+// T-050: the per-program stat buttons on a profile. For each OTHER program, one read of the viewer's own user document there and, when they have a
 // team, one read of the person's (refused by the rules unless they share it). Read once per profile opened, never kept open. A refused read
 // means "not a teammate there"; any other failure is reported and the button is simply not offered.
 

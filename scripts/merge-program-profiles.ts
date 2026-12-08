@@ -1,6 +1,6 @@
 /**
  * T-050: gives every person ONE profile, in the shared (root) `profiles` collection, from the profiles they saved in another program's own
- * `profiles` collection (FTC: `programs/ftc/profiles`). NEVER run by the build, the tests or a deploy. It copies a profile when the person has no
+ * `profiles` collection (under that program's Firestore prefix, `programs/<id>/profiles`). NEVER run by the build, the tests or a deploy. It copies a profile when the person has no
  * shared one and replaces the shared one when the other program's copy was saved more recently (`lib/profile/merge-plan.ts`); it never deletes
  * anything (the old copies stay until the owner removes them). It runs against whatever project the credentials name: take a managed Firestore
  * export first, run the dry run, then apply. Run it BEFORE shipping the app version that reads the shared profile (T-050), and deploy the
