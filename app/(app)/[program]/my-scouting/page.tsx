@@ -28,6 +28,7 @@ import { matchSortValue } from "@/lib/analytics/game-schema";
 import { getPercentColor } from "@/lib/accuracy/engine";
 import { computeScoutStats } from "@/lib/scout-stats/engine";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
+import { myScoutingGuestScope } from "@/lib/scout-stats/guests";
 import { ShowcasePanel } from "@/components/achievements/achievements-view";
 import { useMyShowcaseStandingState } from "@/lib/achievements/use-achievements";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory } from "@/lib/scout-stats/types";
@@ -107,7 +108,9 @@ function MyScoutingContent() {
   // T-201: a failed re-scout leaves that alliance out of the person's Real Event accuracy, as on Scout Accuracy (one query of the team's re-scouts, remembered for a
   // few minutes, only in a program that has Accuracy Verification).
   const teamRescouts = useOfferedTeamRescouts(teamId);
-  const rawSources = useScoutStatsSources(teamId, "include", teamRescouts);
+  // T-218: ranked against the team without guest accounts, as on Scout Accuracy, so the two pages show the same rank. A guest account (if an admin opened this page to
+  // guests) keeps its own data.
+  const rawSources = useScoutStatsSources(teamId, myScoutingGuestScope(profile), teamRescouts);
   // T-210: the person's own Best Scout rank, also shown on Achievements (from the sources already loaded here; no new Firestore read).
   // T-230: shown near the top, outside the stats' loading block, with a line when the Best Scout settings cannot be read (it was silently hidden before).
   const { standing: showcase, failed: showcaseFailed } = useMyShowcaseStandingState(user?.uid ?? null, teamId, rawSources);

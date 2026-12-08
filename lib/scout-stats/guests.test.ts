@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { TeamMember } from "@/lib/team-members";
-import { cleanGuestName, guestKey, guestLeaderboard, isGuestMember, splitGuests } from "./guests";
+import { cleanGuestName, guestKey, guestLeaderboard, isGuestMember, myScoutingGuestScope, splitGuests } from "./guests";
 
 const member = (uid: string, over: Partial<TeamMember> = {}): TeamMember => ({ uid, name: uid, email: `${uid}@x.org`, primaryRole: "match-scout", secondaryRoles: [], isAdmin: false, isOwner: false, ...over });
 const session = (id: string, uid: string, over: Partial<PracticeSession> = {}): PracticeSession =>
@@ -77,5 +77,13 @@ describe("guestLeaderboard", () => {
   it("an empty typed name is not a row, and every game counts when no game is chosen", () => {
     const rows = guestLeaderboard([g("1", "   "), g("2", "Ada", { seasonId: "reefscape" })], { mode: "trial", seasonId: null });
     expect(rows.map((r) => r.name)).toEqual(["Ada"]);
+  });
+});
+
+describe("myScoutingGuestScope (T-218)", () => {
+  it("leaves guest accounts out for a team member, keeps them for a guest viewer, and leaves them out with no profile yet", () => {
+    expect(myScoutingGuestScope(member("a"))).toBe("exclude");
+    expect(myScoutingGuestScope(member("g", { primaryRole: "guest" }))).toBe("include");
+    expect(myScoutingGuestScope(null)).toBe("exclude");
   });
 });

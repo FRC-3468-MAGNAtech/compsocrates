@@ -8,7 +8,13 @@ import type { TeamMember } from "@/lib/team-members";
  */
 export const isGuestMember = (member: Pick<TeamMember, "primaryRole">): boolean => member.primaryRole === "guest";
 
-export type GuestSplit = { members: TeamMember[]; sessions: PracticeSession[]; entries: ScoutEntry[] };
+/**
+ * T-218: My Scouting ranks the person against the team WITHOUT guest accounts, as Scout Accuracy does, so the two pages give the same rank. A guest account (only if an
+ * admin opened My Scouting to guests) keeps every account's data, so its own data is still there.
+ */
+export const myScoutingGuestScope = (viewer: Pick<TeamMember, "primaryRole"> | null | undefined): "include" | "exclude" => (viewer && isGuestMember(viewer) ? "include" : "exclude");
+
+export type GuestSplit ={ members: TeamMember[]; sessions: PracticeSession[]; entries: ScoutEntry[] };
 
 /** The team's data without the guest accounts' (`team`) and the guest accounts' own (`guests`). A row whose uid is not on the roster belongs to the team side, as before. */
 export function splitGuests(members: TeamMember[], sessions: PracticeSession[], entries: ScoutEntry[]): { team: GuestSplit; guests: GuestSplit } {
