@@ -5,8 +5,7 @@ import { Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
 import { showcaseLeaders, type ShowcaseSettings } from "@/lib/achievements/showcase";
-import { clearShowcaseWinner, recordShowcaseWinner, useShowcaseCandidates, useShowcaseRecords } from "@/lib/achievements/use-achievements";
-import { useForms } from "@/lib/forms/forms-context";
+import { clearShowcaseWinner, recordShowcaseWinner, useBestScoutSeason, useShowcaseCandidates, useShowcaseRecords } from "@/lib/achievements/use-achievements";
 import { useProgram } from "@/lib/program/context";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
 
@@ -36,13 +35,12 @@ export function ShowcaseWinnerBlock({ settings, teamId }: { settings: ShowcaseSe
 
 function WinnerBody({ settings, teamId }: { settings: ShowcaseSettings; teamId: string | null }) {
   const program = useProgram();
-  const { defaultSeasonId, seasonFor } = useForms();
+  const { seasonId, name: game } = useBestScoutSeason();
   const sources = useScoutStatsSources(teamId);
-  const candidates = useShowcaseCandidates(sources, !!teamId);
-  const { records, settled, error: recordsError, reload } = useShowcaseRecords(!!teamId, defaultSeasonId);
+  const candidates = useShowcaseCandidates(sources, !!teamId, settings.relatedGames);
+  const { records, settled, error: recordsError, reload } = useShowcaseRecords(!!teamId, seasonId);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const game = seasonFor(defaultSeasonId).name;
 
   const leaders = useMemo(() => {
     if (!candidates || !settled) return undefined;
@@ -50,7 +48,7 @@ function WinnerBody({ settings, teamId }: { settings: ShowcaseSettings; teamId: 
   }, [candidates, sources.members, settled, settings, records.recommended]);
 
   const nameOf = (uid: string) => sources.members.find((m) => m.uid === uid)?.name || "Former member";
-  const recorded = records.winners.find((w) => w.seasonId === defaultSeasonId) ?? null;
+  const recorded = records.winners.find((w) => w.seasonId === seasonId) ?? null;
   const sourceError = sources.sourceErrors[0] ?? null;
 
   const run = async (action: () => Promise<void>, ok: string) => {
@@ -87,16 +85,16 @@ function WinnerBody({ settings, teamId }: { settings: ShowcaseSettings; teamId: 
           <span>
             Recorded winner: <span className="font-medium">{nameOf(recorded.uid)}</span>
           </span>
-          <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void run(() => clearShowcaseWinner(program, defaultSeasonId), "Cleared.")} data-testid="showcase-winner-clear">
+          <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void run(() => clearShowcaseWinner(program, seasonId), "Cleared.")} data-testid="showcase-winner-clear">
             Clear
           </Button>
         </div>
       ) : (
-        <p className="text-[var(--muted-foreground)]">No winner is recorded for this game yet.</p>
+        <p className="text-[var(--muted-foreground)]">No winner is recorded for this season yet.</p>
       )}
       {leaders === null || leaders === undefined ? (
         <p className="text-[var(--muted-foreground)]" data-testid="showcase-winner-none">
-          Nobody is ranked yet: a scout needs {settings.minSessions} completed practice sessions this game.
+          Nobody is ranked yet: a scout needs {settings.minSessions} completed practice sessions this season.
         </p>
       ) : (
         <div className="flex flex-col gap-2" data-testid="showcase-winner-leaders">
@@ -110,7 +108,7 @@ function WinnerBody({ settings, teamId }: { settings: ShowcaseSettings; teamId: 
                   variant="outline"
                   className="min-h-11"
                   disabled={busy || recorded?.uid === uid}
-                  onClick={() => void run(() => recordShowcaseWinner(program, defaultSeasonId, uid, leaders.score), "Recorded.")}
+                  onClick={() => void run(() => recordShowcaseWinner(program, seasonId, uid, leaders.score), "Recorded.")}
                   data-testid={`showcase-winner-record-${uid}`}
                 >
                   {recorded?.uid === uid ? `${nameOf(uid)} (recorded)` : `Record ${nameOf(uid)} as Best Scout`}

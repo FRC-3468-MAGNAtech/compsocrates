@@ -3,15 +3,17 @@
 import { useId, useState } from "react";
 import { ChevronRight, ThumbsUp, Trophy } from "lucide-react";
 import { GlassPanel } from "@/components/ui/glass-panel";
-import type { NamedStandingRow } from "@/lib/achievements/use-achievements";
+import { bestScoutSeasonNote } from "@/lib/achievements/showcase-season";
+import { useBestScoutSeason, type NamedStandingRow } from "@/lib/achievements/use-achievements";
 
 /**
- * T-231: the team's full Best Scout standings for the current game, for staff (admins, Team Coaches, Team Mentors). Starts collapsed like "Recommend a scout".
+ * T-231: the team's full Best Scout standings for the current season (T-234), for staff (admins, Team Coaches, Team Mentors). Starts collapsed like "Recommend a scout".
  * Ranked scouts first (ties share a rank), then the eligible scouts still short of the minimum practice sessions.
  */
 export function StandingsPanel({ rows, failed }: { rows: NamedStandingRow[] | null; failed: boolean }) {
   const bodyId = useId();
   const [open, setOpen] = useState(false);
+  const seasonNote = bestScoutSeasonNote(useBestScoutSeason());
   const ranked = rows?.filter((r) => r.status === "ranked") ?? [];
   const waiting = rows?.filter((r) => r.status === "needs-sessions") ?? [];
 
@@ -32,7 +34,7 @@ export function StandingsPanel({ rows, failed }: { rows: NamedStandingRow[] | nu
       {open && (
         <GlassPanel id={bodyId} className="flex flex-col gap-3 text-sm">
           <p className="text-xs text-[var(--muted-foreground)]">
-            This game only, for staff. The same score each scout sees for themself: practice accuracy, sessions completed, and real-event accuracy and matches scouted, plus
+            {seasonNote} For staff. The same score each scout sees for themself: practice accuracy, sessions completed, and real-event accuracy and matches scouted, plus
             the recommendation bonus.
           </p>
           {failed ? (

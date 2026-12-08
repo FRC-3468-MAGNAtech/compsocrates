@@ -35,6 +35,7 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   d("event.keyShape", "FRC event keys come from The Blue Alliance (2026lake); FTC event codes are the season, a hyphen and the code (2025-USCALAB)."),
   d("event.codeLabel", "What the event's key is called on screen follows the key shape."),
   d("event.otherGames", "Games that have events but no scouting config are listed per program; FTC lists none."),
+  d("event.championshipEnds", "Each program's season numbering differs (FRC by game year, FTC by the year the season starts), so the same Championship end date is filed under a different season year (T-234)."),
   d("event.eventCopy", "Each program names its own events data source and credits."),
 
   // ---- storage layout ----

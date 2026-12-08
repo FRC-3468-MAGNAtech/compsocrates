@@ -32,6 +32,8 @@ export const FTC_PROGRAM: ProgramConfig = {
     allianceSize: 2,
     seasonKind: "start-year",
     hasEpa: true,
+    // T-234: the 2025-26 season ended with the shared FIRST Championship on 2026-05-02 (owner's default, 2026-12-08), so Best Scout counts BIOBUZZ from then.
+    championshipEnds: [{ apiSeason: 2025, date: "2026-05-02" }],
     keyShape: "season-code",
     codeLabel: "Event Code",
     eventCopy: {

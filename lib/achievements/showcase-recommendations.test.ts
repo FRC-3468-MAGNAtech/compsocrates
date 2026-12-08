@@ -63,6 +63,17 @@ describe("recommendation settings", () => {
       expect(validateShowcaseInput({ ...ok, ...bad })).toMatchObject({ ok: false });
     }
   });
+  it("T-234: related games read leniently (none by default); a submission without them keeps the stored list", () => {
+    expect(parseShowcaseSettings({}).relatedGames).toEqual([]);
+    expect(parseShowcaseSettings({ relatedGames: ["charged_up", "charged_up", "bad id!", 3] }).relatedGames).toEqual(["charged_up"]);
+    const left = validateShowcaseInput(ok);
+    expect(left.ok && "relatedGames" in left).toBe(false);
+    expect(validateShowcaseInput({ ...ok, relatedGames: ["charged_up", "charged_up"] })).toMatchObject({ ok: true, relatedGames: ["charged_up"] });
+    expect(validateShowcaseInput({ ...ok, relatedGames: [] })).toMatchObject({ ok: true, relatedGames: [] });
+    for (const bad of [{ relatedGames: "charged_up" }, { relatedGames: ["bad id!"] }, { relatedGames: Array.from({ length: 21 }, (_, i) => `g${i}`) }]) {
+      expect(validateShowcaseInput({ ...ok, ...bad })).toMatchObject({ ok: false });
+    }
+  });
 });
 
 describe("the recommendation bonus in the score", () => {

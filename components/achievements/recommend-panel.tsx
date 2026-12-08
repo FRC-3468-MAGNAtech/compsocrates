@@ -8,7 +8,7 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import type { RecommendTools } from "@/lib/achievements/use-achievements";
 
 /**
- * T-046: "Recommend a scout" for a mentor (Lead Strategist, Team Coach, Team Mentor by default; an admin changes who). Up to `limit` scouts for the current game; a
+ * T-046: "Recommend a scout" for a mentor (Lead Strategist, Team Coach, Team Mentor by default; an admin changes who). Up to `limit` scouts for the current season; a
  * recommended scout's Best Scout score gets the team's bonus. Nobody is told who recommended them. Saving replaces the person's own picks; the server checks the role,
  * the team and eligibility again.
  */
@@ -64,7 +64,7 @@ export function RecommendPanel({ tools, defaultOpen = false }: { tools: Recommen
         <div className="flex items-start gap-3">
           <ThumbsUp className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
           <p className="text-[var(--muted-foreground)]">
-            Pick up to {tools.limit} scouts who earned a mention for this game. A recommendation adds points to their Best Scout score. Nobody sees who recommended them.
+            Pick up to {tools.limit} scouts who earned a mention this season. A recommendation adds points to their Best Scout score. Nobody sees who recommended them.
           </p>
         </div>
         {tools.choices.length === 0 ? (

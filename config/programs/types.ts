@@ -39,6 +39,11 @@ export type ProgramEventRules = {
    * show a notice where the stats would be; the rest (a past game that is not scouted) only appear in Event Select's game list.
    */
   otherGames?: { apiSeason: number; name: string; upcoming?: boolean }[];
+  /**
+   * T-234: the day each season's World Championship ended (`YYYY-MM-DD`), the end of that season. Best Scout resets the day after: from then it counts the next season's
+   * game (plus older games an admin marks as related). A session adds each year's date.
+   */
+  championshipEnds?: { apiSeason: number; date: string }[];
   /** The shape of the event key in `/events/[eventKey]` (`lib/events/event-key.ts`): "tba" is `2026lake`, "season-code" is `2025-USCALAB`. */
   keyShape: EventKeyShape;
   /** What the event's key is called on screen. */

@@ -11,7 +11,7 @@ const session = (id: string, uid: string, over: Partial<PracticeSession> = {}): 
   status: "completed", completedRobots: [1], entryIds: [], accuracy: 90, scoutedTotal: 90, penaltyPoints: 0, officialScore: 100, platform: "pc", flags: [], excluded: false, lobbyId: null,
   pairId: null, startedAt: "2026-01-01T00:00:00.000Z", finishedAt: "2026-01-01T00:10:00.000Z", matchType: null, matchNumber: null, allianceTeams: null, streamUrl: null, streamStartSec: null, streamEndSec: null, ...over,
 });
-const base = { members: [member("a"), member("b")], entries: [], libraryMatchesById: new Map(), attendance: [], seasonId: "rebuilt" };
+const base = { members: [member("a"), member("b")], entries: [], libraryMatchesById: new Map(), attendance: [], season: { seasonId: "rebuilt", startsAt: null } };
 
 describe("buildShowcaseCandidates", () => {
   it("counts completed sessions of both modes and averages each mode, from the same engine Scout Accuracy uses", () => {
@@ -50,5 +50,19 @@ describe("buildShowcaseCandidates", () => {
     expect(showcaseFor("a", members, candidates, EMPTY_SHOWCASE_SETTINGS)).toMatchObject({ status: "ranked", rank: 1, of: 2 });
     expect(showcaseFor("b", members, candidates, EMPTY_SHOWCASE_SETTINGS)).toMatchObject({ status: "ranked", rank: 2, of: 2 });
     expect(showcaseFor("a", members, buildShowcaseCandidates({ ...base, sessions: sessions.slice(0, 2) }), EMPTY_SHOWCASE_SETTINGS)).toMatchObject({ status: "needs-sessions", sessions: 2 });
+  });
+
+  it("T-234: from the season's start, counts the season's game and practice on related games only", () => {
+    const start = Date.parse("2026-05-03T00:00:00Z");
+    const season = { seasonId: "biobuzz", startsAt: start };
+    const sessions = [
+      session("1", "a", { seasonId: "biobuzz", startedAt: "2026-09-10T00:00:00.000Z" }),
+      session("2", "a", { seasonId: "charged_up", startedAt: "2026-06-01T00:00:00.000Z" }),
+      session("3", "a", { seasonId: "charged_up", startedAt: "2026-04-01T00:00:00.000Z" }),
+      session("4", "a", { seasonId: "rebuilt", startedAt: "2026-06-01T00:00:00.000Z" }),
+    ];
+    const count = (relatedGames: string[]) => buildShowcaseCandidates({ ...base, season, relatedGames, sessions }).find((x) => x.uid === "a")?.practiceSessions;
+    expect(count([])).toBe(1);
+    expect(count(["charged_up"])).toBe(2);
   });
 });

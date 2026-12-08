@@ -24,6 +24,8 @@ export const FRC_PROGRAM: ProgramConfig = {
       { apiSeason: 2027, name: "BIOCORE", upcoming: true },
       { apiSeason: 2024, name: "CRESCENDO" },
     ],
+    // T-234: REBUILT's Championship ended 2026-05-02 (owner, 2026-12-08), so Best Scout counts BIOCORE from then.
+    championshipEnds: [{ apiSeason: 2026, date: "2026-05-02" }],
     codeLabel: "Event Key",
     eventCopy: {
       invalidKeyReason: "That isn't an event key from The Blue Alliance (it should start with the year, like 2026arli).",

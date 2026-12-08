@@ -20,13 +20,16 @@ import {
   type ShowcaseInput,
   type ShowcaseSettings,
 } from "@/lib/achievements/showcase";
+import { bestScoutSeasonNote } from "@/lib/achievements/showcase-season";
+import { useBestScoutSeason } from "@/lib/achievements/use-achievements";
 import { useAuth } from "@/lib/auth";
+import { useForms } from "@/lib/forms/forms-context";
 import { useProgram } from "@/lib/program/context";
 import type { RoleId } from "@/lib/roles";
 import { useTeamMembers } from "@/lib/team-members";
 
 /** The part of the settings an admin edits (the rest is the stored version and who saved it). */
-type Draft = Pick<ShowcaseSettings, "eligibleRoles" | "includeUids" | "excludeUids" | "weights" | "minSessions" | "recommenderRoles" | "recommenderUids" | "recommendationBonus">;
+type Draft = Pick<ShowcaseSettings, "eligibleRoles" | "includeUids" | "excludeUids" | "weights" | "minSessions" | "recommenderRoles" | "recommenderUids" | "recommendationBonus" | "relatedGames">;
 const toDraft = (s: ShowcaseSettings): Draft => ({
   eligibleRoles: s.eligibleRoles,
   includeUids: s.includeUids,
@@ -36,6 +39,7 @@ const toDraft = (s: ShowcaseSettings): Draft => ({
   recommenderRoles: s.recommenderRoles,
   recommenderUids: s.recommenderUids,
   recommendationBonus: s.recommendationBonus,
+  relatedGames: s.relatedGames,
 });
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -47,6 +51,10 @@ export function ShowcaseSettingsPanel() {
   const program = useProgram();
   const { profile } = useAuth();
   const { members } = useTeamMembers(profile?.teamId || null);
+  // T-234: the season Best Scout ranks, and the older games an admin may mark as related (practice on them counts from the season's start).
+  const season = useBestScoutSeason();
+  const { allSeasons } = useForms();
+  const olderGames = useMemo(() => allSeasons.filter((g) => g.id !== season.seasonId), [allSeasons, season.seasonId]);
   const [saved, setSaved] = useState<ShowcaseSettings | null>(null);
   const [draft, setDraft] = useState<Draft>(toDraft(EMPTY_SHOWCASE_SETTINGS));
   const [minText, setMinText] = useState(String(EMPTY_SHOWCASE_SETTINGS.minSessions));
@@ -112,6 +120,7 @@ export function ShowcaseSettingsPanel() {
   const toggleRecommenderRole = (id: RoleId, on: boolean) => setDraft((d) => ({ ...d, recommenderRoles: on ? [...new Set([...d.recommenderRoles, id])] : d.recommenderRoles.filter((r) => r !== id) }));
   const addRecommender = (uid: string) => setDraft((d) => ({ ...d, recommenderUids: d.recommenderUids.includes(uid) ? d.recommenderUids : [...d.recommenderUids, uid] }));
   const removeRecommender = (uid: string) => setDraft((d) => ({ ...d, recommenderUids: d.recommenderUids.filter((u) => u !== uid) }));
+  const toggleRelated = (id: string, on: boolean) => setDraft((d) => ({ ...d, relatedGames: on ? [...new Set([...d.relatedGames, id])] : d.relatedGames.filter((g) => g !== id) }));
 
   const save = async () => {
     if (!saved || !check.ok) return;
@@ -121,7 +130,7 @@ export function ShowcaseSettingsPanel() {
     try {
       const res = await authedApi<{ settings?: unknown }>("/api/achievements/showcase", {
         method: "PUT",
-        body: { program, expectedVersion: saved.version, eligibleRoles: check.eligibleRoles, includeUids: check.includeUids, excludeUids: check.excludeUids, weights: check.weights, minSessions: check.minSessions, recommenderRoles: check.recommenderRoles, recommenderUids: check.recommenderUids, recommendationBonus: check.recommendationBonus },
+        body: { program, expectedVersion: saved.version, eligibleRoles: check.eligibleRoles, includeUids: check.includeUids, excludeUids: check.excludeUids, weights: check.weights, minSessions: check.minSessions, recommenderRoles: check.recommenderRoles, recommenderUids: check.recommenderUids, recommendationBonus: check.recommendationBonus, relatedGames: check.relatedGames ?? draft.relatedGames },
       });
       adopt(parseShowcaseSettings(res.settings));
       setJustSaved(true);
@@ -152,12 +161,29 @@ export function ShowcaseSettingsPanel() {
       <div className="flex flex-col gap-1">
         <h2 className="text-sm font-semibold">Best Scout</h2>
         <p className="max-w-xl text-sm text-[var(--muted-foreground)]">
-          Each eligible scout sees only their own rank among the ranked scouts, for the current game. Nobody sees anyone else&apos;s number. Scores are worked out from practice accuracy, sessions
+          Each eligible scout sees only their own rank among the ranked scouts, for the current season. Nobody sees anyone else&apos;s number. Scores are worked out from practice accuracy, sessions
           completed, and real-event accuracy and matches scouted. A scout needs the minimum practice sessions before they are ranked. Mentors can recommend scouts, which adds points to
           their score, and an admin can record each game&apos;s winner at the end of the season.
         </p>
+        <p className="max-w-xl text-xs text-[var(--muted-foreground)]" data-testid="showcase-season-note">
+          {bestScoutSeasonNote(season)} Best Scout resets the day after each season&apos;s Championship.
+        </p>
         {!canEdit && <p className="text-xs text-[var(--muted-foreground)]">Only team admins can change these. You are seeing them as they are.</p>}
       </div>
+
+      {olderGames.length > 0 && (
+        <fieldset className="flex flex-col gap-2" disabled={disabled} data-testid="showcase-related-games">
+          <legend className="mb-1 text-xs font-medium text-[var(--muted-foreground)]">Older games related to {season.name} (their practice counts, from the season&apos;s start)</legend>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {olderGames.map((g) => (
+              <label key={g.id} className="flex min-h-11 items-center gap-2 text-sm">
+                <Checkbox checked={draft.relatedGames.includes(g.id)} onCheckedChange={(v) => toggleRelated(g.id, v === true)} disabled={disabled} aria-label={`${g.name} counts toward Best Scout`} data-testid={`showcase-related-${g.id}`} />
+                {g.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <fieldset className="flex flex-col gap-2" disabled={disabled}>
         <legend className="mb-1 text-xs font-medium text-[var(--muted-foreground)]">Roles that can be ranked (primary role)</legend>

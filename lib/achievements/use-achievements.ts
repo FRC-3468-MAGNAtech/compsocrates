@@ -18,6 +18,7 @@ import type { AchievementFacts } from "./metrics";
 import { personName } from "@/lib/people/display-name";
 import { SHOWCASE_LIMITS, parseShowcaseSettings, recommendableMembers, showcaseFor, showcaseStandings, type ShowcaseCandidate, type ShowcaseSettings, type ShowcaseStanding, type ShowcaseStandingRow, type ShowcaseWinner } from "./showcase";
 import { buildShowcaseCandidates } from "./showcase-data";
+import { bestScoutGameName, bestScoutSeason, type BestScoutSeason } from "./showcase-season";
 import { buildStreakCards, type StreakCard } from "./streaks";
 import { buildItems, type AchievementItem } from "./view";
 
@@ -145,11 +146,35 @@ export async function clearShowcaseWinner(program: string, seasonId: string): Pr
 }
 
 /**
- * The Best Scout inputs of the whole team for the program's CURRENT game, from the scouting sources a page already loaded (null while they load). Shared by the Achievements page
- * and the Admin Panel's season-winner block so the two work the same way (a program with its own data port tells an entry's game by its form and counts entries alone).
+ * T-234: the season Best Scout ranks now (the program config's Championship end dates decide it; the time is read once per mount). Its `seasonId` keys the
+ * recommendations and the recorded winner.
  */
-export function useShowcaseCandidates(sources: ReturnType<typeof useScoutStatsSources>, enabled: boolean): ShowcaseCandidate[] | null {
-  const { defaultSeasonId } = useForms();
+export function useBestScoutSeason(): BestScoutSeason {
+  const { allSeasons, defaultSeasonId } = useForms();
+  const { event } = useProgramConfig();
+  const [now] = useState(() => Date.now());
+  return useMemo(
+    () => bestScoutSeason({ games: allSeasons, otherGames: event.otherGames, championshipEnds: event.championshipEnds, fallbackSeasonId: defaultSeasonId, now }),
+    [allSeasons, event.otherGames, event.championshipEnds, defaultSeasonId, now]
+  );
+}
+
+/** A game's name for a Best Scout title or season (an upcoming game included). */
+export function useBestScoutGameName(): (seasonId: string) => string {
+  const { allSeasons } = useForms();
+  const { event } = useProgramConfig();
+  return useCallback((seasonId: string) => bestScoutGameName(seasonId, allSeasons, event.otherGames), [allSeasons, event.otherGames]);
+}
+
+const NO_GAMES: readonly string[] = [];
+
+/**
+ * The Best Scout inputs of the whole team for the Best Scout season (T-234: its game from its start, plus practice on `relatedGames`), from the scouting sources a page
+ * already loaded (null while they load). Shared by the Achievements page and the Admin Panel's season-winner block so the two work the same way (a program with its own
+ * data port tells an entry's game by its form and counts entries alone).
+ */
+export function useShowcaseCandidates(sources: ReturnType<typeof useScoutStatsSources>, enabled: boolean, relatedGames: readonly string[] = NO_GAMES): ShowcaseCandidate[] | null {
+  const season = useBestScoutSeason();
   const port = useProgramData();
   const seasonOfEntry = useMemo(() => (port ? seasonOfEntryFor(port.games.seasons) : undefined), [port]);
   return useMemo(() => {
@@ -160,11 +185,12 @@ export function useShowcaseCandidates(sources: ReturnType<typeof useScoutStatsSo
       entries: sources.entries,
       libraryMatchesById: sources.libraryMatchesById,
       attendance: sources.attendance,
-      seasonId: defaultSeasonId,
+      season,
+      relatedGames,
       seasonOfEntry,
       entriesOnlyCount: port != null,
     });
-  }, [enabled, sources.loaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, defaultSeasonId, seasonOfEntry, port]);
+  }, [enabled, sources.loaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, season, relatedGames, seasonOfEntry, port]);
 }
 
 /** Items for given facts (null facts = still loading). */
@@ -199,10 +225,10 @@ export function useMyShowcaseStandingState(
 ): { standing: ShowcaseStanding | null; failed: boolean } {
   const hasTeam = !!teamId;
   const { settings: showcaseSettings, failed } = useShowcaseSettingsState(hasTeam);
-  const { defaultSeasonId } = useForms();
-  const ownRecords = useShowcaseRecords(hasTeam && !loadedRecords, defaultSeasonId);
+  const { seasonId } = useBestScoutSeason();
+  const ownRecords = useShowcaseRecords(hasTeam && !loadedRecords, seasonId);
   const { records, settled } = loadedRecords ?? ownRecords;
-  const candidates = useShowcaseCandidates(sources, hasTeam);
+  const candidates = useShowcaseCandidates(sources, hasTeam && !!showcaseSettings, showcaseSettings?.relatedGames);
   const standing = useMemo<ShowcaseStanding | null>(() => {
     if (!uid || !hasTeam || !candidates || !showcaseSettings || !settled) return null;
     return showcaseFor(uid, sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole })), candidates, showcaseSettings, records.recommended);
@@ -224,10 +250,10 @@ export function useShowcaseStandings(
   loadedRecords?: ShowcaseRecordsState
 ): { rows: NamedStandingRow[] | null; failed: boolean } {
   const { settings, failed } = useShowcaseSettingsState(enabled);
-  const { defaultSeasonId } = useForms();
-  const ownRecords = useShowcaseRecords(enabled && !loadedRecords, defaultSeasonId);
+  const { seasonId } = useBestScoutSeason();
+  const ownRecords = useShowcaseRecords(enabled && !loadedRecords, seasonId);
   const { records, settled } = loadedRecords ?? ownRecords;
-  const candidates = useShowcaseCandidates(sources, enabled);
+  const candidates = useShowcaseCandidates(sources, enabled && !!settings, settings?.relatedGames);
   const rows = useMemo<NamedStandingRow[] | null>(() => {
     if (!enabled || !candidates || !settings || !settled) return null;
     const members = sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole }));
@@ -251,9 +277,9 @@ export function useRecommendTools(
 ): RecommendTools | null {
   const hasTeam = !!teamId;
   const showcaseSettings = useShowcaseSettings(hasTeam);
-  const { defaultSeasonId } = useForms();
+  const { seasonId } = useBestScoutSeason();
   const program = useProgram();
-  const ownRecords = useShowcaseRecords(hasTeam && !loadedRecords, defaultSeasonId);
+  const ownRecords = useShowcaseRecords(hasTeam && !loadedRecords, seasonId);
   const { records, reload: reloadRecords } = loadedRecords ?? ownRecords;
   return useMemo<RecommendTools | null>(() => {
     if (!uid || !hasTeam || !membersLoaded || !showcaseSettings || !records.canRecommend) return null;
@@ -265,11 +291,11 @@ export function useRecommendTools(
       selected: records.mine.filter((u) => choices.some((c) => c.uid === u)),
       limit: SHOWCASE_LIMITS.recommendationsPerRecommender,
       save: async (uids) => {
-        await saveMyRecommendations(program, defaultSeasonId, uids);
+        await saveMyRecommendations(program, seasonId, uids);
         reloadRecords();
       },
     };
-  }, [uid, hasTeam, membersLoaded, members, showcaseSettings, records.canRecommend, records.mine, program, defaultSeasonId, reloadRecords]);
+  }, [uid, hasTeam, membersLoaded, members, showcaseSettings, records.canRecommend, records.mine, program, seasonId, reloadRecords]);
 }
 
 export type MyAchievements =
@@ -298,8 +324,9 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
   const settings = useAchievementConfig(true);
   const [nowMs] = useState(() => Date.now());
   const hasTeam = !!teamId;
-  const { defaultSeasonId, seasonFor } = useForms();
-  const recordsState = useShowcaseRecords(hasTeam, defaultSeasonId);
+  const { seasonId: bestScoutSeasonId } = useBestScoutSeason();
+  const gameName = useBestScoutGameName();
+  const recordsState = useShowcaseRecords(hasTeam, bestScoutSeasonId);
   const { records } = recordsState;
   // "Events attended" follows Assignments and the attendance lists here exactly as it does on the profile (T-054, T-226), so the two pages never disagree.
   const { slotsByEvent, loaded: slotsLoaded } = useTeamAssignmentSlots(teamId);
@@ -328,7 +355,7 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
   const showcase = useMyShowcaseStanding(uid, teamId, sources, recordsState);
 
   const recommend = useRecommendTools(uid, teamId, sources.members, sources.loaded, recordsState);
-  const titles = useMemo(() => (uid ? records.winners.filter((w) => w.uid === uid).map((w) => seasonFor(w.seasonId).name) : []), [uid, records.winners, seasonFor]);
+  const titles = useMemo(() => (uid ? records.winners.filter((w) => w.uid === uid).map((w) => gameName(w.seasonId)) : []), [uid, records.winners, gameName]);
 
   const facts: AchievementFacts | null = stats?.achievementFacts ?? null;
   const streaks = useMemo(() => (stats ? buildStreakCards({ practice: { current: stats.streak, longest: stats.longestStreak }, perfectTrial: stats.perfectTrialStreak }) : null), [stats]);

@@ -14,7 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { useEffectiveProfile, usePageAccess } from "@/lib/page-access/store";
 import { RecommendPanel } from "@/components/achievements/recommend-panel";
 import { StandingsPanel } from "@/components/achievements/standings-panel";
-import { useRecommendTools, useShowcaseRecords, useShowcaseStandings } from "@/lib/achievements/use-achievements";
+import { useBestScoutSeason, useRecommendTools, useShowcaseRecords, useShowcaseStandings } from "@/lib/achievements/use-achievements";
 import { rescoutChecks, scoutRescoutMarks } from "@/lib/analytics/rescout-checks";
 import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
 import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
@@ -90,7 +90,9 @@ export default function ScoutAccuracyPage() {
   const roleOptions = useMemo(() => teamRoleOptions(sources.members), [sources.members]);
 
   // The Best Scout records are asked once and shared by Recommend a scout and the standings.
-  const showcaseRecords = useShowcaseRecords(!!teamId, defaultSeasonId);
+  // T-234: keyed by the Best Scout season's game, not the forms' default game.
+  const bestScoutSeason = useBestScoutSeason();
+  const showcaseRecords = useShowcaseRecords(!!teamId, bestScoutSeason.seasonId);
   const recommend = useRecommendTools(user?.uid ?? null, teamId, sources.members, loaded, showcaseRecords);
   // T-231: the full Best Scout standings, for the same staff who see the re-scout flags (admins, Team Coaches, Team Mentors).
   // T-221: from the effective roles, so a Team Mentor without Team Coach powers sees neither.

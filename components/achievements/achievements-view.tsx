@@ -13,7 +13,8 @@ import { AchievementIcon } from "@/components/achievements/achievement-icon";
 import { dayWord, type StreakCard } from "@/lib/achievements/streaks";
 import { RecommendPanel } from "@/components/achievements/recommend-panel";
 import type { ShowcaseStanding } from "@/lib/achievements/showcase";
-import type { RecommendTools } from "@/lib/achievements/use-achievements";
+import { useBestScoutSeason, type RecommendTools } from "@/lib/achievements/use-achievements";
+import { bestScoutSeasonNote } from "@/lib/achievements/showcase-season";
 import { bestEarned } from "@/lib/achievements/compare";
 import { earnedOnly, filterAndSort, groupByCategory, summarize, type AchievementFilter, type AchievementItem } from "@/lib/achievements/view";
 import { progressText } from "@/components/achievements/achievement-card";
@@ -105,10 +106,11 @@ export function AchievementsView({
 }
 
 /**
- * T-046: the signed-in scout's own Best Scout standing, this game only. It says where THEY stand (rank among the ranked scouts) or what is still needed to be ranked,
+ * T-046: the signed-in scout's own Best Scout standing, this season only (T-234). It says where THEY stand (rank among the ranked scouts) or what is still needed to be ranked,
  * and nothing about anyone else. T-211: a person the team's settings leave out is told so (like "not ranked yet"), instead of seeing nothing.
  */
 export function ShowcasePanel({ standing, title = "Showcase" }: { standing: ShowcaseStanding; title?: string }) {
+  const seasonNote = bestScoutSeasonNote(useBestScoutSeason());
   return (
     <section aria-label="Best Scout" className="flex flex-col gap-3" data-testid="achievements-showcase">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{title}</h2>
@@ -119,7 +121,7 @@ export function ShowcasePanel({ standing, title = "Showcase" }: { standing: Show
             <span className="font-medium">
               Best Scout: you are ranked {standing.rank} of {standing.of}
             </span>
-            <span className="text-xs text-[var(--muted-foreground)]">This game only. Ranked from practice accuracy, sessions completed, and real-event accuracy and matches scouted.</span>
+            <span className="text-xs text-[var(--muted-foreground)]">{seasonNote} Ranked from practice accuracy, sessions completed, and real-event accuracy and matches scouted.</span>
           </div>
         ) : standing.status === "not-eligible" ? (
           <div className="flex flex-col gap-0.5" data-testid="showcase-not-eligible">
@@ -130,7 +132,7 @@ export function ShowcasePanel({ standing, title = "Showcase" }: { standing: Show
           <div className="flex flex-col gap-0.5" data-testid="showcase-needs-sessions">
             <span className="font-medium">Best Scout: not ranked yet</span>
             <span className="text-xs text-[var(--muted-foreground)]">
-              Complete {standing.needed - standing.sessions} more practice {standing.needed - standing.sessions === 1 ? "session" : "sessions"} this game to be ranked ({standing.sessions} of {standing.needed} so far).
+              Complete {standing.needed - standing.sessions} more practice {standing.needed - standing.sessions === 1 ? "session" : "sessions"} this season to be ranked ({standing.sessions} of {standing.needed} so far). {seasonNote}
             </span>
           </div>
         )}

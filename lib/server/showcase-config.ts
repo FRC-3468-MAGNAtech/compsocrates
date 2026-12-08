@@ -46,6 +46,7 @@ export type ShowcaseSaveInput = {
   recommenderRoles?: unknown;
   recommenderUids?: unknown;
   recommendationBonus?: unknown;
+  relatedGames?: unknown;
 };
 
 export async function saveShowcaseConfig(db: Firestore, caller: AchievementCaller, input: ShowcaseSaveInput, now: () => number = Date.now): Promise<RouteResult> {
@@ -81,6 +82,8 @@ export async function saveShowcaseConfig(db: Firestore, caller: AchievementCalle
       recommenderRoles: valid.recommenderRoles,
       recommenderUids: valid.recommenderUids,
       recommendationBonus: valid.recommendationBonus,
+      // T-234: an older page leaves the list out; keep what is stored.
+      relatedGames: valid.relatedGames ?? current.relatedGames,
       updatedAt: now(),
       updatedBy: caller.uid,
     };
@@ -96,6 +99,7 @@ export async function saveShowcaseConfig(db: Firestore, caller: AchievementCalle
       recommenderRoles: s.recommenderRoles,
       recommenders: s.recommenderUids.length,
       recommendationBonus: s.recommendationBonus,
+      relatedGames: s.relatedGames,
     });
     txn.set(db.collection(auditPath(program)).doc(), teamAuditDoc(teamId, caller.uid, caller.name ?? member.name ?? "Admin", "edit-showcase", { teamId }, summary(current), summary(next)));
     return { saved: next };

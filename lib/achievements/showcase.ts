@@ -24,7 +24,7 @@ export const SHOWCASE_INPUT_LABELS: Record<ShowcaseInput, string> = {
 };
 
 export const DEFAULT_SHOWCASE_WEIGHTS: ShowcaseWeights = { trialAccuracy: 15, competitiveAccuracy: 20, eventAccuracy: 15, practiceSessions: 25, eventForms: 25 };
-export const SHOWCASE_LIMITS = { weightMax: 100, minSessionsMax: 50, uidMax: 128, listMax: 200, bonusMax: 50, recommendationsPerRecommender: 3 } as const;
+export const SHOWCASE_LIMITS = { weightMax: 100, minSessionsMax: 50, uidMax: 128, listMax: 200, bonusMax: 50, recommendationsPerRecommender: 3, relatedGamesMax: 20 } as const;
 /** Roles that may recommend a scout, until an admin changes the list (the owner's list, 2026-12-05). */
 export const DEFAULT_RECOMMENDER_ROLES: RoleId[] = ["lead-strategist", "team-coach", "team-mentor"];
 /** Points a recommended scout adds on top of the 0-100 score (a bonus, not only a tiebreaker). Given once, however many people recommend them. */
@@ -45,6 +45,8 @@ export type ShowcaseSettings = {
   recommenderUids: string[];
   /** Points added to a recommended scout's score (0 leaves recommendations out of the score). */
   recommendationBonus: number;
+  /** T-234: older games (season ids) whose PRACTICE counts toward Best Scout too, from the season's start. Default: none. */
+  relatedGames: string[];
   updatedAt: number | null;
   updatedBy: string | null;
 };
@@ -59,6 +61,7 @@ export const EMPTY_SHOWCASE_SETTINGS: ShowcaseSettings = {
   recommenderRoles: DEFAULT_RECOMMENDER_ROLES,
   recommenderUids: [],
   recommendationBonus: DEFAULT_RECOMMENDATION_BONUS,
+  relatedGames: [],
   updatedAt: null,
   updatedBy: null,
 };
@@ -66,6 +69,8 @@ export const EMPTY_SHOWCASE_SETTINGS: ShowcaseSettings = {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const uidList = (v: unknown): string[] =>
   Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= SHOWCASE_LIMITS.uidMax))].slice(0, SHOWCASE_LIMITS.listMax) : [];
+
+const gameList = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter(isSeasonId))].slice(0, SHOWCASE_LIMITS.relatedGamesMax) : []);
 
 /** Lenient reader for the stored document: a bad part falls back to the default, never throws. */
 export function parseShowcaseSettings(raw: unknown): ShowcaseSettings {
@@ -91,6 +96,7 @@ export function parseShowcaseSettings(raw: unknown): ShowcaseSettings {
     recommenderRoles: recRoles ?? EMPTY_SHOWCASE_SETTINGS.recommenderRoles,
     recommenderUids: uidList(raw.recommenderUids),
     recommendationBonus: typeof bonus === "number" && Number.isFinite(bonus) && bonus >= 0 && bonus <= SHOWCASE_LIMITS.bonusMax ? bonus : EMPTY_SHOWCASE_SETTINGS.recommendationBonus,
+    relatedGames: gameList(raw.relatedGames),
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : null,
     updatedBy: typeof raw.updatedBy === "string" ? raw.updatedBy : null,
   };
@@ -106,6 +112,8 @@ export type ValidatedShowcase = {
   recommenderRoles: RoleId[];
   recommenderUids: string[];
   recommendationBonus: number;
+  /** Left out of a submission (an older page): undefined, and the stored list is kept. */
+  relatedGames?: string[];
 };
 export type ShowcaseFailure = { ok: false; code: string; error: string };
 const fail = (code: string, error: string): ShowcaseFailure => ({ ok: false, code, error });
@@ -120,6 +128,7 @@ export function validateShowcaseInput(input: {
   recommenderRoles?: unknown;
   recommenderUids?: unknown;
   recommendationBonus?: unknown;
+  relatedGames?: unknown;
 }): ValidatedShowcase | ShowcaseFailure {
   if (!Array.isArray(input.eligibleRoles) || input.eligibleRoles.length === 0 || !input.eligibleRoles.every(isRoleId)) return fail("invalid_roles", "Pick at least one role that may win.");
   for (const [name, list] of [["include", input.includeUids], ["exclude", input.excludeUids]] as const) {
@@ -144,6 +153,8 @@ export function validateShowcaseInput(input: {
   }
   const bonus = input.recommendationBonus === undefined ? DEFAULT_RECOMMENDATION_BONUS : input.recommendationBonus;
   if (typeof bonus !== "number" || !Number.isFinite(bonus) || bonus < 0 || bonus > SHOWCASE_LIMITS.bonusMax) return fail("invalid_bonus", `The recommendation bonus is a number from 0 to ${SHOWCASE_LIMITS.bonusMax}.`);
+  const related = input.relatedGames;
+  if (related !== undefined && (!Array.isArray(related) || related.length > SHOWCASE_LIMITS.relatedGamesMax || !related.every(isSeasonId))) return fail("invalid_related_games", "The related games are not valid.");
   const exclude = new Set(input.excludeUids as string[]);
   return {
     ok: true,
@@ -155,6 +166,7 @@ export function validateShowcaseInput(input: {
     recommenderRoles: [...new Set(recRoles as RoleId[])],
     recommenderUids: [...new Set(recUids as string[])],
     recommendationBonus: bonus,
+    ...(related === undefined ? {} : { relatedGames: [...new Set(related as string[])] }),
   };
 }
 
