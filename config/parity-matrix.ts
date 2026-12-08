@@ -17,6 +17,8 @@ export type MatrixRow =
   | { key: string; kind: "planned"; reason: string; task: string };
 
 const d = (key: string, reason: string): MatrixRow => ({ key, kind: "deliberate", reason });
+// No planned row is open since 2026-12-07 (the last two, FTC library videos, became deliberate); kept for the next gap that must be closed.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const p = (key: string, task: string, reason: string): MatrixRow => ({ key, kind: "planned", reason, task });
 
 export const PARITY_MATRIX: readonly MatrixRow[] = [
@@ -53,8 +55,8 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
   d("library.scheduledTime", "FTC hand-made matches may carry a scheduled start time; FRC matches are played."),
   d("library.editImportedScores", "An FTC admin may enter the official score of an imported scheduled match; FRC's API scores stand."),
   d("library.backfill", "The one-time Update library stamp is for FRC documents written before publishing existed; FTC has none."),
-  p("library.placeholderVideoSwitch", "T-007:library-tools", "The placeholder-video switch writes the default program's team document; FTC has no equivalent yet (not yet scheduled in the sweep order)."),
-  p("library.videoCsv", "T-007:library-tools", "The video CSV tool writes the default program's video map; FTC has no equivalent yet (not yet scheduled in the sweep order)."),
+  d("library.placeholderVideoSwitch", "FTC library matches carry no match video (they always show the timer placeholder), so there is no video to switch to a placeholder; recorded as a difference by the owner on 2026-12-07 instead of adding a video field to FTC matches."),
+  d("library.videoCsv", "FTC library matches carry no match video, so there is no FTC video map to fill from a CSV; recorded as a difference by the owner on 2026-12-07 instead of adding a video field to FTC matches."),
 
   // ---- practice, games and achievements ----
   d("practice.noScoreIsResult", "FRC keeps the loading skeleton until accuracy exists (CS behavior, unchanged); FTC shows the result of a session whose match has no official score yet."),
