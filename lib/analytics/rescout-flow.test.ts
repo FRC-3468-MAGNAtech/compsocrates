@@ -27,6 +27,7 @@ describe("rescoutTargetOf (the stored request, not the URL)", () => {
         originalScouts: ["Ann", "Bo"],
         originalScoutIds: ["a1", "b2"],
         originalAccuracy: 92,
+        originalSessionId: "",
       },
     });
   });
@@ -75,6 +76,7 @@ const target: RescoutTarget = {
   originalScouts: ["Ann", "Bo"],
   originalScoutIds: ["a1", "b2"],
   originalAccuracy: 92,
+  originalSessionId: "",
 };
 
 describe("findRescoutRow", () => {
@@ -138,6 +140,13 @@ describe("a whole-alliance re-scout (T-042)", () => {
     const first = rescoutAllianceWrites({ ...base, robotScores: scores }).others.map((o) => o.id);
     const again = rescoutAllianceWrites({ ...base, robotScores: scores, now: 9000 }).others.map((o) => o.id);
     expect(again).toEqual(first);
+  });
+
+  it("T-198: a practice re-scout copies the session it verifies onto every robot's request; a live one writes no such field", () => {
+    const practice = rescoutAllianceWrites({ ...base, target: { ...target, originalSessionId: "ps9" }, robotScores: scores });
+    expect(practice.others.every((o) => o.data.originalSessionId === "ps9")).toBe(true);
+    expect(rescoutAllianceWrites({ ...base, robotScores: scores }).others.some((o) => "originalSessionId" in o.data)).toBe(false);
+    expect(rescoutTargetOf(stored({ originalSessionId: "ps9" }), WHO)).toMatchObject({ ok: true, target: { originalSessionId: "ps9" } });
   });
 });
 

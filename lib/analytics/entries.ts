@@ -36,8 +36,9 @@ export function toAnalyticsEntry(entry: ScoutEntry, session?: SessionAccuracy | 
     return { ...entry, allianceAccuracy, isExcluded: entry.excluded || isRescoutExcluded(entry) };
   }
 
+  // T-198: a practice session whose re-scout check failed (a live flag on its entries) is left out of the practice stats, like a live alliance.
   if (!session || session.accuracy === null) {
-    return { ...entry, accuracy: null, allianceAccuracy: null, isExcluded: entry.excluded || !!session?.excluded };
+    return { ...entry, accuracy: null, allianceAccuracy: null, isExcluded: entry.excluded || !!session?.excluded || isRescoutExcluded(entry) };
   }
   return {
     ...entry,
@@ -49,7 +50,7 @@ export function toAnalyticsEntry(entry: ScoutEntry, session?: SessionAccuracy | 
       officialScore: session.officialScore,
     },
     allianceAccuracy: session.accuracy,
-    isExcluded: entry.excluded || session.excluded,
+    isExcluded: entry.excluded || session.excluded || isRescoutExcluded(entry),
   };
 }
 

@@ -59,7 +59,7 @@ export function RescoutRow({ row, showScout, complete, onDelete }: { row: Rescou
       </p>
       <p className="text-xs text-[var(--muted-foreground)]">Rescout Accuracy: {row.accuracy !== null ? `${row.accuracy}%` : "-"}</p>
       <div className="flex flex-wrap items-center gap-2">
-        {complete && row.eventKey && row.matchKey && row.alliance && <CompareLink eventKey={row.eventKey} matchKey={row.matchKey} alliance={row.alliance} />}
+        {complete && !row.originalSessionId && row.eventKey && row.matchKey && row.alliance && <CompareLink eventKey={row.eventKey} matchKey={row.matchKey} alliance={row.alliance} />}
         {onDelete && (
           <Button variant="outline" size="md" className="mt-2 min-h-11 border-red-400/40 text-red-300" onClick={() => onDelete(row)}>
             Delete
@@ -71,12 +71,15 @@ export function RescoutRow({ row, showScout, complete, onDelete }: { row: Rescou
 }
 
 /** What a re-scout's verdict means for the alliance, in words a lead can act on. */
-export function VerdictNote({ verdict }: { verdict: RescoutVerdict }) {
+export function VerdictNote({ verdict, practice = false }: { verdict: RescoutVerdict; practice?: boolean }) {
+  // T-198: a practice session is judged against its own robot scores, and a failed one leaves practice accuracy and stats.
+  const scores = practice ? "the session's robot scores" : "the live robot scores";
+  const original = practice ? "session" : "live";
   if (verdict.status === "pending") return null;
   if (verdict.status === "passed") {
     return (
       <p className="mt-2 text-xs text-emerald-300" data-testid="rescout-verdict">
-        Verified: the re-scout matched the live robot scores {verdict.similarity}% (it needed {verdict.required}%). No other re-scout is needed.
+        Verified: the re-scout matched {scores} {verdict.similarity}% (it needed {verdict.required}%). No other re-scout is needed.
       </p>
     );
   }
@@ -84,7 +87,10 @@ export function VerdictNote({ verdict }: { verdict: RescoutVerdict }) {
     return (
       <div className="mt-2 text-xs text-amber-300" data-testid="rescout-verdict">
         <p>
-          Not verified: the re-scout matched the live robot scores only {verdict.similarity}% (it needed {verdict.required}%). The scouts are flagged on Scout Accuracy and the match is left out of stats until a re-scout passes.
+          Not verified: the re-scout matched {scores} only {verdict.similarity}% (it needed {verdict.required}%).{" "}
+          {practice
+            ? "The scout is flagged on Scout Accuracy and the session is left out of practice accuracy and stats until a re-scout passes."
+            : "The scouts are flagged on Scout Accuracy and the match is left out of stats until a re-scout passes."}
         </p>
         <ul className="mt-1 list-disc pl-4 text-[var(--muted-foreground)]">
           {verdict.suspects.map((s) => (
@@ -99,7 +105,7 @@ export function VerdictNote({ verdict }: { verdict: RescoutVerdict }) {
   return (
     <p className="mt-2 text-xs text-[var(--muted-foreground)]" data-testid="rescout-verdict">
       {verdict.accurate === false
-        ? `Not confirmed: the re-scout accuracy (${verdict.rescoutAccuracy}%) is below the live accuracy (${verdict.originalAccuracy}%), so another re-scout is needed.`
+        ? `Not confirmed: the re-scout accuracy (${verdict.rescoutAccuracy}%) is below the ${original} accuracy (${verdict.originalAccuracy}%), so another re-scout is needed.`
         : "Not confirmed: the robot scores could not be compared, so another re-scout is needed."}
     </p>
   );
@@ -118,10 +124,11 @@ function AllianceBox({ match, alliance, complete, rescoutAccuracy, verdict, onRe
       {complete && (
         <>
           <p className="mt-2 text-xs text-[var(--muted-foreground)]">Rescout Accuracy: {rescoutAccuracy !== null ? `${rescoutAccuracy}%` : "-"}</p>
-          <CompareLink eventKey={match.eventKey} matchKey={match.matchKey} alliance={alliance.alliance} />
+          {/* A practice session (T-198) has no live scouting to compare with. */}
+          {!match.sessionId && <CompareLink eventKey={match.eventKey} matchKey={match.matchKey} alliance={alliance.alliance} />}
         </>
       )}
-      {verdict && <VerdictNote verdict={verdict} />}
+      {verdict && <VerdictNote verdict={verdict} practice={!!match.sessionId} />}
       {!closed && (
         <div>
           <Button size="md" className="mt-2 min-h-11" onClick={() => onRescout(match, alliance)} aria-label={`Re-scout the ${alliance.alliance} alliance of ${match.matchLabel}`}>

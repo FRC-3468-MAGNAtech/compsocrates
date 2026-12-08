@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Shimmer } from "@/components/ui/shimmer";
-import { entriesOfMatch, highAccuracyMatches, leadVerificationRows, rescoutGame, scheduleAlliances, type AllianceGroup, type HighAccuracyMatch } from "@/lib/analytics/accuracy-verification";
+import { entriesOfMatch, highAccuracyMatches, highAccuracyPracticeSessions, leadVerificationRows, rescoutGame, scheduleAlliances, type AllianceGroup, type HighAccuracyMatch } from "@/lib/analytics/accuracy-verification";
 import { entryMatchId, entryToDoc, formatMatchIdLong } from "@/lib/analytics/cs-docs";
 import { useAnalyticsData, useAnalyticsEntries } from "@/lib/analytics/data-context";
 import { useAnalyticsFilters } from "@/lib/analytics/filter-context";
@@ -68,17 +68,25 @@ export function AccuracyVerificationView() {
 
   // --- high-accuracy matches and re-scouts ------------------------------------------------------------------------------
   const matches = useMemo(() => highAccuracyMatches(realEntries, schedule, data.eventNameOf, allianceSize), [realEntries, schedule, data.eventNameOf, allianceSize]);
+  // T-198: with Practice on, practice sessions are offered too (one card per session); a session that is itself a re-scout is not.
+  const practiceEntries = useMemo(() => entries.filter((e) => e.source === "practice"), [entries]);
+  const rescoutSessionIds = useMemo(() => new Set(rescouts.map((r) => r.practiceSessionId).filter((id) => id !== "")), [rescouts]);
+  const practiceMatches = useMemo(
+    () => (filters.practice ? highAccuracyPracticeSessions(practiceEntries, rescoutSessionIds, data.eventNameOf, allianceSize) : []),
+    [filters.practice, practiceEntries, rescoutSessionIds, data.eventNameOf, allianceSize]
+  );
   const groups = useMemo(() => groupRescouts(rescouts, allianceSize), [rescouts, allianceSize]);
   const allEntries = useMemo(() => withoutTestEntries(data.allEntries), [data.allEntries]);
   const originals = useMemo(() => originalEntriesByKey(allEntries), [allEntries]);
   const sessions = useMemo(() => practiceEntriesBySession(allEntries), [allEntries]);
   // T-099: each re-scouted alliance's verdict (accurate and similar enough, not similar enough, or not yet confirmed).
   const checks = useMemo(() => rescoutChecks(rescouts, allEntries, allianceSize), [rescouts, allEntries, allianceSize]);
-  const verdictOf = (eventKey: string, matchKey: string, alliance: RescoutAlliance) => checks.get(rescoutGroupKey(eventKey, matchKey, alliance))?.verdict;
+  // `sessionId`: the practice session a card or request verifies (T-198); empty for a real-event match.
+  const verdictOf = (eventKey: string, matchKey: string, alliance: RescoutAlliance, sessionId = "") => checks.get(rescoutGroupKey(eventKey, matchKey, alliance, sessionId))?.verdict;
   const comparisons = useMemo(() => groupComparisons(groups.values(), originals, sessions, RESCOUT_COMPARE_MIN_ACCURACY, gamePlugins), [groups, originals, sessions, gamePlugins]);
 
-  const isComplete = (eventKey: string, matchKey: string, alliance: RescoutAlliance) => groups.get(rescoutGroupKey(eventKey, matchKey, alliance))?.complete === true;
-  const groupAccuracy = (eventKey: string, matchKey: string, alliance: RescoutAlliance) => groups.get(rescoutGroupKey(eventKey, matchKey, alliance))?.accuracy ?? null;
+  const isComplete = (eventKey: string, matchKey: string, alliance: RescoutAlliance, sessionId = "") => groups.get(rescoutGroupKey(eventKey, matchKey, alliance, sessionId))?.complete === true;
+  const groupAccuracy = (eventKey: string, matchKey: string, alliance: RescoutAlliance, sessionId = "") => groups.get(rescoutGroupKey(eventKey, matchKey, alliance, sessionId))?.accuracy ?? null;
 
   // CS writes each complete group's accuracy, critical flag and difference back onto its re-scout rows. Each distinct write is sent once.
   const sent = useRef(new Set<string>());
@@ -108,7 +116,8 @@ export function AccuracyVerificationView() {
   const startRescout = async () => {
     if (!active || !profile || !teamId || !uid || saving) return;
     const { match, alliance } = active;
-    if (isClosedVerdict(verdictOf(match.eventKey, match.matchKey, alliance.alliance))) {
+    const sessionId = match.sessionId ?? "";
+    if (isClosedVerdict(verdictOf(match.eventKey, match.matchKey, alliance.alliance, sessionId))) {
       setProblem("That alliance was already verified by a re-scout, so it needs no other one.");
       return;
     }
@@ -124,8 +133,13 @@ export function AccuracyVerificationView() {
     setSaving(true);
     setProblem(null);
     try {
-      const allianceEntries = entriesOfMatch(realEntries, match.eventKey, match.matchKey);
+      // A practice card (T-198) is verified against its own session's entries; a live match against its real-event entries.
+      const sessionRows = sessionId ? practiceEntries.filter((e) => e.sessionId === sessionId) : [];
+      const allianceEntries = sessionId ? sessionRows : entriesOfMatch(realEntries, match.eventKey, match.matchKey);
       const game = rescoutGame(allianceEntries);
+      const scoutIds = sessionId
+        ? sessionRows.map((e) => e.uid)
+        : allianceMemberEntries(realEntries, { eventKey: match.eventKey, matchKey: match.matchKey, alliance: alliance.alliance, teams: alliance.teams }).map((e) => e.uid);
       const id = await createRescout(program, {
         teamId,
         eventKey: match.eventKey,
@@ -138,8 +152,9 @@ export function AccuracyVerificationView() {
         scoutId: uid,
         scoutName: profile.name,
         originalScouts: alliance.scouts,
-        originalScoutIds: [...new Set(allianceMemberEntries(realEntries, { eventKey: match.eventKey, matchKey: match.matchKey, alliance: alliance.alliance, teams: alliance.teams }).map((e) => e.uid).filter((u) => u !== ""))],
+        originalScoutIds: [...new Set(scoutIds.filter((u) => u !== ""))],
         originalAccuracy: alliance.accuracy,
+        ...(sessionId ? { originalSessionId: sessionId } : {}),
       });
       setActive(null);
       const params = new URLSearchParams({ rescoutId: id, matchKey: match.matchKey, teamNumber: String(team), alliance: alliance.alliance, game, eventKey: match.eventKey, eventName: match.eventName });
@@ -163,6 +178,17 @@ export function AccuracyVerificationView() {
   };
 
   const busy = !loaded || !rescoutsLoaded || !logsLoaded;
+  const rowComplete = (row: Rescout) => row.alliance !== null && isComplete(row.eventKey, row.matchKey, row.alliance, row.originalSessionId);
+  // A card's callbacks, live or practice (`m.sessionId`, T-198).
+  const cardProps = {
+    isComplete: (m: HighAccuracyMatch, alliance: RescoutAlliance) => isComplete(m.eventKey, m.matchKey, alliance, m.sessionId),
+    accuracyOf: (m: HighAccuracyMatch, alliance: RescoutAlliance) => groupAccuracy(m.eventKey, m.matchKey, alliance, m.sessionId),
+    verdictOf: (m: HighAccuracyMatch, alliance: RescoutAlliance) => verdictOf(m.eventKey, m.matchKey, alliance, m.sessionId),
+    onRescout: (m: HighAccuracyMatch, alliance: AllianceGroup) => {
+      setProblem(null);
+      setActive({ match: m, alliance });
+    },
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -171,7 +197,6 @@ export function AccuracyVerificationView() {
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">High-accuracy matches are ready to be re-scouted by experienced scouts for verification. A re-scout verifies an alliance when its accuracy is at or above the live accuracy (or 95% or more when the live accuracy is above 95%) and its robot scores are similar enough to the live scouting.</p>
       </GlassPanel>
 
-      {filters.practice && <p className="text-xs text-[var(--muted-foreground)]">Practice data is not verified here. Turn Practice off in the filters to see real-event matches.</p>}
       {rescoutsError && (
         <GlassPanel className="flex items-start gap-3 py-4 text-sm" role="alert">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />
@@ -219,35 +244,32 @@ export function AccuracyVerificationView() {
           )}
 
           <SectionCard title="Critical Flagged Matches" description="Matches where re-scouted accuracy diverges from live scouting." items={critical} empty="No critical flags yet.">
-            {(visible) => visible.map((row) => <RescoutRow key={row.id} row={row} showScout complete={row.alliance !== null && isComplete(row.eventKey, row.matchKey, row.alliance)} />)}
+            {(visible) => visible.map((row) => <RescoutRow key={row.id} row={row} showScout complete={rowComplete(row)} />)}
           </SectionCard>
 
           <SectionCard title="High Accuracy Matches" description={`Matches with 75% or better alliance accuracy and a full alliance of robots scouted.`} items={matches} empty="No high-accuracy matches available yet.">
-            {(visible) =>
-              visible.map((match) => (
-                <HighAccuracyCard
-                  key={match.key}
-                  match={match}
-                  isComplete={(m, alliance) => isComplete(m.eventKey, m.matchKey, alliance)}
-                  accuracyOf={(m, alliance) => groupAccuracy(m.eventKey, m.matchKey, alliance)}
-                  verdictOf={(m, alliance) => verdictOf(m.eventKey, m.matchKey, alliance)}
-                  onRescout={(m, alliance) => {
-                    setProblem(null);
-                    setActive({ match: m, alliance });
-                  }}
-                />
-              ))
-            }
+            {(visible) => visible.map((match) => <HighAccuracyCard key={match.key} match={match} {...cardProps} />)}
           </SectionCard>
 
+          {filters.practice && (
+            <SectionCard
+              title="High Accuracy Practice Sessions"
+              description="Practice sessions with 75% or better alliance accuracy and every robot of the alliance scouted. A re-scout verifies the session the same way as a real-event match; a session that fails is left out of the scout's practice accuracy and stats."
+              items={practiceMatches}
+              empty="No high-accuracy practice sessions for the current filters."
+            >
+              {(visible) => visible.map((match) => <HighAccuracyCard key={match.key} match={match} {...cardProps} />)}
+            </SectionCard>
+          )}
+
           <SectionCard title="Your Re-scouted Matches" description="Matches you have re-scouted or are currently working on." items={mine} empty="You have not re-scouted any matches yet.">
-            {(visible) => visible.map((row) => <RescoutRow key={row.id} row={row} complete={row.alliance !== null && isComplete(row.eventKey, row.matchKey, row.alliance)} />)}
+            {(visible) => visible.map((row) => <RescoutRow key={row.id} row={row} complete={rowComplete(row)} />)}
           </SectionCard>
 
           {profile?.isAdmin && (
             <SectionCard title="All Re-scouted Matches" description="All re-scout submissions for this team." items={rescouts} empty="No re-scout submissions yet.">
               {(visible) =>
-                visible.map((row) => <RescoutRow key={row.id} row={row} showScout complete={row.alliance !== null && isComplete(row.eventKey, row.matchKey, row.alliance)} onDelete={setDeleteTarget} />)
+                visible.map((row) => <RescoutRow key={row.id} row={row} showScout complete={rowComplete(row)} onDelete={setDeleteTarget} />)
               }
             </SectionCard>
           )}
@@ -266,7 +288,8 @@ export function AccuracyVerificationView() {
                 You will scout the whole alliance (Team {active.alliance.teams.join(", Team ")}) from the match video in one practice session. It is graded against the official alliance score and
                 counts toward your practice accuracy.
               </p>
-              {groups.has(rescoutGroupKey(active.match.eventKey, active.match.matchKey, active.alliance.alliance)) && (
+              {active.match.sessionId && <p className="text-[var(--muted-foreground)]">This verifies one practice session of this match ({active.alliance.scouts.join(", ") || "Unknown"}).</p>}
+              {groups.has(rescoutGroupKey(active.match.eventKey, active.match.matchKey, active.alliance.alliance, active.match.sessionId)) && (
                 <p className="text-[var(--muted-foreground)]">
                   This alliance was re-scouted before and is not verified yet. This session replaces those results: the alliance is judged again on it.
                 </p>

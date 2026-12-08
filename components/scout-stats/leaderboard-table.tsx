@@ -150,7 +150,8 @@ export function LeaderboardTable({
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Avatar name={row.name} size="sm" />
                   <span className="font-medium">{row.name}</span>
-                  {category === "real-event" && <RescoutBadges marks={rescoutMarks?.get(row.uid)} showFlags={showRescoutFlags} />}
+                  {/* The page passes the marks of this tab (T-198: practice sessions on Trial and Competitive). */}
+                  <RescoutBadges marks={rescoutMarks?.get(row.uid)} showFlags={showRescoutFlags} />
                 </div>
               </TD>
               <TD>

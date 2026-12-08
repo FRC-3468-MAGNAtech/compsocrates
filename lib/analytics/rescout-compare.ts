@@ -110,8 +110,9 @@ export function buildMatchComparison(input: { entries: readonly ScoutEntry[]; re
   const event = normalizeEventKey(eventKey);
   const match = normalizeCsMatchId(matchKey);
 
+  // A practice re-scout (T-198) verifies a practice session, not the live scouting: it is never compared here.
   const submitted = rescouts.filter(
-    (r) => r.matchKey !== "" && r.eventKey !== "" && normalizeEventKey(r.eventKey) === event && normalizeCsMatchId(r.matchKey) === match && (r.alliance ?? "red") === alliance && isSubmittedRescout(r)
+    (r) => !r.originalSessionId && r.matchKey !== "" && r.eventKey !== "" && normalizeEventKey(r.eventKey) === event && normalizeCsMatchId(r.matchKey) === match && (r.alliance ?? "red") === alliance && isSubmittedRescout(r)
   );
   // One re-scout per team (the earliest), as the verification page groups them.
   const group = [...groupRescouts(submitted, 1).values()].find((g) => g.alliance === alliance)?.rescouts ?? [];
@@ -141,7 +142,8 @@ export function buildMatchComparison(input: { entries: readonly ScoutEntry[]; re
 export function groupComparisons(groups: Iterable<RescoutGroup>, originals: ReadonlyMap<string, ScoutEntry>, sessions: ReadonlyMap<string, ScoutEntry[]>, minAccuracy: number, plugins: ProgramGamePlugins = []): Map<string, GroupComparison> {
   const out = new Map<string, GroupComparison>();
   for (const group of groups) {
-    if (!group.complete || (group.accuracy ?? 0) < minAccuracy) continue;
+    // T-198: a practice group has no live scouting to compare with (its verdict is the similarity check).
+    if (group.originalSessionId || !group.complete || (group.accuracy ?? 0) < minAccuracy) continue;
     const diffs: number[] = [];
     for (const row of group.rescouts) {
       const exemplar = exemplarFor(row, sessions);

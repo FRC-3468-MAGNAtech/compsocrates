@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useProgramConfig } from "@/lib/program/context";
-import { flagFailedRescouts } from "@/lib/analytics/rescout-checks";
+import { flagFailedRescouts, withFailedPracticeSessions } from "@/lib/analytics/rescout-checks";
 import type { Rescout } from "@/lib/analytics/rescouts";
 import { currentFlagStates } from "@/lib/flag-states";
 import { useProgramData } from "@/lib/program/data";
@@ -57,13 +57,15 @@ export function useScoutStatsSources(teamId: string | null, guests: GuestScope =
   // `include` hands the very same arrays through (nothing is copied), so a reader that does not care about guests sees no change.
   const split = useMemo(() => (guests === "include" ? null : splitGuests(allMembers, allSessions, allEntries)), [guests, allMembers, allSessions, allEntries]);
   const picked = split ? (guests === "only" ? split.guests : split.team) : { members: allMembers, sessions: allSessions, entries: allEntries };
-  const { members, sessions } = picked;
+  const { members } = picked;
   // T-201: the team's re-scouts (read by the page) flag the live entries of a failed alliance, so that alliance leaves its scouts' real-event accuracy, as in Analytics.
   // The entries list is re-emitted when a flag state changes, so a dismissal is picked up here.
   const entries = useMemo(
     () => flagFailedRescouts(picked.entries, rescouts, allianceSize, (id) => (teamId ? currentFlagStates(teamId).get(id)?.dismissed === true : false)),
     [picked.entries, rescouts, allianceSize, teamId]
   );
+  // T-198: a practice session whose re-scout check failed leaves the scout's practice accuracy (derived from the flags above).
+  const sessions = useMemo(() => withFailedPracticeSessions(picked.sessions, entries), [picked.sessions, entries]);
   const { matches, loaded: matchesLoaded, error: libraryError } = useAllLibraryMatches(library);
   const { attendance, loaded: attendanceLoaded, error: attendanceError } = useTeamEventAttendance(teamId);
 

@@ -26,8 +26,8 @@ describe("LeaderboardTable re-scout marks (T-099)", () => {
     expect(reviewer).toContain("Re-scout flag (70% likely)");
   });
 
-  it("shows no marks outside Real Event or without verdicts", () => {
-    expect(html({ category: "trial", rescoutMarks: marks, showRescoutFlags: true })).not.toContain("rescout-");
+  it("shows the marks it is given on a practice tab too (T-198: practice sessions are verified), and none without verdicts", () => {
+    expect(html({ category: "trial", rescoutMarks: marks, showRescoutFlags: true })).toContain("Verified x2");
     expect(html({})).not.toContain("rescout-");
   });
 });

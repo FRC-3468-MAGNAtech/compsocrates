@@ -33,6 +33,8 @@ export type RescoutTarget = {
   /** T-099: who scouted it live (uids) and the live alliance accuracy at the time of the request; copied onto every request written for this re-scout. */
   originalScoutIds: string[];
   originalAccuracy: number | null;
+  /** T-198: the practice session the re-scout verifies (empty for a real-event match); copied onto every request written for this re-scout. */
+  originalSessionId: string;
 };
 
 export type RescoutTargetResult =
@@ -73,6 +75,7 @@ export function rescoutTargetOf(rescout: Rescout | null, who: { teamId: string; 
       originalScouts: rescout.originalScouts,
       originalScoutIds: rescout.originalScoutIds,
       originalAccuracy: rescout.originalAccuracy,
+      originalSessionId: rescout.originalSessionId,
     },
   };
 }
@@ -160,6 +163,7 @@ export function rescoutAllianceWrites(args: {
           originalScouts: target.originalScouts,
           originalScoutIds: target.originalScoutIds,
           originalAccuracy: target.originalAccuracy,
+          ...(target.originalSessionId ? { originalSessionId: target.originalSessionId } : {}),
           accuracy: null,
           criticalFlag: false,
           createdAt: now,

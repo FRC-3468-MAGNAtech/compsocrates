@@ -2,7 +2,7 @@ import { normalizeEventKey } from "@/config/event";
 import { normalizeCsMatchId } from "@/data/cs/match-id";
 import { entryMatchId, normalizeAlliance } from "@/lib/analytics/cs-docs";
 import { originalEntriesByKey } from "@/lib/analytics/rescout-compare";
-import { RESCOUT_FLAG_ID } from "@/lib/analytics/rescout-flag";
+import { RESCOUT_FLAG_ID, isRescoutExcluded } from "@/lib/analytics/rescout-flag";
 import { allianceAccuracyOf, rescoutVerdict, type OriginalRobot, type RescoutVerdict } from "@/lib/analytics/rescout-verdict";
 import { groupRescouts, type Rescout, type RescoutGroup } from "@/lib/analytics/rescouts";
 import { isScored, type AutoFlag, type ScoutEntry } from "@/lib/scout-entries";
@@ -18,9 +18,24 @@ export type AllianceCheck = {
   entryIds: string[];
   /** The people credited or flagged: the robots' live scouts and the request's `originalScoutIds`. */
   scoutIds: string[];
+  /** T-198: the practice session the check verifies, or null for a real-event alliance. */
+  sessionId: string | null;
+  /** T-198: that session's mode ("trial" or "competitive"), from its entries; null for a real-event alliance or when unknown. */
+  mode: string | null;
 };
 
 const isLive = (e: Pick<ScoutEntry, "source">): boolean => e.source === "event";
+
+/** T-198: the entries of one practice session, the earliest per robot (a robot scouted twice in one session keeps its first entry). */
+function sessionEntries(entries: readonly ScoutEntry[], sessionId: string): ScoutEntry[] {
+  const out = new Map<number, ScoutEntry>();
+  for (const e of entries) {
+    if (isLive(e) || e.sessionId !== sessionId || e.teamNumber <= 0) continue;
+    const known = out.get(e.teamNumber);
+    if (!known || Date.parse(e.submittedAt) < Date.parse(known.submittedAt)) out.set(e.teamNumber, e);
+  }
+  return [...out.values()];
+}
 
 /** Real-event entries of an alliance's robots in one match: on the alliance, or with no alliance recorded (then the robot's membership decides). */
 export function allianceMemberEntries<T extends Pick<ScoutEntry, "source" | "eventCode" | "matchType" | "matchNumber" | "legacy" | "teamNumber" | "alliance">>(real: readonly T[], alliance: { eventKey: string; matchKey: string; alliance: "red" | "blue"; teams: readonly number[] }): T[] {
@@ -36,7 +51,10 @@ export function allianceMemberEntries<T extends Pick<ScoutEntry, "source" | "eve
 
 const groupEntries = (real: readonly ScoutEntry[], group: RescoutGroup): ScoutEntry[] => allianceMemberEntries(real, { eventKey: group.eventKey, matchKey: group.matchKey, alliance: group.alliance, teams: group.teamNumbers });
 
-/** The verdict of every alliance with a submitted re-scout, keyed by the group key (`event::match::alliance`). */
+/**
+ * The verdict of every alliance with a submitted re-scout, keyed by the group key (`event::match::alliance`, plus the session for a practice one). A real-event
+ * alliance is judged against its live entries; a practice one (T-198) against the entries of the session it verifies, by the same rules.
+ */
 export function rescoutChecks(rescouts: readonly Rescout[], entries: readonly ScoutEntry[], allianceSize?: number): Map<string, AllianceCheck> {
   const out = new Map<string, AllianceCheck>();
   const groups = groupRescouts(rescouts, allianceSize);
@@ -45,6 +63,21 @@ export function rescoutChecks(rescouts: readonly Rescout[], entries: readonly Sc
   const earliest = originalEntriesByKey(real);
 
   for (const group of groups.values()) {
+    if (group.originalSessionId) {
+      const members = sessionEntries(entries, group.originalSessionId);
+      const originals = new Map<number, OriginalRobot>();
+      for (const team of group.teamNumbers) {
+        const entry = members.find((e) => e.teamNumber === team);
+        if (entry) originals.set(team, { teamNumber: team, score: isScored(entry) ? entry.score.total : null, scoutId: entry.uid, scoutName: entry.scoutName });
+      }
+      // The session's accuracy as stored on the request (the entries of a practice session carry no alliance accuracy of their own).
+      const originalAccuracy = group.rescouts.map((r) => r.originalAccuracy).find((a): a is number => a !== null) ?? null;
+      const verdict = rescoutVerdict(group, originalAccuracy, originals);
+      const scoutIds = new Set<string>([...members.map((e) => e.uid), ...group.rescouts.flatMap((r) => r.originalScoutIds)].filter((id) => id !== ""));
+      const mode = members.find((e) => e.mode)?.mode ?? null;
+      out.set(group.key, { key: group.key, group, verdict, entryIds: members.map((e) => e.id), scoutIds: [...scoutIds], sessionId: group.originalSessionId, mode });
+      continue;
+    }
     const members = groupEntries(real, group);
     const originals = new Map<number, OriginalRobot>();
     for (const team of group.teamNumbers) {
@@ -55,9 +88,20 @@ export function rescoutChecks(rescouts: readonly Rescout[], entries: readonly Sc
     const originalAccuracy = stored ?? allianceAccuracyOf(members);
     const verdict = rescoutVerdict(group, originalAccuracy, originals);
     const scoutIds = new Set<string>([...[...originals.values()].map((o) => o.scoutId), ...group.rescouts.flatMap((r) => r.originalScoutIds)].filter((id) => id !== ""));
-    out.set(group.key, { key: group.key, group, verdict, entryIds: members.map((e) => e.id), scoutIds: [...scoutIds] });
+    out.set(group.key, { key: group.key, group, verdict, entryIds: members.map((e) => e.id), scoutIds: [...scoutIds], sessionId: null, mode: null });
   }
   return out;
+}
+
+/**
+ * T-198: the practice sessions whose entries carry a live (un-dismissed) failed re-scout flag are left out, like a session a lead excluded: derived here, never
+ * stored. Scout Accuracy, My Scouting and Best Scout read the sessions for practice accuracy, so a failed practice verification leaves that session out of them.
+ */
+export function withFailedPracticeSessions<S extends { id: string; excluded: boolean }>(sessions: readonly S[], flaggedEntries: readonly Pick<ScoutEntry, "source" | "sessionId" | "autoFlags">[]): S[] {
+  const failed = new Set<string>();
+  for (const e of flaggedEntries) if (!isLive(e) && e.sessionId && isRescoutExcluded(e)) failed.add(e.sessionId);
+  if (failed.size === 0) return sessions as S[];
+  return sessions.map((s) => (failed.has(s.id) && !s.excluded ? { ...s, excluded: true } : s));
 }
 
 /** The detail line a flagged entry shows: the alliance's result, and (for the robot's own live scout) that scout's share. */
@@ -106,8 +150,11 @@ export type ScoutRescoutMarks = {
   flagged: { matchKey: string; eventKey: string; alliance: string; suspicion: number | null; similarity: number | null; required: number | null }[];
 };
 
-/** Per scout uid: verified count and failed-check flags (Scout Accuracy, Real Event). */
-export function scoutRescoutMarks(checks: ReadonlyMap<string, AllianceCheck>): Map<string, ScoutRescoutMarks> {
+/**
+ * Per scout uid: verified count and failed-check flags for one Scout Accuracy tab: Real Event counts the live alliances, Trial and Competitive (T-198) the practice
+ * sessions of that mode.
+ */
+export function scoutRescoutMarks(checks: ReadonlyMap<string, AllianceCheck>, category: "real-event" | "trial" | "competitive" = "real-event"): Map<string, ScoutRescoutMarks> {
   const out = new Map<string, ScoutRescoutMarks>();
   const marks = (id: string): ScoutRescoutMarks => {
     let m = out.get(id);
@@ -119,6 +166,7 @@ export function scoutRescoutMarks(checks: ReadonlyMap<string, AllianceCheck>): M
   };
   for (const check of checks.values()) {
     const { verdict, group } = check;
+    if (category === "real-event" ? check.sessionId !== null : check.sessionId === null || check.mode !== category) continue;
     if (verdict.status === "passed") for (const id of check.scoutIds) marks(id).verified += 1;
     else if (verdict.status === "failed") {
       for (const id of check.scoutIds) {

@@ -8,6 +8,7 @@ import type { OfficialMatch } from "@/lib/analytics/match-breakdown";
 import { HIGH_ACCURACY_MIN, type RescoutAlliance } from "@/lib/analytics/rescouts";
 import type { CsDoc, VerificationResult } from "@/lib/games/types";
 import type { ScoutEntry } from "@/lib/scout-entries";
+import { isRescoutExcluded } from "@/lib/analytics/rescout-flag";
 
 // Pure model behind Accuracy Verification (CS app/analytics/accuracy-verification + scoutVerification.ts): the lead-versus-junior
 // verification list and the high-accuracy matches offered for a re-scout. The re-scout groups and their accuracy are in rescouts.ts.
@@ -95,6 +96,8 @@ export type HighAccuracyMatch = {
   sortOrder: number;
   matchAccuracy: number | null;
   alliances: AllianceGroup[];
+  /** T-198: set for a practice session offered for a re-scout (the card is that session's alliance); absent for a real-event match. */
+  sessionId?: string;
 };
 
 const LEVEL_ORDER: Record<string, number> = { p: 0, q: 1, qf: 2, sf: 3, f: 4 };
@@ -150,6 +153,47 @@ export function highAccuracyMatches(entries: readonly AnalyticsEntry[], schedule
     })
     .filter((match) => match.alliances.length > 0)
     .sort((a, b) => (b.matchAccuracy ?? -1) - (a.matchAccuracy ?? -1) || a.eventName.localeCompare(b.eventName) || b.sortOrder - a.sortOrder);
+}
+
+const MODE_LABEL: Record<string, string> = { trial: "Trial", competitive: "Competitive" };
+
+/**
+ * T-198: practice sessions offered for a re-scout, one card per session (a library match can be practice-scouted many times, so the unit is the session's alliance):
+ * a session with every robot of its alliance scouted and an alliance accuracy at or above `HIGH_ACCURACY_MIN`, the same bar as live. A session that is itself a re-scout
+ * (`rescoutSessionIds`) is left out, and so is one a lead excluded; one left out only by a failed re-scout check stays, so it can be re-scouted again. Same order as live.
+ */
+export function highAccuracyPracticeSessions(entries: readonly AnalyticsEntry[], rescoutSessionIds: ReadonlySet<string>, eventName: (eventCode: string) => string, allianceSize: number = ALLIANCE_SIZE): HighAccuracyMatch[] {
+  const bySession = new Map<string, AnalyticsEntry[]>();
+  for (const entry of entries) {
+    if (entry.source !== "practice" || !entry.sessionId || rescoutSessionIds.has(entry.sessionId)) continue;
+    bySession.set(entry.sessionId, [...(bySession.get(entry.sessionId) ?? []), entry]);
+  }
+  const out: HighAccuracyMatch[] = [];
+  for (const [sessionId, rows] of bySession) {
+    if (rows.some((e) => e.isExcluded && !isRescoutExcluded(e))) continue;
+    const first = rows[0];
+    const matchKey = entryMatchId(first);
+    const eventKey = normalizeEventKey(first.eventCode);
+    const alliance = normalizeAlliance(first.alliance);
+    if (!matchKey || !eventKey || !alliance) continue;
+    const teams = [...new Set(rows.map((e) => e.teamNumber).filter((t) => t > 0))];
+    const accuracy = rows.reduce<number | null>((best, e) => (e.allianceAccuracy !== null && Number.isFinite(e.allianceAccuracy) ? Math.max(best ?? 0, e.allianceAccuracy) : best), null);
+    if (teams.length !== allianceSize || (accuracy ?? 0) < HIGH_ACCURACY_MIN) continue;
+    const scouts = [...new Set(rows.map((e) => e.scoutName.trim()).filter((s) => s !== ""))];
+    const mode = MODE_LABEL[first.mode ?? ""] ?? "Practice";
+    out.push({
+      key: `practice::${sessionId}`,
+      eventKey,
+      eventName: eventName(eventKey) || eventKey || "Event",
+      matchKey,
+      matchLabel: `${formatMatchIdLong(matchKey)} - ${mode} practice session`,
+      sortOrder: matchOrder(matchKey),
+      matchAccuracy: accuracy,
+      alliances: [{ alliance, teams, scouts, accuracy }],
+      sessionId,
+    });
+  }
+  return out.sort((a, b) => (b.matchAccuracy ?? -1) - (a.matchAccuracy ?? -1) || a.eventName.localeCompare(b.eventName) || b.sortOrder - a.sortOrder);
 }
 
 /** The entries of one match at one event. The event is compared by its normalized key, because the stored `eventCode` may be uppercase or a legacy alias (T-195). */

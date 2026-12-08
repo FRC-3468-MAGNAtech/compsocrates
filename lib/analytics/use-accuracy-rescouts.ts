@@ -52,6 +52,8 @@ export type NewRescout = {
   /** T-099 (additive): the live scouts' uids and the live alliance accuracy, for the verification verdict and the credit. */
   originalScoutIds: string[];
   originalAccuracy: number | null;
+  /** T-198 (additive): the practice session a practice re-scout verifies; left out for a real-event match. */
+  originalSessionId?: string;
 };
 
 /** Starts a re-scout request (status `pending`); returns its id, which the Practice Scouting flow submits against. */
