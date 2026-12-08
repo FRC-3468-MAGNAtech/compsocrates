@@ -270,6 +270,35 @@ export function showcaseLeaders(members: readonly ShowcaseMember[], candidates: 
   return { uids: [...scores].filter(([, s]) => s === top).map(([uid]) => uid), score: top };
 }
 
+/** One eligible scout's row in the staff standings (T-231). */
+export type ShowcaseStandingRow =
+  | { uid: string; status: "ranked"; rank: number; score: number; recommended: boolean }
+  | { uid: string; status: "needs-sessions"; sessions: number; needed: number };
+
+/**
+ * T-231 (owner decision 2026-12-07): the full Best Scout standings, for staff only (admins, Team Coaches and Team Mentors; the page decides who sees it). Every eligible
+ * member gets a row: the ranked ones first by rank (ties share a rank, as in `showcaseFor`), then those still short of the minimum sessions, most sessions first.
+ */
+export function showcaseStandings(members: readonly ShowcaseMember[], candidates: readonly ShowcaseCandidate[], settings: ShowcaseSettings, recommended?: ReadonlySet<string>): ShowcaseStandingRow[] {
+  const eligibleMembers = members.filter((m) => isEligible(m, settings));
+  const eligible = new Set(eligibleMembers.map((m) => m.uid));
+  const byUid = new Map(candidates.filter((c) => eligible.has(c.uid)).map((c) => [c.uid, c]));
+  const pool = eligibleMembers.map((m) => byUid.get(m.uid) ?? { uid: m.uid, trialAccuracy: null, competitiveAccuracy: null, eventAccuracy: null, practiceSessions: 0, eventForms: 0 });
+  const bonus = bonusMap(recommended, eligible, settings);
+  const scores = scoreCandidates(pool, settings.weights, settings.minSessions, bonus);
+  const ranked: Extract<ShowcaseStandingRow, { status: "ranked" }>[] = [];
+  const waiting: Extract<ShowcaseStandingRow, { status: "needs-sessions" }>[] = [];
+  const all = [...scores.values()].filter((s): s is number => s !== null);
+  for (const c of pool) {
+    const score = c.practiceSessions >= settings.minSessions ? (scores.get(c.uid) ?? null) : null;
+    if (score === null) waiting.push({ uid: c.uid, status: "needs-sessions", sessions: c.practiceSessions, needed: settings.minSessions });
+    else ranked.push({ uid: c.uid, status: "ranked", rank: 1 + all.filter((s) => s > score).length, score, recommended: bonus.has(c.uid) });
+  }
+  ranked.sort((a, b) => a.rank - b.rank);
+  waiting.sort((a, b) => b.sessions - a.sessions);
+  return [...ranked, ...waiting];
+}
+
 // ---- recommendations and winners (stored by the server route only) ----
 
 /** One recommendation: `recommenderUid` names `scoutUid` for the season's Best Scout (one document each, so deleting an account finds them by one field). */

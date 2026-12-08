@@ -30,7 +30,7 @@ import { getPercentColor } from "@/lib/accuracy/engine";
 import { computeScoutStats } from "@/lib/scout-stats/engine";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
 import { ShowcasePanel } from "@/components/achievements/achievements-view";
-import { useMyShowcaseStanding } from "@/lib/achievements/use-achievements";
+import { useMyShowcaseStandingState } from "@/lib/achievements/use-achievements";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory } from "@/lib/scout-stats/types";
 import type { RoleId } from "@/lib/roles";
 
@@ -111,7 +111,8 @@ function MyScoutingContent() {
   const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
   const rawSources = useScoutStatsSources(teamId, "include", teamRescouts);
   // T-210: the person's own Best Scout rank, also shown on Achievements (from the sources already loaded here; no new Firestore read).
-  const showcase = useMyShowcaseStanding(user?.uid ?? null, teamId, rawSources);
+  // T-230: shown near the top, outside the stats' loading block, with a line when the Best Scout settings cannot be read (it was silently hidden before).
+  const { standing: showcase, failed: showcaseFailed } = useMyShowcaseStandingState(user?.uid ?? null, teamId, rawSources);
 
   // Every filter offers only what applies to the signed-in person, derived from their WHOLE dataset (never the filtered subset): the read stays team-wide.
   const uid = user?.uid ?? "";
@@ -236,6 +237,16 @@ function MyScoutingContent() {
         <GameSelect id="my-scouting-game" value={seasonId} onChange={setSeasonId} seasons={filterOptions.games} />
       </div>
 
+      {showcase ? (
+        <ShowcasePanel standing={showcase} title="Best Scout" />
+      ) : showcaseFailed ? (
+        <GlassPanel className="text-sm text-[var(--muted-foreground)]" data-testid="my-scouting-showcase-failed">
+          Best Scout: your rank couldn&apos;t be loaded. Reload the page to try again.
+        </GlassPanel>
+      ) : teamId ? (
+        <div className="glass-card h-16 animate-pulse" data-testid="my-scouting-showcase-loading" />
+      ) : null}
+
       {rawSources.sessionsError && (
         <GlassPanel role="alert" className="flex flex-col gap-1 text-sm" data-testid="my-scouting-error">
           <div className="font-semibold">{rawSources.sessionsError.context}</div>
@@ -279,8 +290,6 @@ function MyScoutingContent() {
               return <MyScoutingCard key={category} category={category} detail={detail} rank={rank} index={i} />;
             })}
           </div>
-
-          {showcase && <ShowcasePanel standing={showcase} />}
 
           {assignmentEvents.map((event) => (
             <UpcomingAssignmentsPanel key={event.code} teamId={teamId} uid={user.uid} event={event} />

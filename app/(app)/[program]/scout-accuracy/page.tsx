@@ -13,7 +13,8 @@ import Link from "@/components/program/link";
 import { useAuth } from "@/lib/auth";
 import { usePageAccess } from "@/lib/page-access/store";
 import { RecommendPanel } from "@/components/achievements/recommend-panel";
-import { useRecommendTools } from "@/lib/achievements/use-achievements";
+import { StandingsPanel } from "@/components/achievements/standings-panel";
+import { useRecommendTools, useShowcaseRecords, useShowcaseStandings } from "@/lib/achievements/use-achievements";
 import { rescoutChecks, scoutRescoutMarks } from "@/lib/analytics/rescout-checks";
 import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
 import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
@@ -88,7 +89,12 @@ export default function ScoutAccuracyPage() {
   // The Role filter offers only roles some member holds (T-059).
   const roleOptions = useMemo(() => teamRoleOptions(sources.members), [sources.members]);
 
-  const recommend = useRecommendTools(user?.uid ?? null, teamId, sources.members, loaded);
+  // The Best Scout records are asked once and shared by Recommend a scout and the standings.
+  const showcaseRecords = useShowcaseRecords(!!teamId, defaultSeasonId);
+  const recommend = useRecommendTools(user?.uid ?? null, teamId, sources.members, loaded, showcaseRecords);
+  // T-231: the full Best Scout standings, for the same staff who see the re-scout flags (admins, Team Coaches, Team Mentors).
+  const showStandings = !!teamId && canSeeRescoutFlags(profile);
+  const standings = useShowcaseStandings(showStandings, sources, showcaseRecords);
 
   const sessionsById = useMemo(() => new Map(sources.sessions.map((s) => [s.id, s])), [sources.sessions]);
 
@@ -172,6 +178,7 @@ export default function ScoutAccuracyPage() {
 
       {/* T-227: "Recommend a scout" (Best Scout bonus) lives here, collapsed, for whoever may recommend; it was on Achievements. */}
       {recommend && <RecommendPanel tools={recommend} />}
+      {showStandings && <StandingsPanel rows={standings.rows} failed={standings.failed} />}
 
       {teamId && user && (
         <ScoutDetailsDialog

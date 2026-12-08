@@ -15,7 +15,8 @@ import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 import type { TeamMember } from "@/lib/team-members";
 import { EMPTY_ACHIEVEMENT_CONFIG, parseAchievementConfig, type AchievementConfig } from "./config";
 import type { AchievementFacts } from "./metrics";
-import { SHOWCASE_LIMITS, parseShowcaseSettings, recommendableMembers, showcaseFor, type ShowcaseCandidate, type ShowcaseSettings, type ShowcaseStanding, type ShowcaseWinner } from "./showcase";
+import { personName } from "@/lib/people/display-name";
+import { SHOWCASE_LIMITS, parseShowcaseSettings, recommendableMembers, showcaseFor, showcaseStandings, type ShowcaseCandidate, type ShowcaseSettings, type ShowcaseStanding, type ShowcaseStandingRow, type ShowcaseWinner } from "./showcase";
 import { buildShowcaseCandidates } from "./showcase-data";
 import { buildStreakCards, type StreakCard } from "./streaks";
 import { buildItems, type AchievementItem } from "./view";
@@ -54,27 +55,32 @@ export function useAchievementConfig(enabled = true): AchievementConfigState {
 }
 
 /**
- * T-046: the team's Best Scout settings (server route, the caller's own team). A failed read is `null`: the standing is a bonus on the page, so it just does not show
- * (it never turns the achievements into an error).
+ * T-046: the team's Best Scout settings (server route, the caller's own team). A failed read leaves `settings` null and sets `failed` (T-230: My Scouting says so
+ * instead of hiding the panel); it never turns the achievements into an error.
  */
-export function useShowcaseSettings(enabled: boolean): ShowcaseSettings | null {
+export function useShowcaseSettingsState(enabled: boolean): { settings: ShowcaseSettings | null; failed: boolean } {
   const program = useProgram();
-  const [settings, setSettings] = useState<ShowcaseSettings | null>(null);
+  const [state, setState] = useState<{ settings: ShowcaseSettings | null; failed: boolean }>({ settings: null, failed: false });
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
     authedApi<{ settings?: unknown }>(`/api/achievements/showcase?program=${encodeURIComponent(program)}`)
       .then((res) => {
-        if (!cancelled) setSettings(parseShowcaseSettings(res.settings));
+        if (!cancelled) setState({ settings: parseShowcaseSettings(res.settings), failed: false });
       })
       .catch(() => {
-        if (!cancelled) setSettings(null);
+        if (!cancelled) setState({ settings: null, failed: true });
       });
     return () => {
       cancelled = true;
     };
   }, [enabled, program]);
-  return enabled ? settings : null;
+  return enabled ? state : { settings: null, failed: false };
+}
+
+/** The settings alone (null while loading or after a failed read). */
+export function useShowcaseSettings(enabled: boolean): ShowcaseSettings | null {
+  return useShowcaseSettingsState(enabled).settings;
 }
 
 /**
@@ -181,16 +187,53 @@ export function useMyShowcaseStanding(
   /** Records the caller already loaded, so the route is not asked twice; omitted, the hook asks it. */
   loadedRecords?: ShowcaseRecordsState
 ): ShowcaseStanding | null {
+  return useMyShowcaseStandingState(uid, teamId, sources, loadedRecords).standing;
+}
+
+/** The same standing plus `failed` (the Best Scout settings could not be read), so a page can say so instead of showing nothing (T-230). */
+export function useMyShowcaseStandingState(
+  uid: string | null,
+  teamId: string | null,
+  sources: ReturnType<typeof useScoutStatsSources>,
+  loadedRecords?: ShowcaseRecordsState
+): { standing: ShowcaseStanding | null; failed: boolean } {
   const hasTeam = !!teamId;
-  const showcaseSettings = useShowcaseSettings(hasTeam);
+  const { settings: showcaseSettings, failed } = useShowcaseSettingsState(hasTeam);
   const { defaultSeasonId } = useForms();
   const ownRecords = useShowcaseRecords(hasTeam && !loadedRecords, defaultSeasonId);
   const { records, settled } = loadedRecords ?? ownRecords;
   const candidates = useShowcaseCandidates(sources, hasTeam);
-  return useMemo<ShowcaseStanding | null>(() => {
+  const standing = useMemo<ShowcaseStanding | null>(() => {
     if (!uid || !hasTeam || !candidates || !showcaseSettings || !settled) return null;
     return showcaseFor(uid, sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole })), candidates, showcaseSettings, records.recommended);
   }, [uid, hasTeam, candidates, sources.members, showcaseSettings, settled, records.recommended]);
+  return { standing, failed };
+}
+
+/** T-231: one row of the staff Best Scout standings, with the member's display name. */
+export type NamedStandingRow = ShowcaseStandingRow & { name: string };
+
+/**
+ * T-231: the whole team's Best Scout standings for the current game, for staff (the caller passes `enabled` only for an admin, Team Coach or Team Mentor). From the
+ * sources the page already loaded: no new Firestore read; the settings and records come from the server routes. Null while loading or when not enabled; `failed`
+ * when the settings could not be read.
+ */
+export function useShowcaseStandings(
+  enabled: boolean,
+  sources: ReturnType<typeof useScoutStatsSources>,
+  loadedRecords?: ShowcaseRecordsState
+): { rows: NamedStandingRow[] | null; failed: boolean } {
+  const { settings, failed } = useShowcaseSettingsState(enabled);
+  const { defaultSeasonId } = useForms();
+  const ownRecords = useShowcaseRecords(enabled && !loadedRecords, defaultSeasonId);
+  const { records, settled } = loadedRecords ?? ownRecords;
+  const candidates = useShowcaseCandidates(sources, enabled);
+  const rows = useMemo<NamedStandingRow[] | null>(() => {
+    if (!enabled || !candidates || !settings || !settled) return null;
+    const members = sources.members.map((m) => ({ uid: m.uid, primaryRole: m.primaryRole }));
+    return showcaseStandings(members, candidates, settings, records.recommended).map((row) => ({ ...row, name: personName(row.uid, sources.members) }));
+  }, [enabled, candidates, settings, settled, sources.members, records.recommended]);
+  return { rows, failed: enabled && failed };
 }
 
 /**

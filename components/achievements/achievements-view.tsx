@@ -108,10 +108,10 @@ export function AchievementsView({
  * T-046: the signed-in scout's own Best Scout standing, this game only. It says where THEY stand (rank among the ranked scouts) or what is still needed to be ranked,
  * and nothing about anyone else. T-211: a person the team's settings leave out is told so (like "not ranked yet"), instead of seeing nothing.
  */
-export function ShowcasePanel({ standing }: { standing: ShowcaseStanding }) {
+export function ShowcasePanel({ standing, title = "Showcase" }: { standing: ShowcaseStanding; title?: string }) {
   return (
     <section aria-label="Best Scout" className="flex flex-col gap-3" data-testid="achievements-showcase">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Showcase</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{title}</h2>
       <GlassPanel className="flex items-start gap-3 text-sm">
         <Trophy className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
         {standing.status === "ranked" ? (
