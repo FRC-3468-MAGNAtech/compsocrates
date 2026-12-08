@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PracticeSession } from "@/lib/practice-sessions";
+import type { ScoutEntry } from "@/lib/scout-entries";
+import { RESCOUT_FLAG_ID } from "@/lib/analytics/rescout-flag";
 import type { TeamMember } from "@/lib/team-members";
 import { buildShowcaseCandidates } from "@/lib/achievements/showcase-data";
 import { computeScoutStats } from "@/lib/scout-stats/engine";
@@ -64,5 +66,19 @@ describe("buildShowcaseCandidates", () => {
     const count = (relatedGames: string[]) => buildShowcaseCandidates({ ...base, season, relatedGames, sessions }).find((x) => x.uid === "a")?.practiceSessions;
     expect(count([])).toBe(1);
     expect(count(["charged_up"])).toBe(2);
+  });
+
+  it("T-215: leaves out a failed re-scout's alliance (a live, un-dismissed re-scout flag), as Scout Accuracy does", () => {
+    const complete = { status: "complete" as const, value: 0.9, scoutedTotal: 90, penaltyPoints: 0, officialScore: 100 };
+    const live = (dismissed: boolean | null): ScoutEntry => ({
+      id: "e1", uid: "a", teamId: "T1", source: "event", mode: null, formId: "f", formVersion: 1, scoutName: "a", eventCode: "2026arli", matchType: "Qualification", matchNumber: 1,
+      teamNumber: 1, values: {}, score: { auto: 0, teleop: 0, endgame: 0, total: 0 }, comments: "", submittedAt: "2026-06-01T00:00:00.000Z", excluded: false,
+      autoFlags: dismissed === null ? [] : [{ ruleId: RESCOUT_FLAG_ID, dismissed, detail: "" }], manualFlags: [], accuracy: complete, sessionId: null, libraryMatchId: null,
+    });
+    const eventAccuracy = (dismissed: boolean | null) =>
+      buildShowcaseCandidates({ ...base, sessions: [], entries: [live(dismissed)], seasonOfEntry: () => "rebuilt" }).find((x) => x.uid === "a")?.eventAccuracy;
+    expect(eventAccuracy(null)).not.toBeNull();
+    expect(eventAccuracy(false)).toBeNull();
+    expect(eventAccuracy(true)).toBe(eventAccuracy(null));
   });
 });

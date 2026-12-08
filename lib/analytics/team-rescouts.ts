@@ -6,7 +6,8 @@ import type { ProgramId } from "@/config/programs/types";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { programCollection, programPath } from "@/lib/firebase/paths";
 import { reportFirestoreError } from "@/lib/firestore-errors";
-import { useProgram } from "@/lib/program/context";
+import { useProgram, useProgramConfig } from "@/lib/program/context";
+import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
 import { isDeletedRescout, toRescout, type Rescout } from "@/lib/analytics/rescouts";
 
 // T-099: the team's re-scout requests, read ONCE (no listener) for the analytics data, so a failed re-scout check can flag and leave out the live entries. The Accuracy
@@ -60,3 +61,12 @@ export function useTeamRescouts(teamId: string | null, enabled: boolean): Rescou
 }
 
 const NONE: Rescout[] = [];
+
+/**
+ * T-215: the team's re-scouts wherever the program has Accuracy Verification (none, and nothing read, elsewhere or while `wanted` is false). Best Scout and My Scouting
+ * pass them to `useScoutStatsSources`, so a failed re-scout's alliance leaves the scouts' accuracy there as it does on Scout Accuracy.
+ */
+export function useOfferedTeamRescouts(teamId: string | null, wanted: boolean = true): Rescout[] {
+  const offered = !useProgramConfig().unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
+  return useTeamRescouts(teamId, wanted && offered);
+}

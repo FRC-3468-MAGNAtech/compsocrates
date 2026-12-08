@@ -10,6 +10,7 @@ import { computeProfileStats, type ProfileStats } from "@/lib/profile/stats";
 import { useForms } from "@/lib/forms/forms-context";
 import { useProgramData } from "@/lib/program/data";
 import { seasonOfEntryFor, useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
+import { useOfferedTeamRescouts } from "@/lib/analytics/team-rescouts";
 import { useTeamAssignmentSlots } from "@/lib/scout-status/use-assignments";
 import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 import type { TeamMember } from "@/lib/team-members";
@@ -320,7 +321,9 @@ export type MyAchievements =
  */
 export function useMyAchievements(uid: string | null, teamId: string | null): MyAchievements {
   const { event: eventRules } = useProgramConfig();
-  const sources = useScoutStatsSources(teamId);
+  // T-215: a failed re-scout's alliance leaves the scouts' accuracy (Best Scout included), as on Scout Accuracy and My Scouting.
+  const rescouts = useOfferedTeamRescouts(teamId);
+  const sources = useScoutStatsSources(teamId, "include", rescouts);
   const settings = useAchievementConfig(true);
   const [nowMs] = useState(() => Date.now());
   const hasTeam = !!teamId;

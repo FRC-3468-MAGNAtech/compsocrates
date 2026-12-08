@@ -14,8 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { useForms } from "@/lib/forms/forms-context";
 import { usePathname, useSearchParams } from "@/lib/program/navigation";
 import { useProgramConfig } from "@/lib/program/context";
-import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
-import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
+import { useOfferedTeamRescouts } from "@/lib/analytics/team-rescouts";
 import { filterByGame, readGameParam } from "@/lib/scout-stats/game-filter";
 import { deriveMyScoutingFilterOptions, effectiveGame, keepValid, storedEventKey, storedEventKeys, type FilterEntry, type FilterSession } from "@/lib/scout-stats/my-scouting-filters";
 import { useActiveEvents } from "@/lib/active-event";
@@ -107,8 +106,7 @@ function MyScoutingContent() {
 
   // T-201: a failed re-scout leaves that alliance out of the person's Real Event accuracy, as on Scout Accuracy (one query of the team's re-scouts, remembered for a
   // few minutes, only in a program that has Accuracy Verification).
-  const rescoutsOffered = !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
-  const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
+  const teamRescouts = useOfferedTeamRescouts(teamId);
   const rawSources = useScoutStatsSources(teamId, "include", teamRescouts);
   // T-210: the person's own Best Scout rank, also shown on Achievements (from the sources already loaded here; no new Firestore read).
   // T-230: shown near the top, outside the stats' loading block, with a line when the Best Scout settings cannot be read (it was silently hidden before).

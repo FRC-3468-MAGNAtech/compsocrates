@@ -8,6 +8,7 @@ import { showcaseLeaders, type ShowcaseSettings } from "@/lib/achievements/showc
 import { clearShowcaseWinner, recordShowcaseWinner, useBestScoutSeason, useShowcaseCandidates, useShowcaseRecords } from "@/lib/achievements/use-achievements";
 import { useProgram } from "@/lib/program/context";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
+import { useOfferedTeamRescouts } from "@/lib/analytics/team-rescouts";
 
 /**
  * T-046: record the season's Best Scout winner (team admins only; the Admin Panel shows this to people who can edit the settings). The standing is worked out here in the browser
@@ -36,7 +37,9 @@ export function ShowcaseWinnerBlock({ settings, teamId }: { settings: ShowcaseSe
 function WinnerBody({ settings, teamId }: { settings: ShowcaseSettings; teamId: string | null }) {
   const program = useProgram();
   const { seasonId, name: game } = useBestScoutSeason();
-  const sources = useScoutStatsSources(teamId);
+  // T-215: a failed re-scout's alliance leaves the scouts' accuracy here too, as on Scout Accuracy.
+  const rescouts = useOfferedTeamRescouts(teamId);
+  const sources = useScoutStatsSources(teamId, "include", rescouts);
   const candidates = useShowcaseCandidates(sources, !!teamId, settings.relatedGames);
   const { records, settled, error: recordsError, reload } = useShowcaseRecords(!!teamId, seasonId);
   const [busy, setBusy] = useState(false);
