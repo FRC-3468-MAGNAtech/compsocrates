@@ -41,14 +41,21 @@ describe("sign-in sync and memberships", () => {
     expect(fake.ids("memberships")).toEqual([]);
   });
 
-  it("ON: a membership is created for each program where the account has a team, and the user documents are untouched", async () => {
+  it("ON: a membership is created for each program where the account has a team, and the user documents are untouched (but for T-236's email on the FTC one)", async () => {
     fake.seed("appSettings/global", { membershipsEnabled: true });
     const usersBefore = { root: fake.read("users/u1"), ftc: fake.read("programs/ftc/users/u1") };
     const res = await call();
     expect(res.status).toBe(200);
     expect(fake.read("memberships/AAA111_u1")).toMatchObject({ uid: "u1", teamId: "AAA111", origin: "pointer", status: "active", role: "match-scout" });
     expect(fake.read("programs/ftc/memberships/k3j9xq2m_u1")).toMatchObject({ uid: "u1", role: "match-scout", origin: "pointer" });
-    expect({ root: fake.read("users/u1"), ftc: fake.read("programs/ftc/users/u1") }).toEqual(usersBefore);
+    expect({ root: fake.read("users/u1"), ftc: fake.read("programs/ftc/users/u1") }).toEqual({ root: usersBefore.root, ftc: { ...usersBefore.ftc, email: "ann@example.com" } });
+  });
+
+  it("T-236: the sign-in sync gives the FTC user document the account's one name and the sign-in email", async () => {
+    fake.seed("programs/ftc/users/u1", { name: "ann", teamId: "k3j9xq2m", primaryRole: "match-scout", secondaryRoles: [], isAdmin: false, isOwner: false });
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(fake.read("programs/ftc/users/u1")).toMatchObject({ name: "Ann", email: "ann@example.com", teamId: "k3j9xq2m" });
   });
 
   it("ON: signing in again creates nothing new and changes nothing", async () => {

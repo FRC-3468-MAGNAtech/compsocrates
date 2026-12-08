@@ -123,7 +123,12 @@ const PERSONISH = /^[a-z][A-Za-z0-9]*(Uid|UID|Email|Name|By|Token|Tokens|ById|Ow
 const WRITER_DIRS = ["lib/server", "data/ftc", "data/cs", "lib/ftc"];
 
 /** `file -> { field: reason }`: person-looking keys that are NOT a person's data (a team name, an event name), or are covered by another row. */
-const ALLOWED: Record<string, Record<string, string>> = {};
+const ALLOWED: Record<string, Record<string, string>> = {
+  "lib/server/identity-sync.ts": {
+    sharedDisplayName: "an in-memory key of what was read; the stored fields are the profile's displayName and the user documents' displayName, name and email, all on delete rows",
+    newName: "the request's input, never stored under this key",
+  },
+};
 /** `field -> reason` for the same, in any writer file. */
 const NOT_A_PERSON: Record<string, string> = {
   teamName: "a team's name",

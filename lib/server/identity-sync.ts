@@ -1,0 +1,83 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import { DEFAULT_PROGRAM, PROGRAM_IDS, type ProgramId } from "@/config/programs/types";
+import { programPath, sharedProfilesPath } from "@/lib/firebase/paths";
+import { hasIdentityWrites, identityWrites, type IdentityState } from "@/lib/profile/one-name";
+import { flowFail, runFlow, type Actor, type FlowResult } from "@/lib/server/membership-flows";
+import { consumeRateLimit } from "@/lib/server/rate-limit";
+
+/**
+ * T-236: keeps one name per person on every program's user document, and the sign-in email on the other programs' user documents (owner decision 2026-12-08; the rule
+ * is `lib/profile/one-name.ts`). Admin SDK only: the cross-program write never depends on a client rule, and the other program's `email` is server-written only (its
+ * rules keep it unchanged).
+ *
+ * Reads: the shared profile and each program's user document (three documents with two programs). Writes: only the fields that differ, on documents that exist, in one
+ * batch. Nothing is created. Called at sign-in (`/api/auth/sync-roles`, never blocking it) and after a person changes their name or profile (`/api/user/identity-sync`).
+ */
+
+const OTHER_PROGRAMS = PROGRAM_IDS.filter((p) => p !== DEFAULT_PROGRAM);
+const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+export type IdentitySyncInput = { uid: string; email?: string | null; newName?: string | null };
+export type IdentitySyncResult = { changed: boolean; fields: string[] };
+
+export async function syncIdentity(db: Firestore, input: IdentitySyncInput): Promise<IdentitySyncResult> {
+  const userPath = (program: ProgramId) => `${programPath(program, "users")}/${input.uid}`;
+  const profileRef = db.doc(`${sharedProfilesPath()}/${input.uid}`);
+  const rootRef = db.doc(userPath(DEFAULT_PROGRAM));
+  const otherRefs = OTHER_PROGRAMS.map((program) => ({ program, ref: db.doc(userPath(program)) }));
+  const [profileSnap, rootSnap, ...otherSnaps] = await Promise.all([profileRef.get(), rootRef.get(), ...otherRefs.map((o) => o.ref.get())]);
+
+  const profile = profileSnap.exists ? (profileSnap.data() ?? {}) : null;
+  const rootData = rootSnap.exists ? (rootSnap.data() ?? {}) : null;
+  const base: Omit<IdentityState, "other"> = {
+    sharedDisplayName: profile ? text(profile.displayName) : null,
+    root: rootData ? { displayName: text(rootData.displayName), name: text(rootData.name) } : null,
+  };
+
+  const batch = db.batch();
+  const fields: string[] = [];
+  let rootDone = false;
+  const states = otherRefs.map((o, i) => {
+    const snap = otherSnaps[i];
+    const data = snap.exists ? (snap.data() ?? {}) : null;
+    return { ...o, other: data ? { name: text(data.name), email: text(data.email) } : null };
+  });
+  // With no other-program document the shared and root names still converge.
+  for (const s of states.length > 0 ? states : [{ program: DEFAULT_PROGRAM, ref: null, other: null }]) {
+    const writes = identityWrites({ ...base, other: s.other }, { email: input.email, newName: input.newName });
+    if (!hasIdentityWrites(writes)) continue;
+    if (!rootDone) {
+      if (writes.profile) {
+        batch.update(profileRef, { displayName: writes.profile.displayName });
+        fields.push("profile.displayName");
+      }
+      if (writes.root) {
+        batch.update(rootRef, { displayName: writes.root.displayName });
+        fields.push(`${DEFAULT_PROGRAM}.displayName`);
+      }
+      rootDone = true;
+    }
+    if (writes.other && s.ref) {
+      batch.update(s.ref, writes.other);
+      for (const key of Object.keys(writes.other)) fields.push(`${s.program}.${key}`);
+    }
+  }
+  if (fields.length === 0) return { changed: false, fields };
+  await batch.commit();
+  return { changed: true, fields };
+}
+
+export const IDENTITY_SYNCS_PER_HOUR = 30;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** The route's flow: rate limited per person, then `syncIdentity` for the caller with the token's email and the name they chose (if any). */
+export async function identitySyncFlow(db: Firestore, actor: Actor, body: { name?: unknown }, nowMs: number = Date.now()): Promise<FlowResult> {
+  return runFlow(async () => {
+    if (body.name !== undefined && typeof body.name !== "string") return flowFail(400, "invalid_name", "The name could not be read.");
+    const limit = await consumeRateLimit(db, `identity-sync_${actor.uid}`, IDENTITY_SYNCS_PER_HOUR, HOUR_MS, nowMs);
+    if (!limit.allowed) return flowFail(429, "rate_limited", "Too many requests. Try again later.");
+    const result = await syncIdentity(db, { uid: actor.uid, email: actor.email ?? null, newName: typeof body.name === "string" ? body.name : null });
+    return { status: 200, body: { ok: true, ...result } };
+  });
+}

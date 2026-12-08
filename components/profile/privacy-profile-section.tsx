@@ -20,6 +20,7 @@ import { isGoogleAvatarUrl, sanitizeBio, sanitizeDisplayName, sanitizePronouns, 
 import { useProgram } from "@/lib/program/context";
 import { useAdminsSeeAllProfiles } from "@/lib/profile/admins-see-all";
 import { saveOwnProfile, useProfile, type ProfileEdit } from "@/lib/profile/service";
+import { requestIdentitySync } from "@/lib/profile/identity-sync-client";
 import { DEFAULT_PROFILE_VISIBILITY } from "@/lib/profile/config";
 import { cn } from "@/lib/utils";
 
@@ -81,6 +82,8 @@ export function PrivacyProfileSection() {
       }
       onSave={async (edit) => {
         await saveOwnProfile({ uid: user.uid, teamId: me.teamId }, edit, program);
+        // T-236: the profile's display name is the person's one name in both programs.
+        void requestIdentitySync();
         setJustSaved(true);
       }}
       // FIX4: the visibility choice saves by itself, with the profile's stored text (never what is half-typed in the form).

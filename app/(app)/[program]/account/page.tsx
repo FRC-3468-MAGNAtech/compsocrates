@@ -13,6 +13,7 @@ import { PrivacyProfileSection } from "@/components/profile/privacy-profile-sect
 import { MyTeamsSection } from "@/components/team/my-teams-section";
 import { DeleteAccountSection } from "@/components/account/delete-account-section";
 import { useAuth } from "@/lib/auth";
+import { requestIdentitySync } from "@/lib/profile/identity-sync-client";
 import { usePersonalMode } from "@/lib/personal/context";
 import { PERSONAL_PROFILE_NOTE, PERSONAL_SETTINGS_NOTE } from "@/lib/personal/strings";
 import { getRole } from "@/lib/roles";
@@ -70,6 +71,8 @@ export default function AccountSettingsPage() {
     setNameSaved(false);
     try {
       await updateUserProfile({ name: displayName });
+      // T-236: the same name in both programs (the person's own save above has already succeeded).
+      await requestIdentitySync(displayName);
       setNameSaved(true);
     } finally {
       setSavingName(false);

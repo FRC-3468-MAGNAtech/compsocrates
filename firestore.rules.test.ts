@@ -1056,6 +1056,13 @@ describe("profiles/{uid}: one profile for both programs (T-050)", () => {
     await assertFails(updateDoc(doc(as(FTC_MATE), "profiles", BOTH), { bio: "", pronouns: "", updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(as(FTC_ADMIN), "profiles", FTC_OWNER), { bio: "", pronouns: "", updatedAt: serverTimestamp() }));
   });
+
+  it("T-236: the FTC email is server-written only: a member changes their name, never their email, and an admin never changes a member's email", async () => {
+    await assertSucceeds(updateDoc(doc(as(FTC_ONLY), "programs/ftc/users", FTC_ONLY), { name: "New Name" }));
+    await assertFails(updateDoc(doc(as(FTC_ONLY), "programs/ftc/users", FTC_ONLY), { email: "someone-else@example.com" }));
+    await assertFails(updateDoc(doc(as(FTC_ADMIN), "programs/ftc/users", FTC_MATE), { email: "x@example.com" }));
+    await assertSucceeds(updateDoc(doc(as(FTC_ADMIN), "programs/ftc/users", FTC_MATE), { primaryRole: "pit-scout" }));
+  });
 });
 
 describe("formEntries/{id} (custom forms only)", () => {

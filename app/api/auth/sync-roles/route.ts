@@ -5,6 +5,7 @@ import { verifyBearerToken } from "@/lib/server/require-user";
 import { isOwnerEmail } from "@/lib/server/owner-admin";
 import { syncRolesForCaller } from "@/lib/server/sync-roles";
 import { ensureMembershipsOnSignIn } from "@/lib/server/memberships";
+import { syncIdentity } from "@/lib/server/identity-sync";
 
 /**
  * Called by the client right after every sign-in (see lib/auth.tsx): the CS-shaped role/owner sync. All logic lives in
@@ -32,6 +33,8 @@ export async function POST(request: Request) {
     // Memberships (additive): with the kill switch ON, make sure each program's active team has a membership. It never throws and never changes the answer
     // above; OFF costs only the cached switch read (lib/server/memberships.ts).
     await ensureMembershipsOnSignIn(db, decoded.uid).catch((err: unknown) => console.error("ensureMembershipsOnSignIn failed:", err instanceof Error ? err.message : err));
+    // T-236: one name on every program's user document and the sign-in email on the other program's. Never blocks or changes the sign-in answer.
+    await syncIdentity(db, { uid: decoded.uid, email: decoded.email ?? null }).catch((err: unknown) => console.error("syncIdentity failed:", err instanceof Error ? err.message : err));
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     console.error("sync-roles failed:", err instanceof Error ? err.message : err);

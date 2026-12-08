@@ -113,6 +113,7 @@ const SHARED_RATE_LIMIT_PREFIXES = [
   "share-practice_",
   "team-switch_",
   "account-delete_",
+  "identity-sync_",
 ] as const;
 export { SHARED_RATE_LIMIT_PREFIXES };
 

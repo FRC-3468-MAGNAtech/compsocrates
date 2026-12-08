@@ -123,7 +123,8 @@ export const FTC_PROGRAM: ProgramConfig = {
       teamLookup: "idOrJoinCode",
       newTeam: { joinCodeLength: 8, numberField: "number", numberKind: "number" },
       legacyJoinPath: "/api/ftc/team/request-join",
-      newUser: { storeUid: false, emailField: null, extras: {}, createOnRequest: false },
+      // T-236: these user documents store the sign-in email too (shown on People, as in the default program; server-written only, see the rules).
+      newUser: { storeUid: false, emailField: "email", extras: {}, createOnRequest: false },
       adminFlagLocked: true,
       requests: { layout: "perTeam", collection: "joinRequests", userId: "uid", name: "name", email: null, teamId: null, role: "requestedRole", alsoRole: null, timeKind: "timestamp", approvedExtras: {}, outcomeFields: null },
     },

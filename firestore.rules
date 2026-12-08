@@ -1531,6 +1531,8 @@ service cloud.firestore {
           && request.resource.data.isOwner == resource.data.isOwner
           // P20: the platform-owner mirror is server-written too (the sync route sets it from OWNER_EMAILS).
           && request.resource.data.get('isPlatformOwner', false) == resource.data.get('isPlatformOwner', false)
+          // T-236: the email is the sign-in email, written only by the server (sign-in sync, join flows); teammates see it on People.
+          && request.resource.data.get('email', null) == resource.data.get('email', null)
           // P19: which FTC teams a member is assigned to is admin-only — you can't change your own
           // (an admin changes theirs through the rule below). `.get` because pre-migration docs lack it.
           && request.resource.data.get('fieldTeamIds', null) == resource.data.get('fieldTeamIds', null)
@@ -1561,6 +1563,8 @@ service cloud.firestore {
           && request.resource.data.teamId == resource.data.teamId
           // P25: an admin's edit of someone's roles can't touch their avatar (that is the member's own choice).
           && request.resource.data.get('avatar', null) == resource.data.get('avatar', null)
+          // T-236: nor their email (server-written only).
+          && request.resource.data.get('email', null) == resource.data.get('email', null)
           && request.resource.data.isAdmin is bool
           && request.resource.data.primaryRole in ftc_validRoleIds()
           && request.resource.data.secondaryRoles is list
