@@ -35,14 +35,14 @@ function setup(argv: string[], over: Partial<SeedRun> = {}, existing: string[] =
   return { ...m, lines, makeDb, run, text: () => lines.join("\n") };
 }
 
-describe("seed script: the v2.0.0 draft", () => {
+describe("seed script: the v2.1.0 draft", () => {
   it("dry run (the default) prints the whole entry and writes nothing, with no credentials and no database", async () => {
     const s = setup([], { env: {} });
     expect(await s.run()).toBe(0);
     expect(s.makeDb).not.toHaveBeenCalled();
     expect(s.creates).toHaveLength(0);
     expect(s.text()).toContain("DRY RUN");
-    expect(s.text()).toContain("CompSocrates v2.0.0");
+    expect(s.text()).toContain("CompSocrates v2.1.0");
     expect(s.text()).toContain('"status": "draft"');
     expect(s.text()).toContain("Assignments now show an event's name instead of its code");
   });
@@ -86,7 +86,7 @@ describe("seed script: the v2.0.0 draft", () => {
     expect(await s.run()).toBe(0);
     expect(s.creates.map((c) => c.path)).toEqual([`platformChangelog/${SEED_DOC_ID}`, "platformAuditLog/auto-id"]);
     const doc = s.creates[0].data as Record<string, unknown>;
-    expect(doc).toMatchObject({ status: "draft", legacy: false, rev: 1, publishedAt: null, createdBy: SEED_ACTOR, createdAt: NOW, updatedAt: NOW, date: "2026-11-20", title: "CompSocrates v2.0.0", version: "v2.0.0" });
+    expect(doc).toMatchObject({ status: "draft", legacy: false, rev: 1, publishedAt: null, createdBy: SEED_ACTOR, createdAt: NOW, updatedAt: NOW, date: "2026-11-20", title: "CompSocrates v2.1.0", version: "v2.1.0" });
     expect("postedAt" in doc).toBe(false);
     expect(doc.items).toHaveLength(47);
     expect(s.creates[1].data).toMatchObject({ action: "create-platform-changelog-entry", actorUid: SEED_ACTOR });

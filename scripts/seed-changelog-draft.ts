@@ -1,5 +1,5 @@
 /**
- * Puts the approved "CompSocrates v2.0.0" changelog entry into the platform changelog as ONE DRAFT (`platformChangelog/v2-0-0-draft`). Never run by the
+ * Puts the approved "CompSocrates v2.1.0" changelog entry into the platform changelog as ONE DRAFT (`platformChangelog/v2-1-0-draft`). Never run by the
  * build or the tests. DRY RUN unless `--apply`.
  *
  *   Dry run (writes nothing, needs no credentials, prints the entry as it would be stored):

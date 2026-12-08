@@ -19,7 +19,7 @@ export type PlatformItem = {
 export type PlatformEntry = {
   id: string;
   title: string;
-  /** Optional version label ("CompSocrates v2.0.0"). Empty when none. */
+  /** Optional version label ("CompSocrates v2.1.0"). Empty when none. */
   version: string;
   /** YYYY-MM-DD. */
   date: string;

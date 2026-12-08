@@ -4,11 +4,11 @@ import { isValidIsoDate } from "@/lib/changelog";
 import { describeErrors, parseEntryInput, type EntryInput } from "@/lib/platform-changelog/model";
 import { v2EntryInput } from "@/lib/platform-changelog/v2-entry";
 
-// The logic behind `scripts/seed-changelog-draft.ts` (`npm run changelog:seed-v2`): put the approved v2.0.0 entry into `platformChangelog` as ONE DRAFT.
+// The logic behind `scripts/seed-changelog-draft.ts` (`npm run changelog:seed-v2`): put the approved v2.1.0 entry into `platformChangelog` as ONE DRAFT.
 // Pure apart from the injected `makeDb` and `log`, so the tests drive it with a mocked Firestore. It never reads a file, never reads Firestore, and
 // never replaces a document: the write is `create()` in one batch (the entry plus its audit entry), which fails if the id already exists.
 
-export const SEED_DOC_ID = "v2-0-0-draft";
+export const SEED_DOC_ID = "v2-1-0-draft";
 /** `createdBy` and the audit actor. Neither the validator nor the audit helper requires a real uid (they take any string). */
 export const SEED_ACTOR = "seed-script";
 export const CREDENTIAL_VARS = ["CS_ADMIN_PROJECT_ID", "CS_ADMIN_CLIENT_EMAIL", "CS_ADMIN_PRIVATE_KEY"] as const;

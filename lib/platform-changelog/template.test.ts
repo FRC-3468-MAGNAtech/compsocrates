@@ -10,12 +10,12 @@ import { MAX_CHANGE_TEXT } from "@/lib/changelog";
 
 const BANNED = /rules|firestore|admin sdk|credentials|api key|token|security|vulnerab/i;
 
-describe("the v2.0.0 entry and its editor template", () => {
+describe("the v2.1.0 entry and its editor template", () => {
   const t = v2Template("2026-11-15");
 
-  it("is titled CompSocrates v2.0.0, labelled v2.0.0, tagged for every program by default, and passes the server's validation", () => {
-    expect(t.title).toBe("CompSocrates v2.0.0");
-    expect(t.version).toBe("v2.0.0");
+  it("is titled CompSocrates v2.1.0, labelled v2.1.0, tagged for every program by default, and passes the server's validation", () => {
+    expect(t.title).toBe("CompSocrates v2.1.0");
+    expect(t.version).toBe("v2.1.0");
     expect(t.programs).toEqual([...PROGRAM_IDS]);
     expect(V2_DEFAULT_PROGRAMS).toEqual([...PROGRAM_IDS]);
     const parsed = parseEntryInput(t);
