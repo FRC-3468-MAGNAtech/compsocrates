@@ -6,13 +6,13 @@ import { doc, onSnapshot, serverTimestamp, writeBatch } from "@/lib/firebase/met
 import { buildAuditEntry, newAuditLogRef } from "@/lib/audit-log";
 import { DEFAULT_PROGRAM, type ProgramId } from "@/config/programs/types";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
-import { programPath } from "@/lib/firebase/paths";
-import { useProgram } from "@/lib/program/context";
+import { programPath, sharedProfilesPath } from "@/lib/firebase/paths";
 import { reportFirestoreError } from "@/lib/firestore-errors";
 import type { AvatarChoice, ProfileVisibility } from "@/lib/profile/config";
 import { parseProfile, type ProfileDoc } from "@/lib/profile/model";
 
 // P25: reading and writing profiles/{uid}. The rules are the privacy boundary (firestore.rules); this is the plumbing.
+// T-050: one profile per person for every program: always the shared (root) profiles collection, whichever program the page is in.
 
 /** How long a refused profile listener waits before asking again (see useProfile). */
 export const DENIED_RETRY_MS = 20_000;
@@ -31,7 +31,6 @@ export type ProfileState =
  * (the rules re-check an open listener); turning it back is picked up on the next retry.
  */
 export function useProfile(uid: string | null, teamId: string | null): ProfileState {
-  const program = useProgram();
   const [held, setHeld] = useState<{ key: string; state: ProfileState } | null>(null);
   // FIX4: Firestore ends a listener for good once the rules refuse it, so "denied" would never turn back into "ready"
   // when the member makes their profile public again. A refused listener is therefore re-opened after a pause.
@@ -43,14 +42,14 @@ export function useProfile(uid: string | null, teamId: string | null): ProfileSt
     const k = `${uid}|${teamId}`;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = onSnapshot(
-      doc(db, programPath(program, "profiles"), uid),
+      doc(db, sharedProfilesPath(), uid),
       (snap) => setHeld({ key: k, state: { status: "ready", profile: snap.exists() ? parseProfile(snap.data(), teamId) : null } }),
       (err) => {
         if ((err as { code?: string }).code === "permission-denied") {
           setHeld({ key: k, state: { status: "denied" } });
           retry = setTimeout(() => setAttempt((n) => n + 1), DENIED_RETRY_MS);
         } else {
-          reportFirestoreError("profile subscription failed", err, `${programPath(program, "profiles")}/${uid}`);
+          reportFirestoreError("profile subscription failed", err, `${sharedProfilesPath()}/${uid}`);
           setHeld({ key: k, state: { status: "error" } });
         }
       }
@@ -59,7 +58,7 @@ export function useProfile(uid: string | null, teamId: string | null): ProfileSt
       if (retry) clearTimeout(retry);
       unsubscribe();
     };
-  }, [uid, teamId, attempt, program]);
+  }, [uid, teamId, attempt]);
 
   if (!key || !isFirebaseConfigured()) return { status: "ready", profile: null };
   return held?.key === key ? held.state : { status: "loading" };
@@ -80,7 +79,7 @@ export type ProfileEdit = {
  */
 export async function saveOwnProfile(actor: { uid: string; teamId: string }, edit: ProfileEdit, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
   const batch = writeBatch(db);
-  batch.set(doc(db, programPath(program, "profiles"), actor.uid), {
+  batch.set(doc(db, sharedProfilesPath(), actor.uid), {
     teamId: actor.teamId,
     displayName: edit.displayName,
     bio: edit.bio,
@@ -103,7 +102,7 @@ export async function clearProfileText(
   program: ProgramId = DEFAULT_PROGRAM
 ): Promise<void> {
   const batch = writeBatch(db);
-  batch.update(doc(db, programPath(program, "profiles"), target.uid), { bio: "", pronouns: "", updatedAt: serverTimestamp() });
+  batch.update(doc(db, sharedProfilesPath(), target.uid), { bio: "", pronouns: "", updatedAt: serverTimestamp() });
   batch.set(
     newAuditLogRef(program),
     buildAuditEntry(

@@ -17,6 +17,7 @@ import { usePermissions } from "@/lib/permissions";
 import { useAdminsSeeAllProfiles } from "@/lib/profile/admins-see-all";
 import type { ProfileDoc } from "@/lib/profile/model";
 import { clearProfileText, useProfile } from "@/lib/profile/service";
+import { ProfileProgramButtons } from "@/components/profile/profile-program-buttons";
 import { EVENT_CONFIG } from "@/config/event";
 import { currentSeasonFor } from "@/lib/events/event-status";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
@@ -81,20 +82,24 @@ export function ProfileView({ uid }: { uid: string }) {
   const profile = state.status === "ready" ? state.profile : null;
 
   return (
-    <ProfileScreen
-      key={uid}
-      member={member}
-      profile={profile}
-      denied={state.status === "denied"}
-      viewer={{ uid: user?.uid ?? "", isAdmin: !!me?.isAdmin, isPlatformOwner: isPlatformOwner }}
-      adminsSeeAll={adminsSeeAll}
-      renderFull={({ canModerate, isSelf }) => (
-        <>
-          {former.status === "found" && !rosterMember && <FormerMemberBanner note={former.note} />}
-          <ProfileFull key={uid} member={member} profile={profile} teamId={teamId} isSelf={isSelf} canModerate={canModerate} />
-        </>
-      )}
-    />
+    <div className="flex flex-col gap-4">
+      {/* T-050: one profile for every program; the stats below follow the selected program. */}
+      <ProfileProgramButtons uid={uid} viewerUid={user?.uid ?? null} />
+      <ProfileScreen
+        key={uid}
+        member={member}
+        profile={profile}
+        denied={state.status === "denied"}
+        viewer={{ uid: user?.uid ?? "", isAdmin: !!me?.isAdmin, isPlatformOwner: isPlatformOwner }}
+        adminsSeeAll={adminsSeeAll}
+        renderFull={({ canModerate, isSelf }) => (
+          <>
+            {former.status === "found" && !rosterMember && <FormerMemberBanner note={former.note} />}
+            <ProfileFull key={uid} member={member} profile={profile} teamId={teamId} isSelf={isSelf} canModerate={canModerate} />
+          </>
+        )}
+      />
+    </div>
   );
 }
 
