@@ -94,7 +94,7 @@ export async function handleSnapshot(request: Request, datasetParam: string, now
     const open = (force: boolean) =>
       Promise.all(
         parts.map((p) =>
-          getPart({ program, dataset, name: p.name, scope: p.scope === "team" ? (teamId as string) : "*", ttlSeconds: settings.ttlSeconds[dataset], refresh, force, build: p.build, now: nowMs })
+          getPart({ program, dataset, name: p.name, scope: p.scope === "team" ? (teamId as string) : "*", ttlSeconds: p.ttlSeconds ?? settings.ttlSeconds[dataset], refresh, force, build: p.build, now: nowMs })
         )
       );
     let results: PartResult[] = await open(false);

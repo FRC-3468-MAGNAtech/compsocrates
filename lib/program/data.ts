@@ -96,7 +96,12 @@ export type ProgramData = {
   scoutEntries: {
     /** Every entry of the team, all events and sources. */
     subscribeTeam(teamId: string, onData: (entries: ScoutEntry[]) => void, onError: DataError): Unsubscribe;
-    save(teamId: string, uid: string, input: SaveEntryInput): Promise<void>;
+    /** Resolves with the new entry's id (a program may resolve with nothing; then its own new entries are not laid over a snapshot). */
+    save(teamId: string, uid: string, input: SaveEntryInput): Promise<string | void>;
+    /** T-240 (b): one entry by id, or null (a list served from the entries snapshot reads what this device just wrote). Absent: the snapshot is not used for this program. */
+    getOne?(id: string): Promise<ScoutEntry | null>;
+    /** T-240 (b): the entries snapshot's raw `{ id, data }` rows converted with the same converter the program's own read uses. Absent: the snapshot is not used. */
+    snapshotRows?(rows: readonly { id: string; data: Record<string, unknown> }[]): ScoutEntry[];
     /** Applies an app-shaped patch to a stored entry (admins only, by the rules). */
     update(id: string, patch: Partial<ScoutEntry>): Promise<void>;
     delete(id: string): Promise<void>;

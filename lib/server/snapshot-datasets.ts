@@ -9,7 +9,7 @@ import { readMembership } from "@/lib/memberships/model";
 import { membershipToMember } from "@/lib/memberships/roster-member";
 import { readServerRoster } from "@/lib/server/team-roster";
 import type { TeamMember } from "@/lib/team-members";
-import type { SnapshotDataset } from "@/lib/snapshot/model";
+import { LEGACY_TTL_SECONDS, type SnapshotDataset } from "@/lib/snapshot/model";
 
 /**
  * What each snapshot dataset reads and how, per program (read reduction 2a). The ONE place the server maps a program id to its collections, queries and mappers (the
@@ -20,6 +20,8 @@ import type { SnapshotDataset } from "@/lib/snapshot/model";
  *    server roster seam, in the same order the browser merged them.
  *  - LIBRARY (shared parts): the published library matches as raw `{ id, data }` documents, converted by the browser with the same converter it always used. A program
  *    whose library also holds a team's own hand-made matches gets a second, team-keyed part.
+ *  - ENTRIES (T-240 (b)): the team's scouting entries as raw documents (`teamId ==`), plus, for a program whose old rows can lack a team (`entries.legacy`), a second part
+ *    with those rows, found the way the browser found them, kept 6 hours. FLAGS: the team's flag-state documents, for a program that keeps them apart from the entries.
  */
 type Where = [field: string, value: string | boolean];
 
@@ -31,21 +33,34 @@ type ProgramSnapshotSpec = {
     /** Equality filters of the team's own documents (`teamField == the caller's team`), or null when the program has none. */
     own: { filters: Where[]; teamField: string } | null;
   };
+  entries: {
+    /** The program's entry collection (read through `programPath`, `teamId ==`). */
+    collection: string;
+    /** Old rows with an empty `teamId` exist and are found through the roster's `scoutId` / `scoutName` (the browser's `loadLegacyRows`). */
+    legacy: boolean;
+  };
+  /** The program's separate flag-state collection (`teamId ==`), or null when flags live on the entries themselves. */
+  flags: string | null;
 };
 
 const rootSpec: ProgramSnapshotSpec = {
   mapMember: (uid, data) => csUserToMember(uid, data as CsUserDoc),
   library: { shared: [["published", true]], own: null },
+  entries: { collection: "scouting", legacy: true },
+  flags: "scoutingFlagStates",
 };
 
 const namespacedSpec: ProgramSnapshotSpec = {
   mapMember: (uid, data) => ftcUserToMember(uid, data as FtcUserDoc),
   library: { shared: [["published", true], ["origin", "api"]], own: { filters: [["published", true]], teamField: "teamId" } },
+  entries: { collection: "scoutEntries", legacy: false },
+  flags: null,
 };
 
 export const snapshotSpec = (program: ProgramId): ProgramSnapshotSpec => (program === DEFAULT_PROGRAM ? rootSpec : namespacedSpec);
 
-export type DatasetPart = { name: string; scope: "team" | "program"; build: () => Promise<unknown[]> };
+/** `ttlSeconds` overrides the dataset's TTL for this part (the historical legacy rows). */
+export type DatasetPart = { name: string; scope: "team" | "program"; ttlSeconds?: number; build: () => Promise<unknown[]> };
 
 /** The roster of a team: users first, then memberships of people whose user document points elsewhere (the browser's `mergeMembers` order). */
 function rosterPart(db: Firestore, program: ProgramId, teamId: string): DatasetPart {
@@ -102,10 +117,73 @@ function sessionsPart(db: Firestore, program: ProgramId, teamId: string): Datase
   };
 }
 
-/** The parts of a dataset for an authorized team, in the order their rows are concatenated. Only the implemented datasets have parts. */
+/** Firestore's `in` takes at most 30 values. */
+const IN_LIMIT = 30;
+
+function chunked<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+const teamDocs = async (db: Firestore, program: ProgramId, name: string, teamId: string): Promise<unknown[]> => {
+  const snap = await db.collection(programPath(program, name)).where("teamId", "==", teamId).get();
+  return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+};
+
+/**
+ * The team's old entry rows saved with an empty `teamId` (T-240 (b)): exactly what the browser's `loadLegacyRows` (`lib/scout-entries.ts`) finds, read on the server once
+ * per 6 hours for the whole team instead of by every device. The roster is the same seam (users pointing at the team, then memberships while that switch is on); its
+ * uids go into `scoutId in` and its names (a user's `displayName`, a membership's name) into `scoutName in`, 30 per query; a row stamped with any team is not kept.
+ */
+async function legacyEntryRows(db: Firestore, program: ProgramId, collectionName: string, teamId: string): Promise<unknown[]> {
+  const roster = await readServerRoster(db, program, teamId);
+  const uids: string[] = [];
+  const names = new Set<string>();
+  for (const row of roster) {
+    uids.push(row.uid);
+    if (row.source === "user") {
+      const name = typeof row.data.displayName === "string" ? row.data.displayName.trim() : "";
+      if (name) names.add(name);
+    } else {
+      const membership = readMembership(row.data);
+      const name = membership ? membershipToMember(membership).name.trim() : "";
+      if (name) names.add(name);
+    }
+  }
+  const coll = db.collection(programPath(program, collectionName));
+  const snaps = await Promise.all([
+    ...chunked(uids, IN_LIMIT).map((ids) => coll.where("scoutId", "in", ids).get()),
+    ...chunked([...names], IN_LIMIT).map((list) => coll.where("scoutName", "in", list).get()),
+  ]);
+  const byId = new Map<string, unknown>();
+  for (const snap of snaps) {
+    for (const d of snap.docs) {
+      const stamped = d.data().teamId;
+      // the browser's `str(teamId).trim() === ""`: missing, null or blank is unstamped; any other value names a team
+      if ((stamped === undefined || stamped === null ? "" : String(stamped).trim()) === "" && !byId.has(d.id)) byId.set(d.id, { id: d.id, data: d.data() });
+    }
+  }
+  return [...byId.values()];
+}
+
+/** The team's entries: the stamped rows (dataset TTL), then the program's old unstamped rows (6 hours). The browser joins them by id (the two never overlap). */
+function entriesParts(db: Firestore, program: ProgramId, teamId: string): DatasetPart[] {
+  const spec = snapshotSpec(program).entries;
+  const parts: DatasetPart[] = [{ name: "entries", scope: "team", build: () => teamDocs(db, program, spec.collection, teamId) }];
+  if (spec.legacy) parts.push({ name: "entries-legacy", scope: "team", ttlSeconds: LEGACY_TTL_SECONDS, build: () => legacyEntryRows(db, program, spec.collection, teamId) });
+  return parts;
+}
+
+/** The parts of a dataset for an authorized team, in the order their rows are concatenated. Only the implemented datasets have parts; a program with no flag-state collection has no `flags`. */
 export function datasetParts(db: Firestore, dataset: SnapshotDataset, program: ProgramId, teamId: string): DatasetPart[] | null {
   if (dataset === "roster") return [rosterPart(db, program, teamId)];
   if (dataset === "library") return libraryParts(db, program, teamId);
   if (dataset === "sessions") return [sessionsPart(db, program, teamId)];
+  if (dataset === "entries") return entriesParts(db, program, teamId);
+  if (dataset === "flags") {
+    const flags = snapshotSpec(program).flags;
+    return flags ? [{ name: "flags", scope: "team", build: () => teamDocs(db, program, flags, teamId) }] : null;
+  }
   return null;
 }

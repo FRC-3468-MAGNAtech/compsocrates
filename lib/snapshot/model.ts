@@ -8,7 +8,7 @@ export const SNAPSHOT_DATASETS = ["roster", "library", "flags", "sessions", "ent
 export type SnapshotDataset = (typeof SNAPSHOT_DATASETS)[number];
 
 /** The datasets this build can serve. The others are named (their flags exist) but answer 404 `snapshot_not_available` until their phase ships. */
-export const IMPLEMENTED_DATASETS: readonly SnapshotDataset[] = ["roster", "library", "sessions"];
+export const IMPLEMENTED_DATASETS: readonly SnapshotDataset[] = ["roster", "library", "sessions", "flags", "entries"];
 
 export const isSnapshotDataset = (value: unknown): value is SnapshotDataset => typeof value === "string" && (SNAPSHOT_DATASETS as readonly string[]).includes(value);
 
@@ -24,7 +24,8 @@ export const DATASET_FLAG: Record<SnapshotDataset, string> = {
 };
 
 /** Code defaults, in seconds. `snapshotTtl` (an owner-tunable map) overrides them within the bounds below, with no deploy. */
-export const DEFAULT_TTL_SECONDS: Record<SnapshotDataset, number> = { roster: 120, library: 900, flags: 600, sessions: 1800, entries: 600 };
+// entries: 1,800 s, not 600 (T-240 (b)): a rebuild reads the whole team collection, and 600 s would cost a 1,300-entry team about 62,000 server reads a day.
+export const DEFAULT_TTL_SECONDS: Record<SnapshotDataset, number> = { roster: 120, library: 900, flags: 600, sessions: 1800, entries: 1800 };
 /** The legacy halves of the entry and session datasets (a later phase) are historical: they live far longer than the fresh half. */
 export const LEGACY_TTL_SECONDS = 21_600;
 export const TTL_MIN_SECONDS = 30;

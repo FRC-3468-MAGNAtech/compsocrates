@@ -19,13 +19,13 @@ const h = vi.hoisted(() => {
       return snapOf(path);
     },
   });
-  const query = (collectionPath: string, filters: [string, unknown][]): Record<string, unknown> => ({
+  const query = (collectionPath: string, filters: [string, string, unknown][]): Record<string, unknown> => ({
     firestore: {},
-    where: (field: string, _op: string, value: unknown) => query(collectionPath, [...filters, [field, value]]),
+    where: (field: string, op: string, value: unknown) => query(collectionPath, [...filters, [field, op, value]]),
     get: async () => {
       if (state.failBuild && !collectionPath.endsWith("users") ) throw state.failBuild;
       state.buildQueries += 1;
-      const rows = [...docs.keys()].filter((p) => p.startsWith(collectionPath + "/") && p.split("/").length === collectionPath.split("/").length + 1).filter((p) => filters.every(([f, v]) => docs.get(p)?.[f] === v));
+      const rows = [...docs.keys()].filter((p) => p.startsWith(collectionPath + "/") && p.split("/").length === collectionPath.split("/").length + 1).filter((p) => filters.every(([f, op, v]) => (op === "in" ? (v as unknown[]).includes(docs.get(p)?.[f]) : docs.get(p)?.[f] === v)));
       for (const p of rows) count(p);
       return { docs: rows.map(snapOf), size: rows.length };
     },
@@ -104,12 +104,13 @@ describe("authorization", () => {
   it("a bad token: 401", async () => {
     expect((await call("roster", "bad")).status).toBe(401);
   });
-  it("an unknown dataset is 404, an unbuilt one (entries) is 404 `snapshot_not_available` even with its flags on", async () => {
+  it("an unknown dataset is 404; entries with the master switch off is 404 `snapshot_disabled`", async () => {
     expect((await call("nope", "a1")).status).toBe(404);
-    settings({ snapshotEntries: true });
+    h.docs.set("appSettings/global", { snapshotEntries: true });
+    invalidateAppSettingsCache();
     const r = await call("entries", "a1");
     expect(r.status).toBe(404);
-    expect(r.body.code).toBe("snapshot_not_available");
+    expect(r.body.code).toBe("snapshot_disabled");
   });
   it("the program is required and must be a program", async () => {
     expect((await call("roster", "a1", "chunk=0")).body.code).toBe("program_required");
@@ -635,5 +636,87 @@ describe("the sessions dataset (2b)", () => {
     }
     const other = await call("sessions", "f1", "program=ftc");
     expect(ftcDocsToPracticeSessions(other.body.rows)).toEqual(ftcDocsToPracticeSessions([{ id: "PS-FTC111", data: h.docs.get("programs/ftc/practiceSessions/PS-FTC111") as Record<string, unknown> }]));
+  });
+});
+
+// T-240 (b): the entries dataset (the team's stamped rows, plus the default program's old rows with an empty `teamId`, kept 6 hours) and the flags dataset.
+describe("the entries and flags datasets (T-240 (b))", () => {
+  const ON_ENTRIES = { snapshotEntries: true, snapshotFlags: true };
+  const seedEntries = () => {
+    h.docs.set("scouting/s1", { teamId: "TA", scoutId: "a1", scoutName: "Ana A", matchKey: "qm1", createdAt: ts(1_700_000_000_000) });
+    h.docs.set("scouting/s2", { teamId: "TA", scoutId: "a2", scoutName: "Al A", matchKey: "qm2" });
+    h.docs.set("scouting/old-id", { teamId: "", scoutId: "a1", scoutName: "Someone", matchKey: "qm3" });
+    h.docs.set("scouting/old-name", { scoutId: "", scoutName: "Al A", matchKey: "qm4" });
+    h.docs.set("scouting/foreign", { teamId: "TB", scoutId: "a1", scoutName: "Ana A", matchKey: "qm5" });
+    h.docs.set("scouting/b-own", { teamId: "TB", scoutId: "b1", scoutName: "Bo B", matchKey: "qm6" });
+    h.docs.set("scoutingFlagStates/scoutingEntry:s1", { teamId: "TA", entityType: "scoutingEntry", entityId: "s1", manualFlagged: true });
+    h.docs.set("scoutingFlagStates/scoutingEntry:b-own", { teamId: "TB", entityType: "scoutingEntry", entityId: "b-own", manualFlagged: true });
+    h.docs.set("programs/ftc/users/f1", { teamId: "FA", displayName: "Fay F" });
+    h.docs.set("programs/ftc/scoutEntries/e1", { teamId: "FA", uid: "f1", matchNumber: 3 });
+    h.docs.set("programs/ftc/scoutEntries/e2", { teamId: "FB", uid: "g1", matchNumber: 4 });
+  };
+  const ids = (r: Out) => (r.body.rows as { id: string }[]).map((x) => x.id);
+  /** Every chunk of the answer, as the browser joins them (each part is its own chunk). */
+  const whole = async (dataset: string, uid: string, program = "frc", at = T0) => {
+    const first = await call(dataset, uid, `program=${program}&chunk=0`, at);
+    const rows = [...(first.body.rows ?? [])];
+    for (let i = 1; i < (first.body.chunks ?? 1); i += 1) rows.push(...(await call(dataset, uid, `program=${program}&chunk=${i}`, at)).body.rows);
+    return { first, rows: rows as { id: string; data: Record<string, unknown> }[] };
+  };
+
+  it("is off until snapshotEntries is on; then the caller's team's rows, then its legacy rows found by scoutId and by name, never another team's", async () => {
+    seedEntries();
+    expect((await call("entries", "a1")).status).toBe(404);
+    settings(ON_ENTRIES);
+    const { first, rows } = await whole("entries", "a1");
+    expect(first.status).toBe(200);
+    expect(first.body.teamId).toBe("TA");
+    expect(first.body.chunks).toBe(2); // the stamped part, then the legacy part
+    const got = rows.map((x) => x.id);
+    expect(got.slice(0, 2).sort()).toEqual(["s1", "s2"]);
+    expect(got.slice(2).sort()).toEqual(["old-id", "old-name"]);
+    expect(got).not.toContain("foreign");
+    expect(got).not.toContain("b-own");
+    expect(rows.find((x) => x.id === "s1")?.data.createdAt).toBe(1_700_000_000_000);
+  });
+
+  it("the legacy part is kept 6 hours while the stamped part follows the entries TTL (30 minutes)", async () => {
+    seedEntries();
+    settings(ON_ENTRIES);
+    await whole("entries", "a1", "frc", T0);
+    h.state.reads = {};
+    await whole("entries", "a1", "frc", T0 + 31 * 60_000);
+    expect(h.state.reads.scouting).toBe(2); // only the two stamped rows were read again; the legacy queries did not run
+    expect(usersRead()).toBe(2); // the caller's own user document (the team pointer) once per chunk request, never the roster
+  });
+
+  it("the other program reads its own entry collection and has no legacy part and no flags dataset", async () => {
+    seedEntries();
+    settings(ON_ENTRIES);
+    const r = await call("entries", "f1", "program=ftc");
+    expect(r.status).toBe(200);
+    expect(ids(r)).toEqual(["e1"]);
+    const flags = await call("flags", "f1", "program=ftc");
+    expect(flags.status).toBe(404);
+    expect(flags.body.code).toBe("snapshot_not_available");
+  });
+
+  it("the flags dataset is the caller's team's flag-state documents", async () => {
+    seedEntries();
+    expect((await call("flags", "a1")).status).toBe(404);
+    settings(ON_ENTRIES);
+    const r = await call("flags", "a1");
+    expect(r.status).toBe(200);
+    expect(ids(r)).toEqual(["scoutingEntry:s1"]);
+  });
+
+  it("a person with no team gets 403 `no_team`; a failed build says so, never an empty list", async () => {
+    seedEntries();
+    settings(ON_ENTRIES);
+    expect((await call("entries", "nobody")).status).toBe(403);
+    h.state.failBuild = new Error("boom");
+    const r = await call("entries", "a2");
+    expect(r.status).toBeGreaterThanOrEqual(500);
+    expect(r.body.ok).toBe(false);
   });
 });

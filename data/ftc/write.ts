@@ -53,9 +53,10 @@ async function reported<T>(context: string, path: string, write: () => Promise<T
 }
 
 /** Saves a new Match Scout entry as `uid`, for `teamId`. Offline, the write waits in Firestore's queue and this stays pending, as it does for every save. */
-export async function saveScoutEntry(teamId: string, uid: string, input: SaveEntryInput): Promise<void> {
+export async function saveScoutEntry(teamId: string, uid: string, input: SaveEntryInput): Promise<string> {
   try {
-    await addDoc(programCollection(db, PROGRAM, SCOUT_ENTRIES), ftcScoutEntryDoc(teamId, uid, input, serverTimestamp));
+    const ref = await addDoc(programCollection(db, PROGRAM, SCOUT_ENTRIES), ftcScoutEntryDoc(teamId, uid, input, serverTimestamp));
+    return ref.id;
   } catch (err) {
     reportFirestoreError("Couldn't save the scout entry", err, programPath(PROGRAM, SCOUT_ENTRIES));
     throw err;

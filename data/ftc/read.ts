@@ -44,7 +44,7 @@ import type { TeamDoc } from "@/lib/team";
 import type { TeamMember } from "@/lib/team-members";
 import { ftcDocsToFormEntries } from "@/data/ftc/form-entries";
 import { ftcDocsToFormDocs, ftcDocToFormDoc, ftcDocToFormVersion } from "@/data/ftc/forms";
-import { ftcDocsToScoutEntries, isEventEntry, type FtcRawRow } from "@/data/ftc/scouting";
+import { ftcDocsToScoutEntries, ftcDocToScoutEntry, isEventEntry, type FtcRawRow } from "@/data/ftc/scouting";
 import { ftcTeamToTeamDoc } from "@/data/ftc/teams";
 import { ftcUserToMember, ftcUserToProfile } from "@/data/ftc/users";
 import { ftcDocsToAttendance } from "@/data/ftc/attendance";
@@ -135,6 +135,11 @@ function watchOne<T>(context: string, ref: DocumentReference, convert: (id: stri
 /** Every entry of the team (all sources, all events). Team-wide on purpose: scout accuracy and stats are never filtered by event. */
 export function getScoutEntries(teamId: string): Promise<ScoutEntry[]> {
   return readRows("Couldn't load scout entries", teamQuery(SCOUT_ENTRIES, teamId), ftcDocsToScoutEntries);
+}
+
+/** One entry by id, or null when it no longer exists (T-240 (b): a list served from a snapshot reads the entries this device just wrote). */
+export function getScoutEntry(id: string): Promise<ScoutEntry | null> {
+  return readOne("Couldn't load the scout entry", programDoc(db, PROGRAM, SCOUT_ENTRIES, id), ftcDocToScoutEntry);
 }
 
 /** "event"-sourced entries for one event only: practice-session rows can carry the same event code and must not mix into event analytics. */

@@ -24,7 +24,7 @@ describe("snapshot settings (appSettings/global)", () => {
     const s = parseSnapshotSettings(undefined);
     expect(s.master).toBe(false);
     expect(Object.values(s.datasets).every((on) => on === false)).toBe(true);
-    expect(s.ttlSeconds).toEqual({ roster: 120, library: 900, flags: 600, sessions: 1800, entries: 600 });
+    expect(s.ttlSeconds).toEqual({ roster: 120, library: 900, flags: 600, sessions: 1800, entries: 1800 });
     expect(publicSnapshotFlags(s)).toEqual({ roster: false, library: false, flags: false, sessions: false, entries: false });
   });
 
@@ -39,10 +39,12 @@ describe("snapshot settings (appSettings/global)", () => {
     expect(only({ snapshotRoutesEnabled: true })).toMatchObject({ roster: false, library: false });
     expect(only({ snapshotRoutesEnabled: true, snapshotRoster: true })).toMatchObject({ roster: true, library: false });
     expect(only({ snapshotRoutesEnabled: true, snapshotRoster: true, snapshotLibrary: true })).toMatchObject({ roster: true, library: true });
-    // sessions are built (2b); entries and flags are not yet: their switches do nothing
+    // sessions (2b), flags and entries (T-240 (b)) are built: each follows its own switch
     expect(only({ snapshotRoutesEnabled: true, snapshotSessions: true })).toMatchObject({ sessions: true });
     expect(only({ snapshotRoutesEnabled: true, snapshotSessions: false })).toMatchObject({ sessions: false });
-    expect(only({ snapshotRoutesEnabled: true, snapshotEntries: true, snapshotFlags: true })).toMatchObject({ entries: false, flags: false });
+    expect(only({ snapshotRoutesEnabled: true, snapshotEntries: true, snapshotFlags: true })).toMatchObject({ entries: true, flags: true });
+    expect(only({ snapshotRoutesEnabled: true, snapshotEntries: true })).toMatchObject({ entries: true, flags: false });
+    expect(only({ snapshotEntries: true, snapshotFlags: true })).toMatchObject({ entries: false, flags: false });
     expect(datasetEnabled(parseSnapshotSettings({ snapshotRoutesEnabled: false, snapshotRoster: true }), "roster")).toBe(false);
   });
 

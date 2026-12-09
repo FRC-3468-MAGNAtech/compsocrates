@@ -14,9 +14,10 @@ import { readFtcBackup } from "@/data/ftc/backup";
 import { fetchFtcSchedule } from "@/lib/ftc/library-import";
 import { ftcDocsToLibraryMatches } from "@/lib/ftc/library";
 import { ftcDocsToPracticeSessions } from "@/lib/ftc/practice";
+import { ftcDocsToScoutEntries } from "@/data/ftc/scouting";
 import { lookupTeamName } from "@/lib/ftc/team-lookup-client";
 import { approveJoinRequest, denyJoinRequest, subscribePendingJoinRequests } from "@/data/ftc/join-requests";
-import { getFormVersion, getScoutEntriesForEvent, getScoutEntriesForSession, getTeamMatchAssignments, subscribeAssignments, subscribeFormDocs, subscribeFormEntries, subscribePickList, subscribeTeamAssignments, subscribeTeamAttendance, subscribeTeamDoc, subscribeTeamMembers, subscribeTeamScoutEntries, subscribeUserProfile } from "@/data/ftc/read";
+import { getFormVersion, getScoutEntriesForEvent, getScoutEntriesForSession, getScoutEntry, getTeamMatchAssignments, subscribeAssignments, subscribeFormDocs, subscribeFormEntries, subscribePickList, subscribeTeamAssignments, subscribeTeamAttendance, subscribeTeamDoc, subscribeTeamMembers, subscribeTeamScoutEntries, subscribeUserProfile } from "@/data/ftc/read";
 import {
   adminUpdateFormEntry,
   deleteFormEntry,
@@ -58,7 +59,7 @@ export const FTC_SEASONS: readonly ProgramSeason[] = FTC_GAME_ID_LIST.map((id) =
 export const ftcProgramData: ProgramData = {
   profile: { subscribe: subscribeUserProfile, update: updateUserProfile, updateFields: updateUserFields },
   team: { subscribe: subscribeTeamDoc, setActiveEvents, setArchivedEvents, setManualEventTeams, setFormSubmissionSettings, setAllowMemberRoleChoice, setAccountName, saveAccountTeams, lookupTeamName, setActiveForm },
-  scoutEntries: { subscribeTeam: subscribeTeamScoutEntries, save: saveScoutEntry, update: updateScoutEntry, delete: deleteScoutEntry, getForEvent: getScoutEntriesForEvent, importBatch: importScoutEntries },
+  scoutEntries: { subscribeTeam: subscribeTeamScoutEntries, getOne: getScoutEntry, snapshotRows: ftcDocsToScoutEntries, save: saveScoutEntry, update: updateScoutEntry, delete: deleteScoutEntry, getForEvent: getScoutEntriesForEvent, importBatch: importScoutEntries },
   formEntries: {
     subscribe: (teamId, query, onData, onError) => subscribeFormEntries(teamId, query, onData, onError),
     save: saveFormEntry,
