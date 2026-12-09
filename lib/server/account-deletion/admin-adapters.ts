@@ -3,10 +3,9 @@ import { randomBytes } from "node:crypto";
 import { FieldPath, FieldValue, Timestamp, type Firestore, type Query } from "firebase-admin/firestore";
 import type { Auth } from "firebase-admin/auth";
 import { OPAQUE_ID_PREFIX } from "@/lib/deletion/constants";
-import { deleteAvatarBlobs } from "@/lib/server/avatar-blobs";
 import { platformAuditDoc } from "@/lib/server/audit";
 import { getMembershipsEnabled } from "@/lib/server/team-settings";
-import type { AuthPort, BlobPort, DeletionStore, Deps, StoreOp, StoredDoc } from "./ports";
+import type { AuthPort, DeletionStore, Deps, StoreOp, StoredDoc } from "./ports";
 
 /** The only file of the deletion job that touches the Admin SDK. */
 export function adminStore(db: Firestore): DeletionStore {
@@ -85,11 +84,10 @@ export function adminAuthPort(auth: Auth): AuthPort {
   };
 }
 
-export const blobPort: BlobPort = { deleteAvatars: (uid) => deleteAvatarBlobs(uid) };
 
 /** 128 random bits. Not derived from anything, never stored anywhere except the job document that is deleted with the job. */
 export const newOpaqueId = (): string => `${OPAQUE_ID_PREFIX}${randomBytes(16).toString("hex")}`;
 
 export function adminDeps(db: Firestore, auth: Auth): Deps {
-  return { store: adminStore(db), auth: adminAuthPort(auth), blobs: blobPort, now: Date.now, newOpaqueId, membershipsEnabled: () => getMembershipsEnabled(db).catch(() => false), audit: async (action, actor, details) => void (await db.collection("platformAuditLog").add(platformAuditDoc(action, actor, details))) };
+  return { store: adminStore(db), auth: adminAuthPort(auth), now: Date.now, newOpaqueId, membershipsEnabled: () => getMembershipsEnabled(db).catch(() => false), audit: async (action, actor, details) => void (await db.collection("platformAuditLog").add(platformAuditDoc(action, actor, details))) };
 }

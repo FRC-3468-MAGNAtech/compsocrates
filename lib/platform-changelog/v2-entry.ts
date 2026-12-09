@@ -80,7 +80,7 @@ export const V2_ITEMS: readonly V2Item[] = [
   item("fixed", BOTH, `Assignments now show an event's name instead of its code`, "app/(app)/[program]/assignments/page.tsx"),
 
   // --- REMOVED (5) --- (a removed item's proof is the file that shows the current state; the removal itself is proved by absence, see vault/CHANGELOG_V2_RESULTS)
-  item("removed", BOTH, `Profile Pictures: uploads are not available in this release`, "lib/avatar/settings.ts"),
+  item("removed", BOTH, `Profile Pictures: uploading your own photo was removed; pick your initials, your Google picture or a preset`, "lib/avatar/model.ts"),
   item("removed", BOTH, `Team Creation: teams can't be created directly in either program. A new team applies and is approved by the platform owner, and people then join an existing team with its code`, "lib/team-setup.ts"),
   item("removed", BOTH, `Account Settings: Change Email, Delete Account, Leave Team, and Cookie Preferences are not in this release`, "app/(app)/[program]/account/page.tsx"),
   item("removed", BOTH, `Admin Panel: the Blue Alliance key page and the Default Dashboard, Simulated Date/Time, and Owner User Management cards are gone`),

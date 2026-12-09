@@ -15,15 +15,6 @@ export async function getAdminsSeeAllProfiles(db: Firestore): Promise<boolean> {
   return snap.data()?.adminsSeeAllProfiles !== false;
 }
 
-/**
- * appSettings/global.avatarUploadsEnabled (additive, Session 8): the platform owner's switch for profile picture uploads. Missing means OFF: uploads are allowed only when
- * the field is explicitly `true` (beta release decision; the owner sets it by hand). Pictures already uploaded keep showing either way.
- */
-export async function getAvatarUploadsEnabled(db: Firestore): Promise<boolean> {
-  const snap = await db.doc(APP_SETTINGS_PATH).get();
-  return snap.data()?.avatarUploadsEnabled === true;
-}
-
 /** A random uppercase join code (the `teams/{CODE}` doc id). Collisions are checked by the caller (`pickFreeTeamCode`). */
 export function randomJoinCode(length = 6): string {
   return generateTeamCode(Math.random, length);
@@ -76,7 +67,6 @@ export async function getPublicSettings(db: Firestore, nowMs: number = Date.now(
   return {
     teamCreationEnabled: data.teamCreationEnabled === true,
     adminsSeeAllProfiles: data.adminsSeeAllProfiles !== false,
-    avatarUploadsEnabled: data.avatarUploadsEnabled === true,
     membershipsEnabled: data.membershipsEnabled === true,
     accountDeletionEnabled: data.accountDeletionEnabled === true,
     readMeterEnabled: data.readMeterEnabled === true,

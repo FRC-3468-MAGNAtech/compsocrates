@@ -8,7 +8,7 @@
  * The members' assigned FTC team ids (`fieldTeamIds`) have no slot on `TeamMember`, so `readMemberFieldTeamIds` returns them.
  */
 import type { UserDoc } from "@/lib/auth";
-import { plainAvatar, withUpload } from "@/lib/avatar/model";
+import { plainAvatar } from "@/lib/avatar/model";
 import type { AvatarChoice } from "@/lib/profile/config";
 import { parseAvatar } from "@/lib/profile/model";
 import { isRoleId, normalizeLegacyRole, sortRolesCanonical, type RoleId } from "@/lib/roles";
@@ -93,13 +93,13 @@ export function ftcUserToProfile(uid: string, doc: FtcUserDoc): UserDoc {
     ...(glassLayerLevel !== null ? { glassLayerLevel } : {}),
     ...(workspaceFormWidth !== null ? { workspaceFormWidth } : {}),
     ...(workspacePhoneSplit !== null ? { workspacePhoneSplit } : {}),
-    ...avatarField(uid, doc),
+    ...avatarField(doc),
   };
 }
 
-/** The stored avatar choice with the account's uploaded picture attached when it has one (Session 8; the stored `avatar` field itself is unchanged). */
-function avatarField(uid: string, doc: FtcUserDoc): { avatar?: AvatarChoice } {
-  const avatar = withUpload(doc.avatar ? parseAvatar(doc.avatar) : undefined, uid, doc);
+/** The stored avatar choice (T-024: no uploaded pictures). */
+function avatarField(doc: FtcUserDoc): { avatar?: AvatarChoice } {
+  const avatar = doc.avatar ? parseAvatar(doc.avatar) : undefined;
   return avatar ? { avatar } : {};
 }
 
@@ -116,7 +116,7 @@ export function ftcUserToMember(uid: string, doc: FtcUserDoc): TeamMember {
     secondaryRoles: profile.secondaryRoles,
     isAdmin: profile.isAdmin,
     isOwner: profile.isOwner,
-    ...avatarField(uid, doc),
+    ...avatarField(doc),
     ...(joinedAtMs ? { joinedAtMs } : {}),
     ...(assignedTeamIds && assignedTeamIds.length > 0 ? { assignedTeamIds } : {}),
   };

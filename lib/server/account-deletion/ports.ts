@@ -36,15 +36,9 @@ export interface AuthPort {
   deleteUser(uid: string): Promise<void>;
 }
 
-export interface BlobPort {
-  /** Every avatar blob of the person (the helper lists the prefix, so stray files go too). Returns how many were removed. */
-  deleteAvatars(uid: string): Promise<number>;
-}
-
 export type Deps = {
   store: DeletionStore;
   auth: AuthPort;
-  blobs: BlobPort;
   now: () => number;
   /** 128 random bits as `deleted-<32 hex>`; never derived from the uid or any key. */
   newOpaqueId: () => string;

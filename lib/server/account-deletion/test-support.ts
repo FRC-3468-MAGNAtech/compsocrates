@@ -1,4 +1,4 @@
-import type { AuthPort, AuthRecord, BlobPort, Data, DeletionStore, Deps, StoreOp, StoredDoc, StoreQuery } from "./ports";
+import type { AuthPort, AuthRecord, Data, DeletionStore, Deps, StoreOp, StoredDoc, StoreQuery } from "./ports";
 
 /**
  * In-memory stand-ins for the deletion job's three doors (tests only). The store is faithful where the job depends on it: equality and array-contains on dotted
@@ -165,29 +165,14 @@ export class FakeAuth implements AuthPort {
   }
 }
 
-export class FakeBlobs implements BlobPort {
-  removed: string[] = [];
-  failTimes = 0;
-  async deleteAvatars(uid: string) {
-    if (this.failTimes > 0) {
-      this.failTimes -= 1;
-      throw new Error("injected blob failure");
-    }
-    this.removed.push(uid);
-    return 1;
-  }
-}
-
 export type AuditCall = { action: string; actor: { uid: string; name: string }; details: Record<string, unknown> };
 
-export function makeDeps(parts: { store: FakeStore; auth: FakeAuth; blobs?: FakeBlobs; nowMs?: () => number; memberships?: boolean }): Deps & { blobs: FakeBlobs; audits: AuditCall[] } {
+export function makeDeps(parts: { store: FakeStore; auth: FakeAuth; nowMs?: () => number; memberships?: boolean }): Deps & { audits: AuditCall[] } {
   const audits: AuditCall[] = [];
   let n = 0;
-  const blobs = parts.blobs ?? new FakeBlobs();
   return {
     store: parts.store,
     auth: parts.auth,
-    blobs,
     now: parts.nowMs ?? (() => 1_700_000_000_000),
     newOpaqueId: () => `deleted-${(0x1000 + n++).toString(16).padStart(32, "0")}`,
     membershipsEnabled: async () => parts.memberships ?? true,

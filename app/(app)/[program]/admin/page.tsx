@@ -33,7 +33,6 @@ import { SidebarPanel } from "@/components/admin/sidebar-panel";
 import { AchievementsPanel } from "@/components/admin/achievements-panel";
 import { RecapAwardsHost } from "@/components/recap/recap-awards-host";
 import { AdminsSeeProfilesSetting } from "@/components/admin/admins-see-profiles-setting";
-import { AvatarUploadsSetting } from "@/components/admin/avatar-uploads-setting";
 import { PlatformChangelogPanel } from "@/components/admin/platform-changelog-panel";
 import { PlatformCreditsPanel } from "@/components/admin/platform-credits-panel";
 import { ReadUsagePanel } from "@/components/admin/read-usage-panel";
@@ -168,7 +167,6 @@ export default function AdminPanelPage() {
           </div>
           {teamCreationError && <p className="text-sm text-red-400">{teamCreationError}</p>}
           <AdminsSeeProfilesSetting />
-          <AvatarUploadsSetting />
         </GlassPanel>
       )}
 

@@ -284,25 +284,25 @@ describe("GET /api/public/config", () => {
     return (await publicConfig()).json();
   };
 
-  it("a missing document means creation OFF, avatar uploads OFF and admins-see-profiles ON, and the read writes nothing", async () => {
+  it("a missing document means creation OFF and admins-see-profiles ON, and the read writes nothing", async () => {
     await settingsRef().delete();
     const body = await freshConfig();
-    expect(body).toMatchObject({ teamCreationEnabled: false, avatarUploadsEnabled: false, adminsSeeAllProfiles: true });
+    expect(body).toMatchObject({ teamCreationEnabled: false, adminsSeeAllProfiles: true });
     expect((await settingsRef().get()).exists).toBe(false);
   });
 
   it("a document without the fields means the same, and the read leaves it exactly as it was", async () => {
     await settingsRef().set({ somethingElse: 1 });
     const body = await freshConfig();
-    expect(body).toMatchObject({ teamCreationEnabled: false, avatarUploadsEnabled: false, adminsSeeAllProfiles: true });
+    expect(body).toMatchObject({ teamCreationEnabled: false, adminsSeeAllProfiles: true });
     expect((await settingsRef().get()).data()).toEqual({ somethingElse: 1 });
   });
 
   it("creation and uploads are on only when the field is explicitly true", async () => {
-    await settingsRef().set({ teamCreationEnabled: true, avatarUploadsEnabled: true, adminsSeeAllProfiles: false });
-    expect(await freshConfig()).toMatchObject({ teamCreationEnabled: true, avatarUploadsEnabled: true, adminsSeeAllProfiles: false });
-    await settingsRef().set({ teamCreationEnabled: "yes", avatarUploadsEnabled: 1 });
-    expect(await freshConfig()).toMatchObject({ teamCreationEnabled: false, avatarUploadsEnabled: false });
+    await settingsRef().set({ teamCreationEnabled: true, adminsSeeAllProfiles: false });
+    expect(await freshConfig()).toMatchObject({ teamCreationEnabled: true, adminsSeeAllProfiles: false });
+    await settingsRef().set({ teamCreationEnabled: "yes" });
+    expect(await freshConfig()).toMatchObject({ teamCreationEnabled: false });
   });
 
   it("serves a document change from the shared snapshot within 30 s, and an invalidation shows it at once", async () => {

@@ -429,10 +429,10 @@ export async function runDeletion(deps: Deps, uid: string, budget: RunBudget, op
         case "delete":
           await gatherIdentity(run);
           await runEntries(run, isDelete);
-          await save(run, { step: "avatars", passDone: [] });
+          await save(run, { step: "sweep", passDone: [] });
           break;
         case "avatars":
-          await deps.blobs.deleteAvatars(uid);
+          // T-024: uploaded pictures were removed; a job saved at this step before then moves straight on.
           await save(run, { step: "sweep", passDone: [] });
           break;
         case "sweep": {

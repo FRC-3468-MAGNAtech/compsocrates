@@ -4,8 +4,7 @@ import { useState } from "react";
 import { Bot, Cog, Eye, Flame, Leaf, Moon, Rocket, Star, Target, Trophy, Waves, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { initialsOf } from "@/lib/profile/model";
-import { presetById } from "@/lib/profile/config";
-import type { AvatarInput } from "@/lib/avatar/model";
+import { presetById, type AvatarChoice } from "@/lib/profile/config";
 import { useResolvedAvatar } from "@/lib/avatar/use-avatar";
 
 const PRESET_ICONS: Record<string, LucideIcon> = { bot: Bot, cog: Cog, zap: Zap, rocket: Rocket, target: Target, eye: Eye, trophy: Trophy, star: Star, flame: Flame, leaf: Leaf, waves: Waves, moon: Moon };
@@ -20,11 +19,9 @@ const SIZE_CLASSES = {
 
 /**
  * A member's picture, the ONE component for both programs. With no `avatar` it is the initials-on-gradient disc it always was. `lib/avatar/model.ts`
- * `resolveAvatar` decides what else: the uploaded photo (only when it is on our own picture store and in this person's own folder, and this viewer may see this
- * person's profile), else the Google picture or a preset glyph, else the initials. A picture that will not load falls back to the initials. Images load lazily with
+ * `resolveAvatar` decides what else: the Google picture or a preset glyph the person chose, else the initials (T-024: no uploaded photos).
+ * A picture that will not load falls back to the initials. Images load lazily with
  * their size set (no layout shift) and the alt text is the person's name.
- *
- * `hidePhoto` forces the initials-or-choice look for the uploaded photo (the "This profile is private" card).
  */
 export function Avatar({
   name,
@@ -32,25 +29,23 @@ export function Avatar({
   className,
   size = "md",
   avatar,
-  hidePhoto = false,
 }: {
   name: string;
   color?: string;
   className?: string;
   size?: keyof typeof SIZE_CLASSES;
-  avatar?: AvatarInput | null;
-  hidePhoto?: boolean;
+  avatar?: AvatarChoice | null;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const resolved = useResolvedAvatar(avatar, hidePhoto);
+  const resolved = useResolvedAvatar(avatar);
   const sizes = SIZE_CLASSES[size];
   const base = cn("flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold text-white shadow-inner", sizes.box, className);
   const gradient = `linear-gradient(135deg, ${color ?? "var(--color-primary)"}, var(--color-accent))`;
 
-  if ((resolved.kind === "upload" || resolved.kind === "google") && failedUrl !== resolved.url) {
+  if (resolved.kind === "google" && failedUrl !== resolved.url) {
     return (
       <div className={base} data-avatar={resolved.kind} style={{ background: gradient }}>
-        {/* A plain <img>: our own already-resized 512 px picture or a Google-hosted one, so Next's image optimizer has nothing to add. */}
+        {/* A plain <img>: a Google-hosted picture, so Next's image optimizer has nothing to add. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={resolved.url}

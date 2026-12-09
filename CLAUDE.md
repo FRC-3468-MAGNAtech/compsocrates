@@ -47,7 +47,6 @@ TypeScript strict, `@/*` alias, ESLint flat config, no Prettier. Tailwind tokens
 |---|---|
 | `membershipsEnabled` | multi-team memberships, switcher routes, personal mode (deploy the additive rules first) |
 | `accountDeletionEnabled`, `accountDeletionRunBudget` | account deletion routes, dialog, Admin tab; per-run write budget |
-| `avatarUploadsEnabled` | profile picture uploads |
 | `teamCreationEnabled` | accepting team applications |
 | `readMeterEnabled` | the read meter (zero reads and writes while off) |
 | `snapshotRoutesEnabled` + `snapshotRoster`, `snapshotLibrary`, `snapshotFlags`, `snapshotSessions`, `snapshotEntries`; `snapshotTtl` | server-cached dataset routes (roster and library built; others answer 404) |

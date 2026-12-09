@@ -4,7 +4,7 @@ import { programPath } from "@/lib/firebase/paths";
 import { libraryMatchId } from "@/lib/library/ids";
 import { newOpaqueId } from "@/lib/server/account-deletion/admin-adapters";
 import { jobPath, listJobs, parseJob, runDeletion, startDeletion, uidForOpaque } from "@/lib/server/account-deletion/job";
-import { FakeAuth, FakeBlobs, FakeStore, makeDeps } from "@/lib/server/account-deletion/test-support";
+import { FakeAuth, FakeStore, makeDeps } from "@/lib/server/account-deletion/test-support";
 
 // The account deletion job against in-memory stand-ins for Firestore, Auth and Blob. Program ids are data here (a test may use them).
 const UID = "uid-person-1";
@@ -15,14 +15,13 @@ const frc = (name: string) => programPath("frc", name);
 const MATCH_KEY = libraryMatchId("2026wabon", "Qualification", 5);
 const ftc = (name: string) => programPath("ftc", name);
 
-type World = { store: FakeStore; auth: FakeAuth; blobs: FakeBlobs; clock: { now: number }; deps: ReturnType<typeof makeDeps> };
+type World = { store: FakeStore; auth: FakeAuth; clock: { now: number }; deps: ReturnType<typeof makeDeps> };
 
 function world(opts: { memberships?: boolean; extra?: (s: FakeStore) => void } = {}): World {
   const store = new FakeStore();
   const auth = new FakeAuth().addUser({ uid: UID, email: EMAIL, displayName: NAME });
-  const blobs = new FakeBlobs();
   const clock = { now: 1_700_000_000_000 };
-  const deps = makeDeps({ store, auth, blobs, nowMs: () => clock.now, memberships: opts.memberships });
+  const deps = makeDeps({ store, auth, nowMs: () => clock.now, memberships: opts.memberships });
 
   // ---- root program: the person is a plain member of team T1 with another admin; a bystander shares the team.
   store.seed(`${frc("users")}/${UID}`, { email: EMAIL, displayName: NAME, teamId: "T1", role: "match-scout", photoURL: "https://x/y.png", fcmTokens: ["tok1"] });
@@ -64,7 +63,7 @@ function world(opts: { memberships?: boolean; extra?: (s: FakeStore) => void } =
   store.seed(`${ftc("personalPractice")}/${UID}/entries/pe1`, { uid: UID, scoutName: NAME });
   store.seed(`${ftc("practiceSessions")}/fp1`, { uid: UID, scoutName: NAME, teamId: "F1", kind: "solo" });
   opts.extra?.(store);
-  return { store, auth, blobs, clock, deps };
+  return { store, auth, clock, deps };
 }
 
 /** Runs the job to the end, moving the clock past the cooldown whenever it waits. Returns the last result and the number of runs. */
@@ -98,7 +97,6 @@ describe("the happy path", () => {
     expect(last.body).toMatchObject({ ok: true, done: true, status: "finished" });
     expect(w.auth.users.has(UID)).toBe(false);
     expect(w.store.has(jobPath(UID))).toBe(false);
-    expect(w.blobs.removed).toEqual([UID]);
   });
 
   it("leaves no uid, name or email in any document the person's data was in (both programs), and no mapping from the person to the opaque id", async () => {
@@ -393,18 +391,6 @@ describe("idempotency, resume after a crash, and the budget", () => {
     expect(w.auth.users.get(UID)?.disabled).toBe(true);
   });
 
-  it("a blob failure stops at avatars; the next run removes the avatars and finishes", async () => {
-    const w = world();
-    w.blobs.failTimes = 1;
-    await start(w);
-    w.clock.now += COOLDOWN_MS + 1;
-    await expect(runDeletion(w.deps, UID, BIG)).rejects.toThrow("blob");
-    expect(parseJob(w.store.read(jobPath(UID)))?.step).toBe("avatars");
-    const { last } = await finish(w);
-    expect(last.body.done).toBe(true);
-    expect(w.blobs.removed).toEqual([UID]);
-  });
-
   it("a user already gone from Auth is a success at the end (and the audit and job removal still happen)", async () => {
     const w = world();
     await start(w);
@@ -456,6 +442,18 @@ describe("idempotency, resume after a crash, and the budget", () => {
 });
 
 describe("late writes: the sweep must find nothing", () => {
+  /** Runs `fn` each time the job moves into the sweep step (where the avatars step was before T-024): a write just before the sweep. Returns the undo. */
+  const onEnterSweep = (w: World, fn: () => void): (() => void) => {
+    const original = w.store.commit.bind(w.store);
+    w.store.commit = async (ops) => {
+      const before = w.store.read(jobPath(UID))?.step;
+      await original(ops);
+      if (before !== "sweep" && ops.some((op) => op.kind === "set" && op.path === jobPath(UID) && op.data.step === "sweep")) fn();
+    };
+    return () => {
+      w.store.commit = original;
+    };
+  };
   const lateRow = (w: World, n: number) => w.store.seed(`${frc("scouting")}/late${n}`, { scoutId: UID, scoutName: NAME, teamId: "T1", teamNumber: 999 });
 
   it("a row written after the rewrite step sends the job back to rewrite and delete, then it finishes", async () => {
@@ -463,12 +461,10 @@ describe("late writes: the sweep must find nothing", () => {
     await start(w);
     w.clock.now += COOLDOWN_MS + 1;
     let n = 0;
-    // The person's old token writes once, just before the avatars step.
-    const original = w.blobs.deleteAvatars.bind(w.blobs);
-    w.blobs.deleteAvatars = async (uid) => {
+    // The person's old token writes once, just before the sweep.
+    onEnterSweep(w, () => {
       if (n === 0) lateRow(w, n++);
-      return original(uid);
-    };
+    });
     const { last } = await finish(w);
     expect(last.body).toMatchObject({ done: true });
     expect(w.store.read(`${frc("scouting")}/late0`)).toMatchObject({ scoutName: DELETED_ACCOUNT_NAME });
@@ -481,11 +477,7 @@ describe("late writes: the sweep must find nothing", () => {
     await start(w);
     w.clock.now += COOLDOWN_MS + 1;
     let n = 0;
-    const original = w.blobs.deleteAvatars.bind(w.blobs);
-    w.blobs.deleteAvatars = async (uid) => {
-      lateRow(w, n++);
-      return original(uid);
-    };
+    const undo = onEnterSweep(w, () => lateRow(w, n++));
     const { last } = await finish(w);
     expect(last.body).toMatchObject({ done: false, status: "stalled" });
     const job = parseJob(w.store.read(jobPath(UID)))!;
@@ -496,7 +488,7 @@ describe("late writes: the sweep must find nothing", () => {
     expect(w.deps.audits.map((a) => a.action)).toContain("stall-account-deletion");
     // A plain resume does not move a stalled job; the owner's resume (resumeStalled) does, and with the writer gone it finishes.
     expect((await runDeletion(w.deps, UID, BIG)).body.status).toBe("stalled");
-    w.blobs.deleteAvatars = original;
+    undo();
     const done = await runDeletion(w.deps, UID, BIG, { resumeStalled: true });
     expect(done.body.done).toBe(true);
     expect(w.auth.users.has(UID)).toBe(false);
@@ -509,15 +501,13 @@ describe("late writes: the sweep must find nothing", () => {
     await start(w);
     w.clock.now += COOLDOWN_MS + 1;
     let done = false;
-    const original = w.blobs.deleteAvatars.bind(w.blobs);
-    w.blobs.deleteAvatars = async (uid) => {
+    onEnterSweep(w, () => {
       if (!done) {
         done = true;
         w.store.seed(`${frc("memberships")}/T1_${UID}`, { uid: UID, teamId: "T1", name: NAME, status: "active", origin: "pointer", role: "match-scout", roles: null, secondaryRoles: [], isAdmin: false, isOwner: false, fieldTeamIds: null, joinedAt: 5, leftAt: null, endedBy: null, updatedAt: 5 });
         w.store.seed(`${frc("liveMatches")}/${MATCH_KEY}/scouts/${UID}`, { uid: UID, name: NAME, teamId: "T1" });
       }
-      return original(uid);
-    };
+    });
     const { last } = await finish(w);
     expect(last.body.done).toBe(true);
     expect(survivors(w, UID)).toEqual([]);

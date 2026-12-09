@@ -10,7 +10,7 @@ import { CS_DEFAULT_THEME_ID, CS_OWNER_UIDS, isCsOwnerUid } from "@/config/cs";
 import type { CsRecord, CsUserDoc } from "@/data/cs/types";
 import { str, toEpochMs } from "@/data/cs/util";
 import type { UserDoc } from "@/lib/auth";
-import { plainAvatar, withUpload } from "@/lib/avatar/model";
+import { plainAvatar } from "@/lib/avatar/model";
 import type { AvatarChoice } from "@/lib/profile/config";
 import { parseAvatar } from "@/lib/profile/model";
 import { isRoleId, normalizeLegacyRole, sortRolesCanonical, ROLES, type RoleId } from "@/lib/roles";
@@ -112,7 +112,7 @@ export function csUserToProfile(uid: string, doc: CsUserDoc, options: CsUserRead
     ...(typeof record.glassLayerLevel === "number" ? { glassLayerLevel: record.glassLayerLevel } : {}),
     ...(typeof record.workspaceFormWidth === "number" ? { workspaceFormWidth: record.workspaceFormWidth } : {}),
     ...(typeof record.workspacePhoneSplit === "number" ? { workspacePhoneSplit: record.workspacePhoneSplit } : {}),
-    ...avatarField(uid, record),
+    ...avatarField(record),
     ...(typeof doc.bio === "string" ? { bio: doc.bio } : {}),
     ...(typeof doc.photoURL === "string" && doc.photoURL ? { photoURL: doc.photoURL } : {}),
     ...(doc.profileVisibility === "team" || doc.profileVisibility === "public" || doc.profileVisibility === "private" ? { profileVisibility: doc.profileVisibility } : {}),
@@ -123,13 +123,13 @@ export function csUserToProfile(uid: string, doc: CsUserDoc, options: CsUserRead
   return profile;
 }
 
-/** The stored avatar choice with the account's uploaded picture attached when it has one (Session 8; the stored `avatar` field itself is unchanged). */
-function avatarOf(uid: string, record: CsRecord): AvatarChoice | undefined {
-  return withUpload(record.avatar ? parseAvatar(record.avatar) : undefined, uid, record);
+/** The stored avatar choice (T-024: no uploaded pictures). */
+function avatarOf(record: CsRecord): AvatarChoice | undefined {
+  return record.avatar ? parseAvatar(record.avatar) : undefined;
 }
 
-function avatarField(uid: string, record: CsRecord): { avatar?: AvatarChoice } {
-  const avatar = avatarOf(uid, record);
+function avatarField(record: CsRecord): { avatar?: AvatarChoice } {
+  const avatar = avatarOf(record);
   return avatar ? { avatar } : {};
 }
 
@@ -151,7 +151,7 @@ export function csUserToMember(uid: string, doc: CsUserDoc, options: CsUserReadO
     isAdmin: profile.isAdmin,
     isOwner: profile.isOwner,
     legacyRole: typeof doc.role === "string" ? doc.role : undefined,
-    avatar: avatarOf(uid, record),
+    avatar: avatarOf(record),
     joinedAtMs: createdMs || undefined,
   };
 }
