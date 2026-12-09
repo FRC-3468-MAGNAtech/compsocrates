@@ -19,6 +19,7 @@ import type { SnapshotDoc } from "@/lib/snapshot/model";
 import { personalScopeUid } from "@/lib/personal/scope";
 import { decideMatchWrite, libraryMatchId, originOf, type LibraryOrigin } from "@/lib/library/ids";
 import { getSeason } from "@/lib/seasons";
+import { csImportGeneration, csImportKey, loadThroughDeviceCache } from "@/lib/cs-import-cache";
 import type { MatchType } from "@/lib/events/types";
 
 // The id format lives in lib/library/ids.ts (pure, so tests and the manual-entry
@@ -237,24 +238,29 @@ function usePortLibraryMatches(filter: { eventCode?: string; seasonId?: string; 
 }
 
 const CS_IMPORT_TTL_MS = 10 * 60 * 1000;
-let csImportCache: { at: number; promise: Promise<LibraryMatch[]> } | null = null;
+let csImportCache: { at: number; key: string | null; generation: number; promise: Promise<LibraryMatch[]> } | null = null;
 
 /**
  * D1: the matches in CS's `practiceMatches`, read once and cached for the session (the collection is only ever written by the owner's
  * import scripts). Clients cannot write it, so these are merged into the scout-facing lists read-only (flagged by `LibraryMatch.cs`) and
  * never shown in the admin tables. A read the rules deny, or an unconfigured app, is just no imported matches.
+ *
+ * T-240 (a): the page-load copy (10 minutes) sits on a device copy (`lib/cs-import-cache.ts`, 24 hours, per account), so a reload or a new tab
+ * does not read the collection again. Both are dropped by sign-out and the Refresh controls.
  */
 export function loadCsImportedMatches(): Promise<LibraryMatch[]> {
   if (!isFirebaseConfigured()) return Promise.resolve([]);
-  if (csImportCache && Date.now() - csImportCache.at < CS_IMPORT_TTL_MS) return csImportCache.promise;
-  const promise = getDocs(collection(db, CS_PRACTICE_MATCHES))
-    .then((snap) => csPracticeMatchesToLibrary(snap.docs.map((d) => ({ id: d.id, data: d.data() }))))
-    .catch((err) => {
-      console.warn("practiceMatches (CS import) read failed:", err);
-      csImportCache = null;
-      return [] as LibraryMatch[];
-    });
-  csImportCache = { at: Date.now(), promise };
+  const key = csImportKey(auth.currentUser?.uid);
+  const gen = csImportGeneration();
+  if (csImportCache && csImportCache.key === key && csImportCache.generation === gen && Date.now() - csImportCache.at < CS_IMPORT_TTL_MS) return csImportCache.promise;
+  const promise = loadThroughDeviceCache(key, () =>
+    getDocs(collection(db, CS_PRACTICE_MATCHES)).then((snap) => csPracticeMatchesToLibrary(snap.docs.map((d) => ({ id: d.id, data: d.data() }))))
+  ).catch((err) => {
+    console.warn("practiceMatches (CS import) read failed:", err);
+    csImportCache = null;
+    return [] as LibraryMatch[];
+  });
+  csImportCache = { at: Date.now(), key, generation: gen, promise };
   return promise;
 }
 

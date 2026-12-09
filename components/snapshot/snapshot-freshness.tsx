@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { clearCsImportCache } from "@/lib/cs-import-cache";
 import { useProgram } from "@/lib/program/context";
 import { refreshSnapshot, useSnapshotStatus } from "@/lib/snapshot/client";
 import { describeFreshness, refreshCountdownSeconds, type SnapshotDataset } from "@/lib/snapshot/model";
@@ -27,6 +28,8 @@ export function SnapshotFreshness({ datasets }: { datasets: readonly SnapshotDat
   const onRefresh = async () => {
     setBusy(true);
     try {
+      // T-240 (a): a library Refresh also forgets this device's copy of the imported practice matches, so the next list read takes them fresh.
+      if (status.datasets.includes("library")) await clearCsImportCache();
       await Promise.all(status.datasets.map((d) => refreshSnapshot(d, program)));
     } finally {
       setBusy(false);
