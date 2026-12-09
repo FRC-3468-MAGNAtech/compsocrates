@@ -40,6 +40,16 @@ describe("SiteFooter", () => {
     expect(html).toMatch(/<a href="[^"]*magnatech3468[^"]*"[^>]*class="[^"]*\bunderline\b[^"]*"/);
   });
 
+  it("every footer link is always underlined, not only on hover, so they look alike (T-241)", () => {
+    const withLink = renderToString(<SiteFooter supportHref="https://example.test/coffee" />);
+    const classes = [...withLink.matchAll(/<a [^>]*class="([^"]*)"/g)].map((m) => m[1]);
+    expect(classes).toHaveLength(3);
+    for (const c of classes) {
+      expect(c.split(/\s+/)).toContain("underline");
+      expect(c).not.toContain("hover:underline");
+    }
+  });
+
   it("shows the Buy Me a Coffee link (new tab) next to the copyright only once a URL is set (T-052)", () => {
     expect(PLATFORM.footer.supportHref === "" || PLATFORM.footer.supportHref.startsWith("https://")).toBe(true);
     const withLink = renderToString(<SiteFooter supportHref="https://example.test/coffee" />);
