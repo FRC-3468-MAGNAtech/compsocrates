@@ -17,6 +17,7 @@ export const ID_PAGE_FALLBACKS: Readonly<Record<string, string | null>> = {
   "/judge-book/[cardId]": "/judge-book",
   "/people/[uid]": null,
   "/recap/[eventKey]": "/recap",
+  "/recap/shared/[shareId]": "/recap",
 };
 
 function matchesPattern(pattern: string, path: string): boolean {

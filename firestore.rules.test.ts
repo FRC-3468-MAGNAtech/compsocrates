@@ -399,6 +399,15 @@ describe("CS: the catch-all deny", () => {
       }
     }
   });
+
+  it("T-199: recap shares are server only in both programs, even for the owner of the share", async () => {
+    for (const uid of [SCOUT, ADMIN, CS_OWNER]) {
+      for (const coll of ["recapShares", "programs/ftc/recapShares"]) {
+        await assertFails(getDoc(doc(as(uid), coll, "s1")));
+        await assertFails(setDoc(doc(as(uid), coll, "s1"), { ownerUid: uid, teamId: TEAM1, sharedWithUids: [uid] }));
+      }
+    }
+  });
 });
 
 // =====================================================================================================================

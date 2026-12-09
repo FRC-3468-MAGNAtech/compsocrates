@@ -180,6 +180,7 @@ const NOT_A_PERSON: Record<string, string> = {
   matchedName: "a flag inside the deletion engine (in memory), not stored",
   requestedBy: "who asked for a deletion (self, owner, approved or admin) on the job document: a role word, not a person",
   pairName: "T-022: the relink engine's in-memory name for matched pairs (the new account's own name, written to rows the registry lists); never stored under this key",
+  linkToken: "T-199: a random share-link secret on a recap share (no person in it); the share itself is a registry row (recapSharesOwned)",
   stoppedBy: "why a deletion run stopped (budget, time, cooldown), not a person",
 };
 
