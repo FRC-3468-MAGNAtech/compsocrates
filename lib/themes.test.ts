@@ -68,6 +68,12 @@ describe("theme registry", () => {
     }
   });
 
+  it("lists Legacy last, below Gradients and Pride (T-242), and says it brings back the old look as well as the colors (T-243)", () => {
+    expect(themeGroups.map((g) => g.label)).toEqual(["Solid", "Gradients", "Pride", "Legacy"]);
+    expect(group("Legacy").description).toMatch(/^Besides the colors, these themes bring back the old .+ look, style and design\.$/);
+    expect(themeGroups.filter((g) => g.description).map((g) => g.label)).toEqual(["Legacy"]);
+  });
+
   it("has the legacy group: the previous app's palettes (T-006 step 2), each with a light and a dark set, in the old colors where the old app had that mode", () => {
     const legacy = group("Legacy").themes;
     expect(legacy.map((t) => t.name)).toEqual([

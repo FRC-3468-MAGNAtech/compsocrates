@@ -132,6 +132,7 @@ export function AppearancePanel() {
             <h3 className="text-sm font-semibold">
               {group.label} <span className="font-normal text-[var(--muted-foreground)]">· {group.themes.length}</span>
             </h3>
+            {group.description && <p className="-mt-2 text-sm text-[var(--muted-foreground)]">{group.description}</p>}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {group.themes.map((t) => (
                 <ThemeCard key={t.id} theme={t} mode={resolvedMode} active={t.id === themeId} onSelect={() => setThemeId(t.id)} />

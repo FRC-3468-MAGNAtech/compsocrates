@@ -7,6 +7,7 @@
 // To add a theme: add an entry here. The contrast guard (lib/theme-contrast.ts, run by the unit tests and by
 // `npm run build`) fails if any mode of it is illegible, and the picker, CSS and e2e test pick it up automatically.
 
+import { BRAND } from "../config/brand";
 import { flagTheme, gradientTheme, solidTheme, type ColorMode, type Surfaces, type ThemeDefinition, type ThemeKind } from "./theme-tokens";
 import { mix, rgbTriple } from "./theme-color";
 import type { HuePath } from "./oklab";
@@ -248,13 +249,21 @@ export const themes: ThemeDefinition[] = [...solid, ...legacy, ...gradients, ...
 
 export const defaultThemeId = "team";
 
-export type ThemeGroup = { kind: ThemeKind; label: string; themes: ThemeDefinition[] };
+/** One group in Settings > Appearance; `description` is an optional line shown under the group's heading. */
+export type ThemeGroup = { kind: ThemeKind; label: string; description?: string; themes: ThemeDefinition[] };
 
+// Order in Settings > Appearance: Legacy comes last, below Gradients and Pride (T-242).
 export const themeGroups: ThemeGroup[] = [
   { kind: "solid", label: "Solid", themes: solid },
-  { kind: "legacy", label: "Legacy", themes: legacy },
   { kind: "gradient", label: "Gradients", themes: gradients },
   { kind: "flag", label: "Pride", themes: flags },
+  {
+    kind: "legacy",
+    label: "Legacy",
+    // T-243: a legacy theme is more than a palette; it also brings back the previous app's look (T-228).
+    description: `Besides the colors, these themes bring back the old ${BRAND.name} look, style and design.`,
+    themes: legacy,
+  },
 ];
 
 export function isThemeId(id: unknown): id is string {
