@@ -20,6 +20,8 @@ export type RecapFactsInput = {
   eventKeys?: readonly string[];
   /** T-203: a game recap counts EVERY practice session of the game (`seasonId`), not only sessions against its events. */
   seasonId?: string;
+  /** Owner follow-up to T-203: decides which sessions belong to the game recap (prescouting games move sessions between games); absent: `seasonId` matches. */
+  sessionInGame?: (session: PracticeSession) => boolean;
   /** T-203: the names of the season's events the person was assigned to, listed on the first screen. */
   eventNames?: readonly string[];
   keyShape: EventKeyShape;
@@ -82,7 +84,8 @@ export function buildRecapFacts(input: RecapFactsInput): RecapFacts {
   }
 
   // Practice scouting: completed solo Trial and Competitive sessions against a match of this event, or (a game recap, T-203) every such session of the game.
-  const sessionInScope = (s: PracticeSession) => (input.seasonId !== undefined ? s.seasonId === input.seasonId : s.eventCode !== null && inScope(s.eventCode));
+  const sessionInScope = (s: PracticeSession) =>
+    input.sessionInGame ? input.sessionInGame(s) : input.seasonId !== undefined ? s.seasonId === input.seasonId : s.eventCode !== null && inScope(s.eventCode);
   const sessions = input.sessions.filter(
     (s) => s.uid === uid && s.kind === "solo" && s.status === "completed" && (s.mode === "trial" || s.mode === "competitive") && !s.excluded && sessionInScope(s),
   );

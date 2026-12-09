@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BookOpen, Plus } from "lucide-react";
+import { BookOpen, Plus, Trophy } from "lucide-react";
+import Link from "@/components/program/link";
 import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Input } from "@/components/ui/input";
@@ -55,6 +56,10 @@ export function JudgeBookView() {
           <h1 className="text-2xl font-semibold tracking-tight">Judge Book</h1>
           <p className="text-sm text-[var(--muted-foreground)]">Build award interview notes with fast-edit cards and optional charts/images.</p>
         </div>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <Link href="/judge-book/awards" data-testid="judge-book-awards-link" className="inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-medium glass-pill">
+            <Trophy className="h-4 w-4" aria-hidden /> Awards
+          </Link>
         {book.canEdit && (
           <Button
             onClick={() => {
@@ -67,6 +72,7 @@ export function JudgeBookView() {
             <Plus className="h-4 w-4" /> Add
           </Button>
         )}
+        </div>
       </div>
 
       {book.loaded && !book.canEdit && book.hasTeam && (

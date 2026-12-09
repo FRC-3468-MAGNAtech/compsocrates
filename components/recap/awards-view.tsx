@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Input } from "@/components/ui/input";
 import { personName } from "@/lib/people/display-name";
-import type { RecapAward, RecapConfig } from "@/lib/recap/awards";
-import { blankAward, draftFromConfig, draftProblems, draftToPayload, eventChoices, togglePerson, type AwardDraft, type RecapDraft } from "@/lib/recap/awards-draft";
+import type { RecapConfig } from "@/lib/recap/awards";
+import { blankAward, draftFromConfig, draftProblems, draftToPayload, eventChoices, toggleGame, togglePerson, type AwardDraft, type RecapDraft, type RecapPayload, type SeasonDraft } from "@/lib/recap/awards-draft";
 
 // T-113: the team's awards page. Everyone on the team reads the list (every award with its event and who it is credited to, banquet awards included); a Judge Book editor also sees the editor
 // below it. A banquet award has no event and never shows in a recap screen. Plain props, so it renders without Firebase.
@@ -19,10 +19,12 @@ export type AwardsViewProps = {
   events: readonly { key: string; name: string }[];
   eventName: (key: string) => string;
   members: readonly { uid: string; name: string }[];
+  /** The program's games, newest first, with the Championship end day the app knows (`YYYY-MM-DD`) or null. */
+  games: readonly { id: string; name: string; championshipEnd: string | null }[];
   /** The Judge Book's awards (flat, labelled with their group). */
   judgeAwards: readonly { id: string; label: string }[];
   /** Saves the whole list from the version the editor started with; rejects with a message for the person. */
-  onSave: (payload: { awards: RecapAward[]; recapDates: Record<string, string> }) => Promise<void>;
+  onSave: (payload: RecapPayload) => Promise<void>;
   /** Re-read the team's list (after a conflict). */
   onReload: () => void;
 };
@@ -60,7 +62,7 @@ export function AwardsView(props: AwardsViewProps) {
   );
 }
 
-function AwardsEditor({ config, events, eventName, members, judgeAwards, onSave, onReload }: AwardsViewProps) {
+function AwardsEditor({ config, events, eventName, members, games, judgeAwards, onSave, onReload }: AwardsViewProps) {
   const [draft, setDraft] = useState<RecapDraft>(() => draftFromConfig(config));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error" | "conflict"; text: string } | null>(null);
@@ -71,7 +73,8 @@ function AwardsEditor({ config, events, eventName, members, judgeAwards, onSave,
     setMessage(null);
   };
   const patchAward = (id: string, patch: Partial<AwardDraft>) => edit((d) => ({ ...d, awards: d.awards.map((a) => (a.id === id ? { ...a, ...patch } : a)) }));
-  const patchDate = (i: number, patch: { eventKey?: string; date?: string }) => edit((d) => ({ ...d, dates: d.dates.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
+  const seasonOf = (d: RecapDraft, gameId: string): SeasonDraft => d.seasons[gameId] ?? { end: "", prescout: [] };
+  const patchSeason = (gameId: string, patch: (v: SeasonDraft) => SeasonDraft) => edit((d) => ({ ...d, seasons: { ...d.seasons, [gameId]: patch(seasonOf(d, gameId)) } }));
 
   const save = async () => {
     if (problems.length > 0 || saving) return;
@@ -165,35 +168,56 @@ function AwardsEditor({ config, events, eventName, members, judgeAwards, onSave,
         </Button>
       </div>
 
-      <h2 className="text-lg font-semibold">Recap dates</h2>
-      <p className="text-sm text-[var(--muted-foreground)]">There is one recap per game. By default it opens when that season&apos;s Championship ends. Set a day on one of the game&apos;s events to open it earlier or later for the whole team (with several, the latest day wins).</p>
-      {draft.dates.map((d, i) => (
-        <div key={i} data-testid={`recap-date-${i}`} className="flex flex-wrap items-end gap-2">
-          <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
-            Event
-            <select className={field} value={d.eventKey} aria-label="Recap date event" onChange={(e) => patchDate(i, { eventKey: e.target.value })}>
-              <option value="">Pick an event</option>
-              {choices.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Opens on
-            <input type="date" className={field} value={d.date} aria-label="Recap opens on" onChange={(e) => patchDate(i, { date: e.target.value })} />
-          </label>
-          <Button type="button" variant="ghost" size="sm" aria-label="Remove this recap date" onClick={() => edit((x) => ({ ...x, dates: x.dates.filter((_, j) => j !== i) }))}>
-            <Trash2 className="h-4 w-4" aria-hidden />
-          </Button>
-        </div>
-      ))}
-      <div>
-        <Button type="button" variant="glass" onClick={() => edit((x) => ({ ...x, dates: [...x.dates, { eventKey: "", date: "" }] }))}>
-          <Plus className="h-4 w-4" aria-hidden /> Add a recap date
-        </Button>
-      </div>
+      <h2 className="text-lg font-semibold">Seasons</h2>
+      <p className="text-sm text-[var(--muted-foreground)]">
+        There is one recap per game. It opens when the season ends: by default the day its Championship ends; set a day to open it earlier or later for the whole team. Practice on an
+        older game marked as prescouting counts in this season&apos;s recap when it was done during this season.
+      </p>
+      {games.map((g) => {
+        const row = seasonOf(draft, g.id);
+        const others = games.filter((o) => o.id !== g.id);
+        return (
+          <GlassPanel key={g.id} data-testid={`season-${g.id}`} className="flex flex-col gap-3 p-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <span className="font-medium">{g.name}</span>
+              <label className="flex flex-col gap-1 text-sm">
+                Season ends
+                <input
+                  type="date"
+                  className={field}
+                  value={row.end}
+                  aria-label={`${g.name} season ends`}
+                  onChange={(e) => patchSeason(g.id, (v) => ({ ...v, end: e.target.value }))}
+                />
+              </label>
+            </div>
+            <span className="text-xs text-[var(--muted-foreground)]">
+              {row.end ? "The team's date replaces the Championship date." : g.championshipEnd ? `Championship ends ${g.championshipEnd}.` : "No Championship date known yet."}
+            </span>
+            {others.length > 0 ? (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm">Practice that counts as prescouting</legend>
+                <div className="flex flex-wrap gap-2">
+                  {others.map((o) => {
+                    const on = row.prescout.includes(o.id);
+                    return (
+                      <button
+                        key={o.id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => patchSeason(g.id, (v) => ({ ...v, prescout: toggleGame(v.prescout, o.id) }))}
+                        className={`min-h-11 rounded-full px-4 text-sm ${on ? "glass-pill font-medium" : "border border-[var(--glass-border)] text-[var(--muted-foreground)]"}`}
+                      >
+                        {o.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ) : null}
+          </GlassPanel>
+        );
+      })}
 
       {problems.length > 0 ? (
         <ul data-testid="awards-problems" className="text-sm text-[var(--muted-foreground)]">

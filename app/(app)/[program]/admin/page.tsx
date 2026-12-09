@@ -54,7 +54,7 @@ const TAB_LABELS: Record<AdminTab, string> = {
   sidebar: "Sidebar",
   // Session 8: rename built-in achievements, make the team's own (admins only: this whole panel is admin-only)
   achievements: "Achievements",
-  // T-204: the team's awards and recap dates (also on /recap/awards, where a Judge Book editor who is not an admin edits them)
+  // T-204: the team's awards and recap dates (also on /judge-book/awards, where a Judge Book editor who is not an admin edits them)
   recap: "Recap",
   // Session E: close new submissions for every form, or for one season's forms (team admins and owners)
   submissions: "Form Submissions",

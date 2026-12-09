@@ -446,3 +446,37 @@ describe("teamRecapDate and isGameRecapOpen (T-203)", () => {
     expect(isGameRecapOpen({ recapDate: "2026-06-01", championshipEnd: null, now: NOW })).toBe(true);
   });
 });
+
+describe("planRecaps: season ends, old games and prescouting (owner follow-up to T-203, 2026-12-08)", () => {
+  const OLD: RecapGame[] = [{ id: "chargedup", name: "CHARGED UP", apiSeason: 2023 }, ...GAMES];
+  const seasons = (s: RecapConfig["seasons"]): RecapConfig => ({ ...EMPTY_RECAP_CONFIG, seasons: s });
+  it("opens an old game with no Championship date once a later season has ended (never 'still running')", () => {
+    const out = planWith({ games: OLD, sessions: [session({ id: "a", seasonId: "chargedup" })] });
+    expect(out.recaps.map((r) => r.gameId)).toEqual(["chargedup"]);
+    expect(out.pending).toEqual([]);
+  });
+  it("keeps the newest game with no date pending", () => {
+    const out = planWith({ sessions: [session({ id: "a", seasonId: "biocore" })] });
+    expect(out.pending).toEqual([{ gameId: "biocore", name: "BIOCORE" }]);
+  });
+  it("the team's season end replaces the Championship date", () => {
+    const later = planWith({ entries: [entry({})], recapConfig: seasons({ rebuilt: { end: "2026-07-01", prescout: [] } }) });
+    expect(later.recaps.map((r) => r.gameId)).toEqual([]);
+    expect(later.pending).toEqual([{ gameId: "rebuilt", name: "REBUILT" }]);
+    const earlier = planWith({ entries: [entry({})], now: new Date("2026-04-20T12:00:00Z"), recapConfig: seasons({ rebuilt: { end: "2026-04-10", prescout: [] } }) });
+    expect(earlier.recaps.map((r) => [r.gameId, r.dateEnd])).toEqual([["rebuilt", "2026-04-10"]]);
+  });
+  it("moves practice on a prescouting game, done during the season, into that season's recap; earlier practice stays with its own game", () => {
+    const out = planWith({
+      recapConfig: seasons({ rebuilt: { end: null, prescout: ["reefscape"] } }),
+      sessions: [
+        session({ id: "during", seasonId: "reefscape", startedAt: "2025-10-01T12:00:00Z", finishedAt: "2025-10-01T12:30:00Z" }),
+        session({ id: "before", seasonId: "reefscape", startedAt: "2025-03-01T12:00:00Z", finishedAt: "2025-03-01T12:30:00Z" }),
+        session({ id: "own", seasonId: "rebuilt" }),
+      ],
+    });
+    const sessionsOf = (id: string) => out.recaps.find((r) => r.gameId === id)?.parts.find((p) => p.id === "practice")?.stats.find((s) => s.id === "sessions")?.value;
+    expect(sessionsOf("rebuilt")).toBe(2);
+    expect(sessionsOf("reefscape")).toBe(1);
+  });
+});

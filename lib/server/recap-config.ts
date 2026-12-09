@@ -31,7 +31,7 @@ export const RECAP_WRITES_PER_HOUR = 60;
 export const RECAP_READS_PER_HOUR = 600;
 const TEAM_ID = /^[A-Za-z0-9_-]{1,40}$/;
 
-export type RecapConfigInput = { program?: unknown; action?: unknown; expectedVersion?: unknown; awards?: unknown; recapDates?: unknown };
+export type RecapConfigInput = { program?: unknown; action?: unknown; expectedVersion?: unknown; awards?: unknown; recapDates?: unknown; seasons?: unknown };
 
 export const recapConfigPath = (program: ProgramId, teamId: string) => `${programPath(program, "teams")}/${teamId}/recapConfig/main`;
 
@@ -87,9 +87,9 @@ export async function recapConfigFlow(db: Firestore, actor: Actor, input: RecapC
       const snap = await txn.get(ref);
       const current: RecapConfig = snap.exists ? parseRecapConfig(snap.data(), canon) : EMPTY_RECAP_CONFIG;
       if (current.version !== expected) return { conflict: current };
-      const next: RecapConfig = { version: current.version + 1, awards: valid.awards, recapDates: valid.recapDates, updatedAt: nowMs, updatedBy: actor.uid };
+      const next: RecapConfig = { version: current.version + 1, awards: valid.awards, recapDates: valid.recapDates, seasons: valid.seasons, updatedAt: nowMs, updatedBy: actor.uid };
       txn.set(ref, next);
-      const summary = (c: RecapConfig) => ({ version: c.version, awards: c.awards.length, dates: Object.keys(c.recapDates).length });
+      const summary = (c: RecapConfig) => ({ version: c.version, awards: c.awards.length, dates: Object.keys(c.recapDates).length, seasons: Object.keys(c.seasons).length });
       txn.set(auditRef, teamAuditDoc(teamId, actor.uid, standing.name || actor.name || "A member", "edit-recap-awards", { teamId }, summary(current), summary(next)));
       return { saved: next };
     });

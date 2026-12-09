@@ -147,3 +147,18 @@ describe("who an award is credited to", () => {
     expect(cleanAwardTitle("x".repeat(500))).toHaveLength(RECAP_LIMITS.titleMax);
   });
 });
+
+describe("recap seasons (owner follow-up to T-203)", () => {
+  const id = (k: string) => k;
+  it("validates season ends and prescouting games against the program's games", () => {
+    const ok = validateRecapInput({ awards: [], seasons: { rebuilt: { end: "2026-05-10", prescout: ["reefscape", "reefscape"] }, reefscape: { end: "", prescout: [] } } }, id, ["rebuilt", "reefscape"]);
+    expect(ok).toEqual({ ok: true, awards: [], recapDates: {}, seasons: { rebuilt: { end: "2026-05-10", prescout: ["reefscape"] } } });
+    expect(validateRecapInput({ awards: [], seasons: { nope: { end: "2026-05-10" } } }, id, ["rebuilt"])).toMatchObject({ ok: false, code: "invalid_season" });
+    expect(validateRecapInput({ awards: [], seasons: { rebuilt: { prescout: ["rebuilt"] } } }, id, ["rebuilt"])).toMatchObject({ ok: false, code: "invalid_prescout" });
+    expect(validateRecapInput({ awards: [], seasons: { rebuilt: { end: "2026-02-30" } } }, id, ["rebuilt"])).toMatchObject({ ok: false, code: "invalid_date" });
+  });
+  it("reads stored seasons leniently", () => {
+    const config = parseRecapConfig({ seasons: { rebuilt: { end: "2026-05-10", prescout: ["reefscape", "rebuilt", 4] }, "Bad/Id": { end: "2026-01-01" }, empty: { end: "x" } } });
+    expect(config.seasons).toEqual({ rebuilt: { end: "2026-05-10", prescout: ["reefscape"] } });
+  });
+});

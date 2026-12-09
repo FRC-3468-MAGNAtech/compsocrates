@@ -8,13 +8,15 @@ import { useActiveEvents } from "@/lib/active-event";
 import { useAuth } from "@/lib/auth";
 import { canonicalEventKey } from "@/lib/events/event-key";
 import { eventLabel, withEventYear } from "@/lib/events/names";
+import { useForms } from "@/lib/forms/forms-context";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
+import { recapGames } from "@/lib/recap/use-recap";
 import { saveRecapConfig, useRecapConfig, type RecapConfigState } from "@/lib/recap/use-recap-config";
 import { useTeamMembers } from "@/lib/team-members";
 
 /**
- * The team's awards and recap dates (T-113), read once through `useRecapConfig`. Shown by the Admin Panel's Recap tab (T-204, the editor) and by the
- * Awards page (`/recap/awards`). `allowEdit` false shows the list only, even to someone the server lets edit; `editNote` is rendered above the list when
+ * The team's awards and season settings (T-113; season ends and prescouting games, the owner's follow-up to T-203), read once through `useRecapConfig`. Shown by the Admin Panel's Recap tab (T-204, the editor) and by the
+ * Awards page (`/judge-book/awards`). `allowEdit` false shows the list only, even to someone the server lets edit; `editNote` is rendered above the list when
  * the server says this person can edit (the page uses it to point an admin to the Admin Panel).
  */
 export function RecapAwardsHost({ allowEdit, editNote }: { allowEdit: boolean; editNote?: React.ReactNode }) {
@@ -37,6 +39,14 @@ export function RecapAwardsHost({ allowEdit, editNote }: { allowEdit: boolean; e
   const eventName = (key: string) => events.find((e) => e.key === key)?.name ?? withEventYear(eventLabel({ key }), key);
   const judgeAwards = useMemo(() => judgeBook.groups.flatMap((g) => g.awards.map((a) => ({ id: a.id, label: `${g.label}: ${a.label}` }))), [judgeBook]);
   const roster = useMemo(() => members.map((m) => ({ uid: m.uid, name: m.name })), [members]);
+  const forms = useForms();
+  const games = useMemo(
+    () =>
+      recapGames(forms.allSeasons, event.otherGames)
+        .sort((a, b) => b.apiSeason - a.apiSeason)
+        .map((g) => ({ id: g.id, name: g.name, championshipEnd: event.championshipEnds?.find((c) => c.apiSeason === g.apiSeason)?.date ?? null })),
+    [forms.allSeasons, event.otherGames, event.championshipEnds],
+  );
 
   if (!teamId) {
     return (
@@ -56,9 +66,10 @@ export function RecapAwardsHost({ allowEdit, editNote }: { allowEdit: boolean; e
         events={events}
         eventName={eventName}
         members={roster}
+        games={games}
         judgeAwards={judgeAwards}
-        onSave={async ({ awards, recapDates }) => {
-          state.adopt(await saveRecapConfig(program, state.config.version, awards, recapDates));
+        onSave={async (payload) => {
+          state.adopt(await saveRecapConfig(program, state.config.version, payload));
         }}
         onReload={state.reload}
       />

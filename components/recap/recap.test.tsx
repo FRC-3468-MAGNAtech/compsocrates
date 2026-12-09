@@ -46,9 +46,9 @@ describe("RecapList (T-093)", () => {
   });
 });
 
-describe("RecapList awards link (T-113)", () => {
-  it("links to the team's awards page for an eligible person", () => {
+describe("RecapList has no awards card (owner follow-up to T-203: awards live under the Judge Book)", () => {
+  it("does not link to an awards page", () => {
     const out = html(<RecapList state={{ status: "ready", eligible: true, recaps: [], pending: [], notes: [], games: [] }} />);
-    expect(out).toContain('href="/recap/awards"');
+    expect(out).not.toContain("/awards");
   });
 });

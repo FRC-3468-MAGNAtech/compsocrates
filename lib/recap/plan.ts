@@ -13,6 +13,9 @@ import { recapParts, type RecapPart } from "@/lib/recap/model";
 // practice session of it, and opens once that season's Championship has ended (the program config's `championshipEnds`, the same dates Best Scout resets on), or on
 // the team's own recap date. Pure: the hook passes what the app already loaded. A recap is NOT stored: this list is "every game the person has facts for", split into
 // the ones that are open (the archive) and the ones still running (listed, not opened).
+// Owner follow-up (2026-12-08): the team sets each SEASON's end day in Admin Panel > Recap (`recapConfig.seasons`, which wins over the Championship date), and may mark older games
+// whose practice counts as prescouting for a season: a session of such a game done between the previous season's end and this season's end moves into this season's recap. A game
+// with no end date at all opens once a LATER season has ended (an old game a person practised on is never "still running").
 
 export type RecapListItem = {
   /** The game's season id ("rebuilt"): the story's route segment. */
@@ -63,20 +66,50 @@ export type RecapPlanInput = {
  */
 export function teamRecapDate(config: RecapConfig | undefined, gameId: string, eventKeys: readonly string[]): string | null {
   if (!config) return null;
+  if (config.seasons?.[gameId]?.end) return config.seasons[gameId].end;
   if (config.recapDates[gameId]) return config.recapDates[gameId];
   const dates = eventKeys.map((k) => config.recapDates[k]).filter((d): d is string => !!d);
   return dates.length > 0 ? dates.sort().at(-1)! : null;
 }
 
 /** Whether a game's recap is open: on the team's (or caller's) recap date when there is one, else after the season's Championship has ended; never without either. */
-export function isGameRecapOpen(input: { recapDate: string | null; championshipEnd: string | null; now: Date | number }): boolean {
+export function isGameRecapOpen(input: { recapDate: string | null; championshipEnd: string | null; now: Date | number; laterSeasonEnded?: boolean }): boolean {
   if (input.recapDate) return isRecapAvailable({ event: {}, now: input.now, recapDate: input.recapDate });
-  if (!input.championshipEnd) return false;
+  if (!input.championshipEnd) return input.laterSeasonEnded === true;
   return isRecapAvailable({ event: { dateStart: input.championshipEnd, dateEnd: input.championshipEnd }, now: input.now });
+}
+
+/** End of a `YYYY-MM-DD` day in local time, in ms. */
+const endOfDay = (day: string): number => new Date(`${day}T23:59:59.999`).getTime();
+
+/**
+ * Which game's recap a practice session belongs to: a later game that lists the session's game as prescouting, when the session was done inside that game's season (after the
+ * previous season's end, up to its own end); otherwise its own game. `endOf` is a game's end day (team date, else Championship), or null.
+ */
+export function sessionRecapGame(session: Pick<PracticeSession, "seasonId" | "startedAt" | "finishedAt">, games: readonly RecapGame[], config: RecapConfig | undefined, endOf: (game: RecapGame) => string | null): string {
+  const seasons = config?.seasons ?? {};
+  const at = Date.parse(session.finishedAt ?? session.startedAt);
+  for (const game of [...games].sort((a, b) => a.apiSeason - b.apiSeason)) {
+    if (!seasons[game.id]?.prescout.includes(session.seasonId)) continue;
+    const before = games.filter((g) => g.apiSeason < game.apiSeason).map(endOf).filter((d): d is string => !!d).sort().at(-1);
+    const end = endOf(game);
+    if ((!before || at > endOfDay(before)) && (!end || at <= endOfDay(end))) return game.id;
+  }
+  return session.seasonId;
 }
 
 export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pending: PendingRecap[] } {
   const { uid, keyShape } = input;
+  const config = input.recapConfig;
+  const championshipEndOf = (game: RecapGame) => input.championshipEnds?.find((c) => c.apiSeason === game.apiSeason)?.date ?? null;
+  const endOf = (game: RecapGame) => config?.seasons?.[game.id]?.end ?? championshipEndOf(game);
+  const nowMs = typeof input.now === "number" ? input.now : input.now.getTime();
+  const hasEnded = (game: RecapGame) => {
+    const end = endOf(game);
+    return !!end && endOfDay(end) < nowMs;
+  };
+  const gameOfSession = new Map<PracticeSession, string>();
+  for (const s of input.sessions) if (s.uid === uid) gameOfSession.set(s, sessionRecapGame(s, input.games, config, endOf));
   const canon = (key: string | null | undefined) => canonicalEventKey(keyShape, key ?? "");
   const gameOfKey = (key: string): RecapGame | null => {
     const year = seasonOfEventKey(keyShape, key);
@@ -96,7 +129,8 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
   for (const e of input.entries) if (e.uid === uid && (e.source === "event" || e.source === "live") && !e.excluded && e.eventCode) addKey(e.eventCode);
   const gameIds = new Set<string>();
   // Practice (T-203 (c)): every session of a game counts in its recap, whatever match it was against.
-  for (const s of input.sessions) if (s.uid === uid && input.games.some((g) => g.id === s.seasonId)) gameIds.add(s.seasonId);
+  // Prescouting: a session of a game the team marked as prescouting for a later season counts there instead (`sessionRecapGame`).
+  for (const [, gameId] of gameOfSession) if (input.games.some((g) => g.id === gameId)) gameIds.add(gameId);
   const assigned = [...new Set(input.assignedEventKeys.map(canon))].filter((k) => k !== "");
   for (const key of assigned) addKey(key);
   // Forms (story page only): an event where the person filled a form counts even with no scouting or assignment there.
@@ -106,7 +140,6 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
   const judgeCards = input.judgeCards ?? [];
   if (judgeCards.length > 0) for (const key of windows.keys()) addKey(key);
   // T-113: an award credited to the person (written in by the team, or derived from the Judge Book cards under a Judge Book award) makes its event a candidate too.
-  const config = input.recapConfig;
   const derivedFor = (a: RecapAward): string[] =>
     a.judgeAwardId && a.eventKey ? judgeWorkers(judgeCards, a.judgeAwardId, (ms) => inJudgingWindow(windows.get(canon(a.eventKey)), ms)) : [];
   if (config) for (const key of awardEventKeysForPerson({ config, uid, derivedFor })) addKey(key);
@@ -125,6 +158,7 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
         eventKey: keys[0] ?? "",
         eventKeys: keys,
         seasonId: gameId,
+        sessionInGame: (s) => gameOfSession.get(s) === gameId,
         keyShape,
         entries: input.entries,
         sessions: input.sessions,
@@ -142,9 +176,10 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
       }),
     );
     if (parts.length === 0) continue;
-    const championshipEnd = input.championshipEnds?.find((c) => c.apiSeason === game.apiSeason)?.date ?? null;
+    const championshipEnd = championshipEndOf(game);
     const recapDate = input.recapDate?.(gameId) ?? teamRecapDate(config, gameId, keys);
-    if (isGameRecapOpen({ recapDate, championshipEnd, now: input.now })) recaps.push({ gameId, name: game.name, parts, dateEnd: championshipEnd });
+    const laterSeasonEnded = input.games.some((g) => g.apiSeason > game.apiSeason && hasEnded(g));
+    if (isGameRecapOpen({ recapDate, championshipEnd, now: input.now, laterSeasonEnded })) recaps.push({ gameId, name: game.name, parts, dateEnd: recapDate ?? championshipEnd });
     else pending.push({ gameId, name: game.name });
   }
   recaps.sort((a, b) => (b.dateEnd ?? "").localeCompare(a.dateEnd ?? "") || a.name.localeCompare(b.name));

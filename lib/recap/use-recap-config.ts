@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { authedApi } from "@/lib/api-client";
 import { useProgram } from "@/lib/program/context";
-import { EMPTY_RECAP_CONFIG, parseRecapConfig, type RecapAward, type RecapConfig } from "@/lib/recap/awards";
+import { EMPTY_RECAP_CONFIG, parseRecapConfig, type RecapConfig } from "@/lib/recap/awards";
+import type { RecapPayload } from "@/lib/recap/awards-draft";
 
 // T-113: the team's manual awards and recap dates, read through the server route (the Admin SDK reads the document; there is no client rule and no listener). One read per
 // visit, remembered for two minutes per program and team so the Recap list and the Awards page do not each pay for it. A failed read says so and leaves no awards or dates.
@@ -84,7 +85,7 @@ export function useRecapConfig(teamId: string | null, enabled = true): RecapConf
 }
 
 /** Save the whole list from the version the editor started with. The route checks the role and the version (a stale version is a 409). */
-export async function saveRecapConfig(program: string, expectedVersion: number, awards: RecapAward[], recapDates: Record<string, string>): Promise<RecapConfig> {
-  const res = await authedApi<Answer>("/api/team/recap-config", { method: "POST", body: { program, action: "save", expectedVersion, awards, recapDates } });
+export async function saveRecapConfig(program: string, expectedVersion: number, payload: RecapPayload): Promise<RecapConfig> {
+  const res = await authedApi<Answer>("/api/team/recap-config", { method: "POST", body: { program, action: "save", expectedVersion, ...payload } });
   return parseRecapConfig(res.config);
 }

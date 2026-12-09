@@ -25,14 +25,22 @@ export type RecapConfig = {
   awards: RecapAward[];
   /** A team's own recap date for an event (`YYYY-MM-DD`, by canonical event key): the recap opens that day instead of the event's end date. */
   recapDates: Record<string, string>;
+  /**
+   * Owner follow-up to T-203: per game (season id), the day the team's season ends (the recap opens that day; null keeps the Championship date) and the older games whose practice
+   * sessions count as prescouting for this game (done between the previous season's end and this season's end, they move into this game's recap).
+   */
+  seasons: Record<string, RecapSeason>;
   updatedAt: number | null;
   updatedBy: string | null;
 };
 
-export const RECAP_LIMITS = { awardsMax: 100, titleMax: 80, idMax: 40, peopleMax: 30, personIdMax: 128, datesMax: 40, eventKeyMax: 60, judgeAwardIdMax: 100 } as const;
-export const EMPTY_RECAP_CONFIG: RecapConfig = { version: 0, awards: [], recapDates: {}, updatedAt: null, updatedBy: null };
+export type RecapSeason = { end: string | null; prescout: string[] };
+
+export const RECAP_LIMITS = { seasonsMax: 40, prescoutMax: 20, awardsMax: 100, titleMax: 80, idMax: 40, peopleMax: 30, personIdMax: 128, datesMax: 40, eventKeyMax: 60, judgeAwardIdMax: 100 } as const;
+export const EMPTY_RECAP_CONFIG: RecapConfig = { version: 0, awards: [], recapDates: {}, seasons: {}, updatedAt: null, updatedBy: null };
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const GAME_ID = /^[a-z0-9-]{1,40}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -77,23 +85,38 @@ export function parseRecapConfig(raw: unknown, canon: (key: string) => string = 
       if (k && isRecapDay(day) && Object.keys(recapDates).length < RECAP_LIMITS.datesMax) recapDates[k] = day;
     }
   }
+  const seasons: Record<string, RecapSeason> = {};
+  if (isRecord(raw.seasons)) {
+    for (const [gameId, v] of Object.entries(raw.seasons)) {
+      if (!GAME_ID.test(gameId) || !isRecord(v) || Object.keys(seasons).length >= RECAP_LIMITS.seasonsMax) continue;
+      const end = isRecapDay(v.end) ? v.end : null;
+      const prescout = [...new Set((Array.isArray(v.prescout) ? v.prescout : []).filter((g): g is string => typeof g === "string" && GAME_ID.test(g) && g !== gameId))].slice(0, RECAP_LIMITS.prescoutMax);
+      if (end || prescout.length > 0) seasons[gameId] = { end, prescout };
+    }
+  }
   return {
     version: typeof raw.version === "number" && Number.isInteger(raw.version) && raw.version >= 0 ? raw.version : 0,
     awards,
     recapDates,
+    seasons,
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : null,
     updatedBy: typeof raw.updatedBy === "string" ? raw.updatedBy : null,
   };
 }
 
 export type RecapFailure = { ok: false; code: string; error: string };
-export type ValidatedRecap = { ok: true; awards: RecapAward[]; recapDates: Record<string, string> };
+export type ValidatedRecap = { ok: true; awards: RecapAward[]; recapDates: Record<string, string>; seasons: Record<string, RecapSeason> };
 
 /**
  * Strict validation of the whole submission (the route calls this; nothing is stored that fails it). `canon` puts an event key in the program's canonical form (the route passes
  * `canonicalEventKey` with the program's key shape); a key that canonicalises to nothing is refused. Titles are cleaned, repeated people are merged.
  */
-export function validateRecapInput(input: { awards?: unknown; recapDates?: unknown }, canon: (key: string) => string): ValidatedRecap | RecapFailure {
+export function validateRecapInput(
+  input: { awards?: unknown; recapDates?: unknown; seasons?: unknown },
+  canon: (key: string) => string,
+  /** The program's game ids (season ids); a season row or prescouting game outside them is refused. Absent: any well-formed id. */
+  gameIds?: readonly string[],
+): ValidatedRecap | RecapFailure {
   const fail = (code: string, error: string): RecapFailure => ({ ok: false, code, error });
   if (!Array.isArray(input.awards)) return fail("invalid_awards", "The list of awards is not valid.");
   if (input.awards.length > RECAP_LIMITS.awardsMax) return fail("too_many", `At most ${RECAP_LIMITS.awardsMax} awards.`);
@@ -143,7 +166,31 @@ export function validateRecapInput(input: { awards?: unknown; recapDates?: unkno
       recapDates[k] = day;
     }
   }
-  return { ok: true, awards, recapDates };
+  const seasons: Record<string, RecapSeason> = {};
+  const knownGame = (g: unknown): g is string => typeof g === "string" && GAME_ID.test(g) && (!gameIds || gameIds.includes(g));
+  if (input.seasons !== undefined && input.seasons !== null) {
+    if (!isRecord(input.seasons)) return fail("invalid_seasons", "The seasons are not valid.");
+    const entries = Object.entries(input.seasons);
+    if (entries.length > RECAP_LIMITS.seasonsMax) return fail("too_many_seasons", `At most ${RECAP_LIMITS.seasonsMax} seasons.`);
+    for (const [gameId, v] of entries) {
+      if (!knownGame(gameId) || !isRecord(v)) return fail("invalid_season", "A season is not one of the program's games.");
+      let end: string | null = null;
+      if (v.end !== undefined && v.end !== null && v.end !== "") {
+        if (!isRecapDay(v.end)) return fail("invalid_date", "Pick a real day for each season end.");
+        end = v.end;
+      }
+      const raw = v.prescout === undefined || v.prescout === null ? [] : v.prescout;
+      if (!Array.isArray(raw)) return fail("invalid_prescout", "The prescouting games are not valid.");
+      const prescout: string[] = [];
+      for (const g of raw) {
+        if (!knownGame(g) || g === gameId) return fail("invalid_prescout", "A prescouting game is not one of the program's other games.");
+        if (!prescout.includes(g)) prescout.push(g);
+      }
+      if (prescout.length > RECAP_LIMITS.prescoutMax) return fail("too_many_prescout", `At most ${RECAP_LIMITS.prescoutMax} prescouting games per season.`);
+      if (end || prescout.length > 0) seasons[gameId] = { end, prescout };
+    }
+  }
+  return { ok: true, awards, recapDates, seasons };
 }
 
 /**
