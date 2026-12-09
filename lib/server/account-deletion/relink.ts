@@ -12,7 +12,7 @@ import type { Data, Deps, RunBudget, StoredDoc } from "./ports";
  * approves it (the leads' decision, 2026-12-08). Nothing happens on its own: the person asks (plan default (3)).
  *
  *   relinkRequests/{newUid}   (root, server only)  { opaqueId, teamKeys, name, email, status: "pending" | "denied" | "running" | "stalled", requestedAt, decidedAt,
- *                                                    and while running: step, passDone, sweepLoops, runs, lastError }
+ *                                                    decidedBy (the deciding admin's uid), and while running: step, passDone, sweepLoops, runs, lastError }
  *
  * The relink is the deletion's rewrite run the other way: the opaque id is the "uid" that is looked for and the new account's uid is what it becomes; a matched
  * pair's name becomes the new account's name. Only the finders that look a row up BY ID run (equality, array-contains and the per-team lookups of the former
@@ -33,6 +33,8 @@ export type RelinkDoc = {
   status: RelinkStatus;
   requestedAt: number;
   decidedAt: number | null;
+  /** The admin who approved or denied it (registry row `relinkRequestsDecider`). */
+  decidedBy: string | null;
   step: RelinkStep;
   passDone: string[];
   sweepLoops: number;
@@ -54,6 +56,7 @@ export function parseRelink(data: Data | undefined): RelinkDoc | null {
     status: STATUSES.includes(data.status as RelinkStatus) ? (data.status as RelinkStatus) : "pending",
     requestedAt: typeof data.requestedAt === "number" ? data.requestedAt : 0,
     decidedAt: typeof data.decidedAt === "number" ? data.decidedAt : null,
+    decidedBy: typeof data.decidedBy === "string" && data.decidedBy !== "" ? data.decidedBy : null,
     step: STEPS.includes(data.step as RelinkStep) ? (data.step as RelinkStep) : "rewrite",
     passDone: strList(data.passDone),
     sweepLoops: typeof data.sweepLoops === "number" ? data.sweepLoops : 0,

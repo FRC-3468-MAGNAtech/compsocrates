@@ -114,7 +114,9 @@ describe("a verified admin: POST /api/team/account-requests", () => {
     const denied = setup();
     await handleSelfRequest(denied.env(), ada(), { confirm: "DELETE" });
     expect(await handleTeamRequests(denied.env(), boss(), { ...T1, action: "deny", uid: ADA })).toMatchObject({ body: { status: "denied" } });
-    expect(await handleSelfRequest(denied.env(), ada(), { action: "status" })).toMatchObject({ body: { request: { status: "denied", decidedAt: NOW } } });
+    expect(await handleSelfRequest(denied.env(), ada(), { action: "status" })).toEqual({ status: 200, body: { ok: true, request: { status: "denied", requestedAt: NOW, decidedAt: NOW } } });
+    // Who denied it is stored for the record, never sent to the person.
+    expect(denied.store.read(requestPath(ADA))).toMatchObject({ status: "denied", decidedBy: BOSS });
     expect(await handleTeamRequests(denied.env(), boss(), { ...T1, action: "list" })).toMatchObject({ body: { requests: [] } });
 
     expect(await handleTeamRequests(s.env(), boss(), { ...T1, action: "approve", uid: ADA })).toMatchObject({ status: 200, body: { status: "started" } });
@@ -189,6 +191,22 @@ describe("T-022: a new account with the same verified email gets the data back a
     expect(last.body.done).toBe(true);
     return { ...s, opaque };
   }
+  it("a deleted person who decided someone else's request leaves the opaque id in `decidedBy`; that request stays", async () => {
+    const s = setup();
+    s.store.seed(requestPath("uid-other"), { teams: [{ program: "frc", teamId: "T1" }], teamKeys: ["frc:T1"], status: "denied", requestedAt: NOW, decidedAt: NOW, decidedBy: ADA });
+    s.store.seed(relinkPath("uid-other-new"), { opaqueId: "deleted-0123456789abcdef0123456789abcdef", teamKeys: ["frc:T1"], name: "X", email: "x@example.org", status: "denied", requestedAt: NOW, decidedAt: NOW, decidedBy: ADA });
+    await handleTeamRequests(s.env(), boss(), { ...T1, action: "delete-member", uid: ADA, confirm: "DELETE" });
+    const opaque = parseJob(s.store.read(jobPath(ADA)))!.opaqueId;
+    let last = await runDeletion(s.deps, ADA, { writes: 10_000, reads: 10_000 });
+    for (let i = 0; i < 50 && last.body.done !== true; i++) {
+      if (last.body.stoppedBy === "cooldown") s.clock.now += COOLDOWN_MS + 1;
+      last = await runDeletion(s.deps, ADA, { writes: 10_000, reads: 10_000 });
+    }
+    expect(last.body.done).toBe(true);
+    expect(s.store.read(requestPath("uid-other"))).toMatchObject({ status: "denied", decidedBy: opaque });
+    expect(s.store.read(relinkPath("uid-other-new"))).toMatchObject({ status: "denied", decidedBy: opaque });
+  });
+
   const NEW = "uid-ada-new";
   const newAda = (over: Partial<Caller> = {}): Caller => ({ uid: NEW, name: "Ada L.", authTimeSeconds: Math.floor(NOW / 1000), isPlatformOwner: false, email: "ADA@example.org", emailVerified: true, ...over });
 
@@ -227,6 +245,7 @@ describe("T-022: a new account with the same verified email gets the data back a
     s.store.seed(`${frc("teams")}/T2`, { ownerUid: BOSS });
     expect(await handleTeamRequests(s.env(), boss(), { program: "frc", teamId: "T2", action: "approve-relink", uid: NEW })).toMatchObject({ status: 404 });
     expect(await handleTeamRequests(s.env(), boss(), { ...T1, action: "deny-relink", uid: NEW })).toMatchObject({ body: { status: "denied" } });
+    expect(s.store.read(relinkPath(NEW))).toMatchObject({ status: "denied", decidedBy: BOSS });
     expect(await handleSelfRequest(s.env(), newAda(), { action: "relink-status" })).toMatchObject({ body: { relink: { status: "denied" } } });
     expect(await handleSelfRequest(s.env(), newAda(), { action: "relink-cancel" })).toMatchObject({ body: { cancelled: true } });
     expect(s.store.has(relinkPath(NEW))).toBe(false);

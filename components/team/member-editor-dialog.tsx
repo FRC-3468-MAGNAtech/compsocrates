@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Label } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { MemberDeleteSection } from "@/components/team/member-delete-section";
 import { ADMIN_TOGGLE_BLOCK_REASONS, diffMemberAccess, normalizeSecondaryRoles, type AdminToggleBlock, type MemberAccess } from "@/lib/member-access";
 import { ROLES, getRole, type RoleId } from "@/lib/roles";
 import { spring, springSnappy } from "@/lib/motion";
@@ -31,12 +32,15 @@ export function MemberEditorDialog({
   onOpenChange,
   adminToggleBlock,
   onSave,
+  onDelete,
 }: {
   member: TeamMember;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   adminToggleBlock: AdminToggleBlock;
   onSave: (changes: Partial<MemberAccess>) => Promise<void>;
+  /** T-025: given only when this admin may delete this member (`canOfferMemberDelete`); adds "Delete member" at the foot. */
+  onDelete?: (confirm: string) => Promise<"started" | "removed">;
 }) {
   const [draft, setDraft] = useState<MemberAccess>({
     primaryRole: member.primaryRole,
@@ -168,6 +172,8 @@ export function MemberEditorDialog({
                 <Switch checked={draft.isAdmin} onCheckedChange={(v) => setDraft((d) => ({ ...d, isAdmin: v }))} disabled={busy} aria-label="Admin access" />
               )}
             </div>
+
+            {onDelete && <MemberDeleteSection onDelete={onDelete} disabled={busy} />}
           </div>
 
           {status === "error" && (

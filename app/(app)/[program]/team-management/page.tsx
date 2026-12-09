@@ -11,6 +11,10 @@ import { ConfirmDialog } from "@/components/scout/confirm-dialog";
 import { membershipApi, useMembershipsEnabled } from "@/lib/memberships/client";
 import { friendlyMembershipError, MEMBERSHIP_TEXT } from "@/lib/memberships/strings";
 import { invalidateRoster } from "@/lib/team-roster";
+import { canOfferMemberDelete } from "@/components/team/member-delete-section";
+import { ApiError } from "@/lib/api-client";
+import { accountRequestsApi, useAccountDeletionEnabled } from "@/lib/deletion/client";
+import { friendlyDeletionError } from "@/lib/deletion/strings";
 import { AnnouncementsPanel } from "@/components/announcements/announcements-panel";
 import { MemberEditorDialog } from "@/components/team/member-editor-dialog";
 import { MemberAccessDialog } from "@/components/page-access/page-access-panel";
@@ -47,6 +51,8 @@ export default function TeamManagementPage() {
   const [removeNote, setRemoveNote] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   // Bumped after each removal so the Past Team Members section reads again.
   const [removedCount, setRemovedCount] = useState(0);
+  // T-025: while the deletion switch is ON, the member editor also offers "Delete member" (the Account requests action).
+  const deletionOn = useAccountDeletionEnabled();
 
   const adminCount = members.filter((m) => m.isAdmin).length;
 
@@ -90,6 +96,18 @@ export default function TeamManagementPage() {
     } finally {
       setRemoveBusy(false);
       setRemoving(null);
+    }
+  };
+
+  const handleDelete = async (member: TeamMember, confirm: string) => {
+    if (!profile) throw new Error("Not signed in.");
+    try {
+      const r = await accountRequestsApi.deleteMember(program, profile.teamId, member.uid, confirm);
+      invalidateRoster();
+      setRemovedCount((n) => n + 1);
+      return r.status;
+    } catch (err) {
+      throw new Error(err instanceof ApiError ? friendlyDeletionError(err.code, err.message) : "Couldn't delete that member.");
     }
   };
 
@@ -218,6 +236,7 @@ export default function TeamManagementPage() {
           onOpenChange={setEditorOpen}
           adminToggleBlock={editState(liveEditing).adminToggleBlock}
           onSave={(changes) => handleSave(liveEditing, changes)}
+          onDelete={canOfferMemberDelete(liveEditing, { selfUid: user?.uid, isAdmin, deletionOn }) ? (confirm) => handleDelete(liveEditing, confirm) : undefined}
         />
       )}
     </div>

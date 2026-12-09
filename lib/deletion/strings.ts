@@ -102,6 +102,8 @@ export const ACCOUNT_REQUESTS_TEXT = {
   deleteSubmit: "Delete member",
   deleted: "The deletion has started.",
   removed: "They are on another team too, so they were removed from this team only.",
+  /** T-025: the same delete inside Team Management's member editor. */
+  editorDeleteHint: "Deletes this member's account the same way as Admin Panel > Account requests. If they are also on another team, they are only removed from this team.",
   readError: "Couldn't load the requests.",
   /** T-022: restore requests (the person is a NEW account, so not on the roster: their name and the matched email are shown). */
   relinkTitle: "Restore requests",

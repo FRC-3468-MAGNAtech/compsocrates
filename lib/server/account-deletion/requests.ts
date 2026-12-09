@@ -12,7 +12,7 @@ import { findFormerAccount, formerTeamKeys, parseRelink, RELINKS, relinkPath, ru
 /**
  * T-025 part 1: account deletion becomes a REQUEST that a team admin approves (the leads' decision, 2026-12-08), and a team admin can delete a member.
  *
- *   accountDeletionRequests/{uid}   (root, server only)  { teams: [{ program, teamId }], teamKeys: ["<program>:<teamId>"], status: "pending" | "denied", requestedAt, decidedAt }
+ *   accountDeletionRequests/{uid}   (root, server only)  { teams: [{ program, teamId }], teamKeys: ["<program>:<teamId>"], status: "pending" | "denied", requestedAt, decidedAt, decidedBy }
  *
  * No name and no email is stored on a request: the admin's screen names the person from its own roster. Approving starts the existing deletion job (the 70 minute
  * cooldown, rewrite, delete, sweep) with `requestedBy: "approved"`; an admin's own delete uses `requestedBy: "admin"`.
@@ -29,7 +29,8 @@ export type TeamRef = { program: ProgramId; teamId: string };
 export const teamKey = (t: TeamRef) => `${t.program}:${t.teamId}`;
 
 export type RequestStatus = "pending" | "denied";
-export type RequestDoc = { teams: TeamRef[]; teamKeys: string[]; status: RequestStatus; requestedAt: number; decidedAt: number | null };
+/** `decidedBy`: the admin who denied it (an approved request is deleted; the approver is in the audit entry). Registry row `accountDeletionRequestsDecider`. */
+export type RequestDoc = { teams: TeamRef[]; teamKeys: string[]; status: RequestStatus; requestedAt: number; decidedAt: number | null; decidedBy: string | null };
 
 const ok = (body: Record<string, unknown> = {}): Result => ({ status: 200, body: { ok: true, ...body } });
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -55,6 +56,7 @@ export function parseRequest(data: Data | undefined): RequestDoc | null {
     status: data.status === "denied" ? "denied" : "pending",
     requestedAt: typeof data.requestedAt === "number" ? data.requestedAt : 0,
     decidedAt: typeof data.decidedAt === "number" ? data.decidedAt : null,
+    decidedBy: typeof data.decidedBy === "string" && data.decidedBy !== "" ? data.decidedBy : null,
   };
 }
 
@@ -165,7 +167,7 @@ export async function handleSelfRequest(env: HandlerEnv, caller: Caller | null, 
   // The refusals an approval would hit later (the only admin of a team with other members) are told now, while the person can still act on them.
   const guarded = await checkGuards(deps, caller.uid);
   if (guarded.refusal) return guarded.refusal;
-  await deps.store.commit([{ kind: "set", path: requestPath(caller.uid), data: { teams, teamKeys: teams.map(teamKey), status: "pending", requestedAt: env.nowMs, decidedAt: null } }]);
+  await deps.store.commit([{ kind: "set", path: requestPath(caller.uid), data: { teams, teamKeys: teams.map(teamKey), status: "pending", requestedAt: env.nowMs, decidedAt: null, decidedBy: null } }]);
   return ok({ status: "requested" });
 }
 
@@ -194,7 +196,7 @@ async function handleRelinkSelf(env: HandlerEnv, caller: Caller, action: string)
   const former = await findFormerAccount(deps, caller.email, caller.emailVerified === true);
   if (!former) return fail(404, "no_former_account", "No former account with this verified email was found.");
   const name = caller.name.trim().slice(0, 80) || "Member";
-  await deps.store.commit([{ kind: "set", path: relinkPath(caller.uid), data: { opaqueId: former.opaqueId, teamKeys: formerTeamKeys(former), name, email: former.email, status: "pending", requestedAt: env.nowMs, decidedAt: null } }]);
+  await deps.store.commit([{ kind: "set", path: relinkPath(caller.uid), data: { opaqueId: former.opaqueId, teamKeys: formerTeamKeys(former), name, email: former.email, status: "pending", requestedAt: env.nowMs, decidedAt: null, decidedBy: null } }]);
   return ok({ status: "requested" });
 }
 
@@ -249,7 +251,7 @@ export async function handleTeamRequests(env: TeamHandlerEnv, caller: Caller | n
     const req = parseRequest((await deps.store.get(requestPath(uid)))?.data);
     if (!req || req.status !== "pending" || !req.teamKeys.includes(key)) return fail(404, "no_such_request", "That request is no longer waiting.");
     if (action === "deny") {
-      await deps.store.commit([{ kind: "update", path: requestPath(uid), data: { status: "denied", decidedAt: env.nowMs } }]);
+      await deps.store.commit([{ kind: "update", path: requestPath(uid), data: { status: "denied", decidedAt: env.nowMs, decidedBy: caller.uid } }]);
       return ok({ status: "denied" });
     }
     const r = await startDeletion(deps, { uid, requestedBy: "approved", actor, budget: budgetOf(env.settings) });
@@ -263,11 +265,11 @@ export async function handleTeamRequests(env: TeamHandlerEnv, caller: Caller | n
     if (!r || r.status === "denied" || !r.teamKeys.includes(key)) return fail(404, "no_such_request", "That request is no longer waiting.");
     if (action === "deny-relink") {
       if (r.status !== "pending") return fail(409, "relink_running", "That restore has already started.");
-      await deps.store.commit([{ kind: "update", path: relinkPath(uid), data: { status: "denied", decidedAt: env.nowMs } }]);
+      await deps.store.commit([{ kind: "update", path: relinkPath(uid), data: { status: "denied", decidedAt: env.nowMs, decidedBy: caller.uid } }]);
       return ok({ status: "denied" });
     }
     if (r.status === "pending") {
-      await deps.store.commit([{ kind: "update", path: relinkPath(uid), data: { status: "running", step: "rewrite", passDone: [], sweepLoops: 0, runs: 0, lastError: null, decidedAt: env.nowMs } }]);
+      await deps.store.commit([{ kind: "update", path: relinkPath(uid), data: { status: "running", step: "rewrite", passDone: [], sweepLoops: 0, runs: 0, lastError: null, decidedAt: env.nowMs, decidedBy: caller.uid } }]);
       await deps.audit("start-relink", actor, { teamKey: key });
     }
     const run = await runRelink(deps, uid, budgetOf(env.settings), { resume: r.status === "stalled" });

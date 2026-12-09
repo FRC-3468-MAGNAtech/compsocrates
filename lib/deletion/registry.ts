@@ -244,6 +244,14 @@ export const SHARED_ENTRIES: readonly RegistryEntry[] = [
     id: "relinkRequests", collection: "relinkRequests", scope: "site", action: "delete", fields: ["name", "email", "opaqueId"], finders: [{ kind: "docId" }],
     note: "T-022: a new account's request for a former account's data (the document id is the new uid; its name and the matched email, shown to the approving admins); removed when finished or cancelled, and by the job",
   },
+  {
+    id: "accountDeletionRequestsDecider", collection: "accountDeletionRequests", scope: "site", action: "rewrite", fields: ["decidedBy"], finders: [{ kind: "equals", field: "decidedBy" }], rewrite: uidOnly("decidedBy"),
+    note: "T-025: the admin who denied someone else's deletion request; the uid becomes the opaque id, the other person's request stays",
+  },
+  {
+    id: "relinkRequestsDecider", collection: "relinkRequests", scope: "site", action: "rewrite", fields: ["decidedBy"], finders: [{ kind: "equals", field: "decidedBy" }], rewrite: uidOnly("decidedBy"),
+    note: "T-022: the admin who approved or denied someone else's restore request; the uid becomes the opaque id, the other person's request stays",
+  },
   { id: "platformChangelog", collection: "platformChangelog", scope: "site", action: "rewrite", fields: ["createdBy", "editedBy"], finders: [{ kind: "equals", field: "createdBy" }, { kind: "equals", field: "editedBy" }], rewrite: uidOnly("createdBy", "editedBy"), note: "platform changelog (owner only; a platform owner is never deleted by this build)" },
   { id: "platformCredits", collection: "platformCredits", scope: "site", action: "none", fields: [], finders: [], note: "no person fields in the document (the actor is in platformAuditLog)" },
   { id: "appSettings", collection: "appSettings", action: "none", fields: [], finders: [], note: "switches and times only" },
