@@ -10,13 +10,13 @@ import { Input, Label } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth";
 import { DELETE_CONFIRMATION_WORD } from "@/lib/deletion/constants";
-import { deletionApi, useAccountDeletionEnabled } from "@/lib/deletion/client";
+import { deletionApi, useAccountDeletionEnabled, type MyDeletionRequest } from "@/lib/deletion/client";
 import { DELETION_TEXT, friendlyDeletionError } from "@/lib/deletion/strings";
 import { reauthenticate } from "@/lib/reauth";
 import { usePlatformOwnerClaim } from "@/lib/use-platform-owner-claim";
 
-/** The states of the dialog: asking, working, accepted (the person is being signed out). */
-export type DeleteState = "ask" | "working" | "started";
+/** The states of the dialog: asking, working, sent to an admin (T-025), accepted at once (the person is being signed out). */
+export type DeleteState = "ask" | "working" | "requested" | "started";
 
 /**
  * The words and controls of "Delete account", drawn from props so a test can render every state (`DeleteAccountSection` below reads and acts). The same for both
@@ -34,6 +34,17 @@ export function DeleteAccountDialogBody(props: {
   onSignOut: () => void;
 }) {
   const T = DELETION_TEXT;
+  if (props.state === "requested") {
+    return (
+      <div className="flex flex-col gap-4" data-testid="delete-account-requested">
+        <h2 className="text-lg font-semibold">{T.requestedTitle}</h2>
+        <p className="text-sm text-[var(--muted-foreground)]">{T.requested}</p>
+        <Button type="button" variant="glass" className="min-h-11 self-start" onClick={props.onCancel}>
+          {T.close}
+        </Button>
+      </div>
+    );
+  }
   if (props.state === "started") {
     return (
       <div className="flex flex-col gap-4" data-testid="delete-account-started">
@@ -97,6 +108,21 @@ export function DeleteAccountDialogBody(props: {
   );
 }
 
+/** The person's own waiting or declined request (T-025), with Cancel or Dismiss. Drawn from props for the tests. */
+export function DeletionRequestNotice(props: { request: MyDeletionRequest; busy: boolean; onWithdraw: () => void }) {
+  const pending = props.request.status === "pending";
+  return (
+    <div className="flex flex-col gap-2" data-testid={pending ? "delete-request-pending" : "delete-request-denied"}>
+      <p role="status" className="text-sm">
+        {pending ? DELETION_TEXT.pending : DELETION_TEXT.denied}
+      </p>
+      <Button type="button" variant="outline" className="min-h-11 self-start" onClick={props.onWithdraw} disabled={props.busy}>
+        {pending ? DELETION_TEXT.cancelRequest : DELETION_TEXT.dismiss}
+      </Button>
+    </div>
+  );
+}
+
 /** Account Settings > Delete account. Hidden while the kill switch is OFF (or not known yet): the page is exactly as it was. */
 export function DeleteAccountSection() {
   const enabled = useAccountDeletionEnabled();
@@ -108,6 +134,26 @@ export function DeleteAccountSection() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // T-025: the person's own request (one server read once the switch is known ON; undefined = not known yet, null = none).
+  const [request, setRequest] = useState<MyDeletionRequest | null | undefined>(undefined);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!enabled || platformOwner) return;
+    let alive = true;
+    deletionApi
+      .myRequest()
+      .then((r) => alive && setRequest(r.request))
+      .catch((err) => {
+        if (!alive) return;
+        setRequest(null);
+        setRequestError(err instanceof ApiError ? friendlyDeletionError(err.code, err.message) : DELETION_TEXT.generic);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [enabled, platformOwner]);
 
   // Once the request is accepted the person is signed out after a moment (the account is disabled; this device's session would only stop working later).
   useEffect(() => {
@@ -123,9 +169,13 @@ export function DeleteAccountSection() {
     setError(null);
     try {
       await reauthenticate(password);
-      await deletionApi.deleteMyAccount(confirm);
+      const r = await deletionApi.deleteMyAccount(confirm);
       setPassword("");
-      setState("started");
+      setConfirm("");
+      if (r.status === "requested") {
+        setRequest({ status: "pending", requestedAt: Date.now(), decidedAt: null });
+        setState("requested");
+      } else setState("started");
     } catch (err) {
       setState("ask");
       if (err instanceof ApiError) {
@@ -140,12 +190,33 @@ export function DeleteAccountSection() {
     <GlassPanel className="flex flex-col gap-3" data-testid="delete-account-section">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{DELETION_TEXT.sectionTitle}</h2>
       <p className="text-xs text-[var(--muted-foreground)]">{DELETION_TEXT.sectionIntro}</p>
-      <Button type="button" variant="outline" className="min-h-11 gap-2 self-start" onClick={() => { setError(null); setState("ask"); setOpen(true); }}>
-        <Trash2 className="h-4 w-4" aria-hidden /> {DELETION_TEXT.open}
-      </Button>
+      {requestError && (
+        <p role="alert" className="text-sm text-red-400">
+          {requestError}
+        </p>
+      )}
+      {request ? (
+        <DeletionRequestNotice
+          request={request}
+          busy={withdrawing}
+          onWithdraw={() => {
+            setWithdrawing(true);
+            setRequestError(null);
+            deletionApi
+              .cancelMyRequest()
+              .then(() => setRequest(null))
+              .catch((err) => setRequestError(err instanceof ApiError ? friendlyDeletionError(err.code, err.message) : DELETION_TEXT.generic))
+              .finally(() => setWithdrawing(false));
+          }}
+        />
+      ) : (
+        <Button type="button" variant="outline" className="min-h-11 gap-2 self-start" disabled={request === undefined && !requestError} onClick={() => { setError(null); setState("ask"); setOpen(true); }}>
+          <Trash2 className="h-4 w-4" aria-hidden /> {DELETION_TEXT.open}
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={(next) => state !== "working" && setOpen(next)}>
         <DialogContent className="glass-overlay w-[min(94vw,520px)]">
-          <DialogTitle className="sr-only">{state === "started" ? DELETION_TEXT.inProgressTitle : DELETION_TEXT.dialogTitle}</DialogTitle>
+          <DialogTitle className="sr-only">{state === "started" ? DELETION_TEXT.inProgressTitle : state === "requested" ? DELETION_TEXT.requestedTitle : DELETION_TEXT.dialogTitle}</DialogTitle>
           <DialogDescription className="sr-only">{DELETION_TEXT.sectionIntro}</DialogDescription>
           <DeleteAccountDialogBody
             state={state}

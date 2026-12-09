@@ -11,7 +11,9 @@ import { serverSignInProblem, verifyBearerToken } from "@/lib/server/require-use
 import { readJsonBody } from "@/lib/server/route-helpers";
 import { getAccountDeletionSettings } from "@/lib/server/team-settings";
 import { adminDeps } from "./admin-adapters";
-import { DISABLED, handleCron, handleOwnerAction, handleSelfDelete, type Caller, type HandlerEnv } from "./handlers";
+import { removeMember } from "@/lib/server/membership-flows";
+import { DISABLED, handleCron, handleOwnerAction, type Caller, type HandlerEnv } from "./handlers";
+import { handleSelfRequest, handleTeamRequests, type TeamHandlerEnv } from "./requests";
 import { fail, type Result } from "./job";
 
 /**
@@ -22,7 +24,7 @@ import { fail, type Result } from "./job";
 const HOUR_MS = 60 * 60 * 1000;
 const respond = (r: Result) => NextResponse.json(r.body, { status: r.status });
 
-async function run(request: Request, kind: "self" | "owner"): Promise<NextResponse> {
+async function run(request: Request, kind: "self" | "owner" | "team"): Promise<NextResponse> {
   const db = getAdminFirestore();
   const auth = getAdminAuth();
   if (!db || !auth) return respond(fail(503, "server_not_configured", firebaseAdminProblem() ?? "Server isn't configured."));
@@ -40,9 +42,17 @@ async function run(request: Request, kind: "self" | "owner"): Promise<NextRespon
       name: typeof decoded.name === "string" && decoded.name.trim() !== "" ? decoded.name.trim().slice(0, 80) : "Platform owner",
       authTimeSeconds: decoded.auth_time,
       isPlatformOwner: isPlatformOwnerToken(decoded),
+      email: typeof decoded.email === "string" ? decoded.email : null,
+      emailVerified: decoded.email_verified === true,
     };
     const env: HandlerEnv = { deps: adminDeps(db, auth), settings, nowMs: Date.now(), rateLimit: async (key, limit) => (await consumeRateLimit(db, key, limit, HOUR_MS)).allowed };
-    return respond(await withDeadline(kind === "self" ? handleSelfDelete(env, caller, body) : handleOwnerAction(env, caller, body), ROUTE_DEADLINE_MS));
+    if (kind === "team") {
+      // The remove-member flow names its actor by the token's display name, like every membership route.
+      const actor = { uid: decoded.uid, name: typeof decoded.name === "string" && decoded.name.trim() !== "" ? decoded.name.trim().slice(0, 80) : "A member", email: decoded.email ?? null, isPlatformOwner: false };
+      const teamEnv: TeamHandlerEnv = { ...env, removeFromTeam: (t, uid) => removeMember(db, actor, { program: t.program, teamId: t.teamId, uid }) };
+      return respond(await withDeadline(handleTeamRequests(teamEnv, { ...caller, name: actor.name }, body), ROUTE_DEADLINE_MS));
+    }
+    return respond(await withDeadline(kind === "self" ? handleSelfRequest(env, caller, body) : handleOwnerAction(env, caller, body), ROUTE_DEADLINE_MS));
   } catch (err) {
     return failure(err);
   }
@@ -57,6 +67,7 @@ function failure(err: unknown): NextResponse {
 
 export const selfDeleteRoute = (request: Request) => run(request, "self");
 export const ownerRoute = (request: Request) => run(request, "owner");
+export const teamRequestsRoute = (request: Request) => run(request, "team");
 
 function bearerMatches(header: string | null, secret: string): boolean {
   const expected = Buffer.from(`Bearer ${secret}`);

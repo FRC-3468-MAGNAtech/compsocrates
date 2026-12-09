@@ -12,6 +12,7 @@ import { AppearancePanel } from "@/components/theme/appearance-panel";
 import { PrivacyProfileSection } from "@/components/profile/privacy-profile-section";
 import { MyTeamsSection } from "@/components/team/my-teams-section";
 import { DeleteAccountSection } from "@/components/account/delete-account-section";
+import { RelinkSection } from "@/components/account/relink-section";
 import { useAuth } from "@/lib/auth";
 import { requestIdentitySync } from "@/lib/profile/identity-sync-client";
 import { usePersonalMode } from "@/lib/personal/context";
@@ -238,6 +239,7 @@ export default function AccountSettingsPage() {
       </GlassPanel>
 
       {/* Memberships build 4: delete the account (shown only while the account deletion switch is ON). */}
+      <RelinkSection />
       <DeleteAccountSection />
     </div>
   );

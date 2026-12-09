@@ -1,6 +1,6 @@
 import { PROGRAMS } from "@/config/programs";
 import { PROGRAM_IDS, type ProgramId } from "@/config/programs/types";
-import { COOLDOWN_MS, DELETED_ACCOUNT_NAME, DELETION_STEPS, MAX_SWEEP_LOOPS, isDeletedAccountId, type DeletionStatus, type DeletionStep } from "@/lib/deletion/constants";
+import { COOLDOWN_MS, DELETED_ACCOUNT_NAME, DELETION_STEPS, MAX_SWEEP_LOOPS, isDeletedAccountId, isReplacementName, type DeletionStatus, type DeletionStep } from "@/lib/deletion/constants";
 import { PERSON_DATA_REGISTRY, siteEntries, type RegistryEntry } from "@/lib/deletion/registry";
 import { guardEnding, rosterRowFromMembership, rosterRowFromUser, teamOwnerUid, mergeRosterRows, type RosterRow } from "@/lib/memberships/flows";
 import { buildMembershipFromUser, membershipKey, readMembership } from "@/lib/memberships/model";
@@ -20,18 +20,26 @@ import type { Data, Deps, RunBudget, StoredDoc } from "./ports";
  * - rewrite: the person's uid becomes the job's opaque id and their name "Deleted Account" in every kept row (the registry says which). It runs BEFORE the
  *   memberships are ended because the names the person is known by (needed for rows that carry only a name) come from documents the next steps replace.
  * - memberships: every membership becomes `past` / `deleted` with the opaque id and the name "Deleted Account", copied to {teamId}_{opaque} (the old id holds the uid).
- * - delete: everything else about the person. avatars: the Blob prefix. auth: the Auth user. finish: the job document goes, so nothing links the person to the id.
+ * - delete: everything else about the person. avatars: (retired, T-024). auth: the email is kept for a later relink (T-025: `formerAccounts/{opaqueId}`, server only),
+ *   then the Auth user goes. finish: the job document goes; the kept email record is the ONLY link left from the person to the opaque id, on purpose.
  * Every step is idempotent (a query that finds nothing once it is done) and a run stops at its budget; the next run continues.
  */
 export const JOB_COLLECTION = "accountDeletions";
 export const jobPath = (uid: string) => `${JOB_COLLECTION}/${uid}`;
+/** T-025: the kept email of a finished deletion, keyed by the opaque id (server only; read by the relink, deleted at relink or by the owner). */
+export const FORMER_ACCOUNTS = "formerAccounts";
+export const formerAccountPath = (opaqueId: string) => `${FORMER_ACCOUNTS}/${opaqueId}`;
+
+/** Who asked: the person directly (no team admin could approve), the platform owner, a team admin approving the person's request, or a team admin deleting a member. */
+export type RequestedBy = "self" | "owner" | "approved" | "admin";
+const REQUESTED_BY: readonly RequestedBy[] = ["self", "owner", "approved", "admin"];
 
 export type JobDoc = {
   status: DeletionStatus;
   step: DeletionStep;
   opaqueId: string;
   programs: ProgramId[];
-  requestedBy: "self" | "owner";
+  requestedBy: RequestedBy;
   startedAt: number;
   updatedAt: number;
   /** End of the cooldown (epoch ms); null once it has passed. */
@@ -75,7 +83,7 @@ export function parseJob(data: Data | undefined): JobDoc | null {
     step,
     opaqueId: data.opaqueId,
     programs: strList(data.programs).filter((p): p is ProgramId => (PROGRAM_IDS as readonly string[]).includes(p)),
-    requestedBy: data.requestedBy === "owner" ? "owner" : "self",
+    requestedBy: REQUESTED_BY.includes(data.requestedBy as RequestedBy) ? (data.requestedBy as RequestedBy) : "self",
     startedAt: typeof data.startedAt === "number" ? data.startedAt : 0,
     updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
     notBeforeMs: typeof data.notBeforeMs === "number" ? data.notBeforeMs : null,
@@ -102,7 +110,7 @@ export function parseJob(data: Data | undefined): JobDoc | null {
 const PAGE = 500;
 
 /** Teams the person is on in a program: the user document's pointer plus every membership (any status), so rows in teams they left are found too. */
-async function teamsOfPerson(deps: Deps, program: ProgramId, uid: string): Promise<{ user: StoredDoc | null; pointer: string; active: Set<string>; all: Set<string>; memberships: StoredDoc[] }> {
+export async function teamsOfPerson(deps: Deps, program: ProgramId, uid: string): Promise<{ user: StoredDoc | null; pointer: string; active: Set<string>; all: Set<string>; memberships: StoredDoc[] }> {
   const user = await deps.store.get(programPath(program, "users") + `/${uid}`);
   const pointer = typeof user?.data.teamId === "string" ? user.data.teamId.trim() : "";
   const memberships = await deps.store.query({ path: programPath(program, "memberships"), where: [{ field: "uid", op: "==", value: uid }], limit: PAGE });
@@ -135,7 +143,7 @@ async function rosterOf(deps: Deps, program: ProgramId, teamId: string, membersh
   return mergeRosterRows(rows, memRows);
 }
 
-export type StartInput = { uid: string; requestedBy: "self" | "owner"; actor: { uid: string; name: string }; budget: RunBudget; deadlineMs?: number };
+export type StartInput = { uid: string; requestedBy: RequestedBy; actor: { uid: string; name: string }; budget: RunBudget; deadlineMs?: number };
 
 /**
  * The refusals, in the order the person would hit them: 409 `deletion_in_progress` (an open job), 403 `platform_owner` (deleting a platform owner is a separate,
@@ -247,7 +255,7 @@ async function gatherIdentity(run: Run): Promise<void> {
   const names = new Set<string>();
   const emails = new Set<string>();
   const add = (set: Set<string>, v: unknown) => {
-    if (typeof v === "string" && v.trim() !== "" && v.trim() !== DELETED_ACCOUNT_NAME) set.add(v.trim());
+    if (typeof v === "string" && v.trim() !== "" && !isReplacementName(v)) set.add(v.trim());
   };
   const rec = await deps.auth.getUser(uid);
   add(names, rec?.displayName);
@@ -381,6 +389,19 @@ async function sweep(run: Run): Promise<number> {
   return ctx.found;
 }
 
+/**
+ * T-025: the email is kept so a new account with the same email can ask for the data back (T-022). Written just before the Auth user is deleted, because the
+ * Auth record is where the email still is (the job document never holds one). A set, so a repeated run writes the same record; an account with no email keeps none.
+ */
+async function keepFormerEmail(run: Run): Promise<void> {
+  const rec = await run.deps.auth.getUser(run.uid);
+  const email = typeof rec?.email === "string" ? rec.email.trim().toLowerCase() : "";
+  if (email === "") return;
+  const teamIds = toLists(run.ctx.teamIds);
+  await run.deps.store.commit([{ kind: "set", path: formerAccountPath(run.job.opaqueId), data: { email, emailVerified: rec?.emailVerified === true, programs: [...run.job.programs], teamIds, deletedAt: run.deps.now() } }]);
+  run.ctx.writesUsed += 1;
+}
+
 export type RunResult = { done: boolean; status: DeletionStatus | "finished"; step: DeletionStep; waitingUntilMs: number | null; reads: number; writes: number; stoppedBy: "budget" | "time" | "cooldown" | null };
 
 const body = (run: Run, over: Partial<RunResult>): Result =>
@@ -450,6 +471,7 @@ export async function runDeletion(deps: Deps, uid: string, budget: RunBudget, op
           break;
         }
         case "auth":
+          await keepFormerEmail(run);
           await deps.auth.deleteUser(uid);
           await save(run, { step: "finish" });
           break;
@@ -478,7 +500,7 @@ export async function runDeletion(deps: Deps, uid: string, budget: RunBudget, op
 // the owner's views
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 
-export type JobSummary = { opaqueId: string; status: DeletionStatus; step: DeletionStep; startedAt: number; updatedAt: number; notBeforeMs: number | null; sweepLoops: number; runs: number; lastError: string | null; requestedBy: "self" | "owner" };
+export type JobSummary = { opaqueId: string; status: DeletionStatus; step: DeletionStep; startedAt: number; updatedAt: number; notBeforeMs: number | null; sweepLoops: number; runs: number; lastError: string | null; requestedBy: RequestedBy };
 
 /** Opaque ids and statuses only: no uid (the document id), no name, no email. */
 export async function listJobs(deps: Deps): Promise<JobSummary[]> {

@@ -390,6 +390,15 @@ describe("CS: the catch-all deny", () => {
     await assertFails(addDoc(collection(as(ADMIN), "scoutEntries"), { teamId: TEAM1, uid: ADMIN }));
     await assertFails(getDoc(doc(as(CS_OWNER), "imports", "x")));
   });
+
+  it("T-025: account deletion requests, kept former-account emails and relink requests are server only, even for the person and the owner", async () => {
+    for (const uid of [SCOUT, ADMIN, CS_OWNER]) {
+      for (const coll of ["accountDeletionRequests", "formerAccounts", "relinkRequests"]) {
+        await assertFails(getDoc(doc(as(uid), coll, uid)));
+        await assertFails(setDoc(doc(as(uid), coll, uid), { status: "pending" }));
+      }
+    }
+  });
 });
 
 // =====================================================================================================================

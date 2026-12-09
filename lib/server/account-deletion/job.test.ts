@@ -99,18 +99,19 @@ describe("the happy path", () => {
     expect(w.store.has(jobPath(UID))).toBe(false);
   });
 
-  it("leaves no uid, name or email in any document the person's data was in (both programs), and no mapping from the person to the opaque id", async () => {
+  it("leaves no uid, name or email in any document the person's data was in (both programs); the ONLY link left is the kept email record (T-025)", async () => {
     const w = world();
     await start(w);
     await finish(w);
     expect(survivors(w, UID)).toEqual([]);
-    expect(survivors(w, EMAIL)).toEqual([]);
+    // T-025 (the leads' decision): the email is kept, on purpose, for a later relink; nothing else holds it.
+    expect(survivors(w, EMAIL)).toEqual([expect.stringMatching(/^formerAccounts\/deleted-[0-9a-f]{32}$/)]);
     // The only remaining mention of the name is the row the job was told to leave: a namesake-free name-only row is rewritten too, so nothing is left.
     expect(survivors(w, NAME)).toEqual([]);
     expect([...w.store.docs.keys()].some((k) => k.includes(UID))).toBe(false);
   });
 
-  it("keeps the rows (team numbers, accuracy) under the opaque id and the name Deleted Account, and leaves other people's rows alone", async () => {
+  it("keeps the rows (team numbers, accuracy) under the opaque id and the name Former member, and leaves other people's rows alone", async () => {
     const w = world();
     await start(w);
     const jobBefore = parseJob(w.store.read(jobPath(UID)))!;

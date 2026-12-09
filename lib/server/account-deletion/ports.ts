@@ -45,7 +45,7 @@ export type Deps = {
   /** The kill switch for memberships: while OFF the guards read the user document pointer only. */
   membershipsEnabled: () => Promise<boolean>;
   /** One line in the platform owner's own log. NEVER given a uid, a name or an email of the person being deleted. */
-  audit: (action: "start-account-deletion" | "resume-account-deletion" | "stall-account-deletion" | "finish-account-deletion", actor: { uid: string; name: string }, details: Record<string, unknown>) => Promise<void>;
+  audit: (action: "start-account-deletion" | "resume-account-deletion" | "stall-account-deletion" | "finish-account-deletion" | "start-relink" | "finish-relink", actor: { uid: string; name: string }, details: Record<string, unknown>) => Promise<void>;
 };
 
 /** What one run may spend. */

@@ -1,7 +1,14 @@
 // Account deletion (memberships build 4): the constants the browser and the server both need. NO server imports here.
 
-/** What every kept row says in place of the person's name. */
-export const DELETED_ACCOUNT_NAME = "Deleted Account";
+/** What every kept row says in place of the person's name (T-025: "Former member"; rows written before then say the legacy name and are shown as this one). */
+export const DELETED_ACCOUNT_NAME = "Former member";
+/** The name rows were rewritten to before T-025. Never written any more; `personName` / `shownPersonName` show it as DELETED_ACCOUNT_NAME. */
+export const LEGACY_DELETED_ACCOUNT_NAME = "Deleted Account";
+
+/** True for the replacement name, old or new (a name that is not a person's). */
+export function isReplacementName(value: unknown): boolean {
+  return typeof value === "string" && (value.trim() === DELETED_ACCOUNT_NAME || value.trim() === LEGACY_DELETED_ACCOUNT_NAME);
+}
 
 /** An opaque id is `deleted-` plus 32 lowercase hex characters (128 random bits). A real Firebase uid has no hyphen, so the two can never collide. */
 export const OPAQUE_ID_PREFIX = "deleted-";

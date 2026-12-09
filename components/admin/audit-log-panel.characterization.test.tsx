@@ -15,9 +15,10 @@ vi.mock("@/lib/audit-log", () => ({ useAuditLog: () => ({ entries }) }));
 import { AuditLogPanel } from "@/components/admin/audit-log-panel";
 
 describe("AuditLogPanel rows", () => {
-  it("renders a Deleted Account actor and an actor the roster does not know", () => {
+  it("renders a deleted actor (stored before T-025 as Deleted Account) as Former member, and an actor the roster does not know", () => {
     const html = renderToStaticMarkup(<AuditLogPanel />);
-    expect(html).toContain("Deleted Account");
+    expect(html).toContain("Former member");
+    expect(html).not.toContain("Deleted Account");
     expect(html).toContain("Ada");
     expect(html).toContain("2 entries");
   });

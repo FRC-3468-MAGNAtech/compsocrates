@@ -47,6 +47,8 @@ export type Ctx = {
   found: number;
   /** Count mode: the entries that still hold them (ids only). */
   foundIn: string[];
+  /** T-022 relink: the name a matched pair gets (the new account's name). Unset for a deletion (the replacement name). */
+  pairName?: string;
 };
 
 const PAGE = 200;
@@ -148,7 +150,7 @@ function opsFor(ctx: Ctx, entry: RegistryEntry, doc: StoredDoc, opts: Opts): { o
   }
   const spec = entry.rewrite;
   if (!spec) return { ops: [], kind: "rewritten" };
-  const patch = rewriteDocument({ id: doc.id, data: doc.data, uid: ctx.uid, opaque: ctx.opaque, spec, knownMatch: opts.knownMatch });
+  const patch = rewriteDocument({ id: doc.id, data: doc.data, uid: ctx.uid, opaque: ctx.opaque, spec, knownMatch: opts.knownMatch, name: ctx.pairName });
   if (!patch) return { ops: [], kind: "rewritten" };
   return { ops: [{ kind: "update", path: doc.path, data: patch.set, deleteFields: patch.deleteFields, ifUnchangedSince: doc.updateTime }], kind: "rewritten" };
 }

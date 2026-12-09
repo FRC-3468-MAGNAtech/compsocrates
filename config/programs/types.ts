@@ -118,6 +118,7 @@ export const ADMIN_TAB_IDS = [
   "rescore",
   "audit-log",
   "backups",
+  "account-requests",
   "applications",
   "templates",
   "recovery",

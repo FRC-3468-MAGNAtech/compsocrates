@@ -22,9 +22,10 @@ const render = (v: ScheduleResult, members: TeamMember[]) =>
   );
 
 describe("ScheduleGrid with deleted and unresolved scouts", () => {
-  it("shows a Deleted Account member by name, in a cell and in the per-scout totals", () => {
+  it("shows a deleted member (stored before T-025 as Deleted Account) as Former member, in a cell and in the per-scout totals", () => {
     const html = render(version(OPAQUE, "u1"), [member(OPAQUE, "Deleted Account"), member("u1", "Ada")]);
-    expect(html).toContain("Deleted Account");
+    expect(html).toContain("Former member");
+    expect(html).not.toContain("Deleted Account");
     expect(html).toContain("Ada");
   });
 

@@ -103,7 +103,7 @@ export const FTC_PROGRAM: ProgramConfig = {
   },
   // Only the tabs whose data layer is ported, in the shared order. Not listed, so they do not exist here: no tab is left out: the platform-owner
   // tabs (Team Applications, Template Review, Recovery included) are in the list. The team's own templates live inside the Forms tab, with public sharing, as in the other program.
-  admin: { tabs: ["match-library", "forms", "page-access", "sidebar", "achievements", "recap", "submissions", "entries", "sessions", "match-scout-ids", "practice-session-ids", "rescore", "audit-log", "backups", "applications", "templates", "recovery", "platform-changelog", "platform-credits", "verify-admins", "account-deletions", "read-usage", "setup-check"], platformSettings: true },
+  admin: { tabs: ["match-library", "forms", "page-access", "sidebar", "achievements", "recap", "submissions", "entries", "sessions", "match-scout-ids", "practice-session-ids", "rescore", "audit-log", "backups", "account-requests", "applications", "templates", "recovery", "platform-changelog", "platform-credits", "verify-admins", "account-deletions", "read-usage", "setup-check"], platformSettings: true },
   // The shared measures plus the practice-accuracy measures of this program's own games (T-044).
   achievementMetrics: [...BASE_METRIC_IDS, ...PRACTICE_METRIC_IDS_BY_PROGRAM.ftc],
   multiTeam: true,

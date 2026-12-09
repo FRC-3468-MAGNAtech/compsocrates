@@ -17,13 +17,13 @@ const version: ScheduleResult = {
 };
 
 describe("ScheduleGrid never prints a uid", () => {
-  it("shows Deleted Account for an opaque id (not on the roster) and Former member for any other unknown uid", () => {
+  it("shows Former member for an opaque id (not on the roster) and for any other unknown uid (T-025: one name for both)", () => {
     const html = renderToStaticMarkup(
       <ProgramProvider program="frc">
         <ScheduleGrid version={version} members={[]} />
       </ProgramProvider>,
     );
-    expect(html).toContain("Deleted Account");
+    expect(html).not.toContain("Deleted Account");
     expect(html).toContain("Former member");
     expect(html).not.toContain(OPAQUE);
     expect(html).not.toContain(RAW);

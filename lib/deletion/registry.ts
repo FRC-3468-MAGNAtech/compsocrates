@@ -7,7 +7,7 @@ import { PROGRAM_IDS, type ProgramId } from "@/config/programs/types";
  * a person field that its entry does not list. NEW CODE THAT STORES A PERSON (a uid, a name, an email, a token, a photo) MUST UPDATE THIS FILE (or the program's
  * own list under `ProgramConfig.deletion`) IN THE SAME CHANGE.
  *
- * Actions: `delete` (the rows go), `rewrite` (the row stays, the person's uid becomes the job's opaque id and the name "Deleted Account"), `keep` (nothing about
+ * Actions: `delete` (the rows go), `rewrite` (the row stays, the person's uid becomes the job's opaque id and the name "Former member"), `keep` (nothing about
  * the person; documented), `owner` (an owner decision: not processed, reported), `none` (no person data; a reason is given).
  * Paths are program-relative (built with `programPath`) unless `scope: "site"` (one root path for the whole site). Never a collection-group query.
  */
@@ -113,6 +113,7 @@ const SHARED_RATE_LIMIT_PREFIXES = [
   "share-practice_",
   "team-switch_",
   "account-delete_",
+  "account-requests_",
   "identity-sync_",
 ] as const;
 export { SHARED_RATE_LIMIT_PREFIXES };
@@ -228,6 +229,18 @@ export const SHARED_ENTRIES: readonly RegistryEntry[] = [
   { id: "formTemplateImports", collection: "formTemplates/*/imports", action: "owner", fields: ["uid"], finders: [], note: "see formTemplateSubdocs" },
   { id: "formTemplateUpdates", collection: "formTemplates/*/updates", action: "owner", fields: ["uid"], finders: [], note: "see formTemplateSubdocs" },
   { id: "accountDeletions", collection: "accountDeletions", scope: "site", action: "delete", fields: ["opaqueId"], finders: [{ kind: "docId" }], customStep: "finish", note: "the job document itself: removed at the very end, so no mapping from the person to the opaque id survives" },
+  {
+    id: "accountDeletionRequests", collection: "accountDeletionRequests", scope: "site", action: "delete", fields: ["teams", "teamKeys", "status"], finders: [{ kind: "docId" }],
+    note: "T-025: the person's request to be deleted (the document id is the uid; teams, status and times, no name or email); removed when approved or cancelled, and by the job",
+  },
+  {
+    id: "formerAccounts", collection: "formerAccounts", scope: "site", action: "keep", fields: ["email"], finders: [],
+    note: "T-025: kept ON PURPOSE (the leads' decision): the lower-case email of a deleted account, keyed by its opaque id, so a new account with that email can ask for the data back (T-022); deleted at relink or by the owner",
+  },
+  {
+    id: "relinkRequests", collection: "relinkRequests", scope: "site", action: "delete", fields: ["name", "email", "opaqueId"], finders: [{ kind: "docId" }],
+    note: "T-022: a new account's request for a former account's data (the document id is the new uid; its name and the matched email, shown to the approving admins); removed when finished or cancelled, and by the job",
+  },
   { id: "platformChangelog", collection: "platformChangelog", scope: "site", action: "rewrite", fields: ["createdBy", "editedBy"], finders: [{ kind: "equals", field: "createdBy" }, { kind: "equals", field: "editedBy" }], rewrite: uidOnly("createdBy", "editedBy"), note: "platform changelog (owner only; a platform owner is never deleted by this build)" },
   { id: "platformCredits", collection: "platformCredits", scope: "site", action: "none", fields: [], finders: [], note: "no person fields in the document (the actor is in platformAuditLog)" },
   { id: "appSettings", collection: "appSettings", action: "none", fields: [], finders: [], note: "switches and times only" },

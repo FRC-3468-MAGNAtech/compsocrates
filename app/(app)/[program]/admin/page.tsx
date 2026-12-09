@@ -39,6 +39,7 @@ import { ReadUsagePanel } from "@/components/admin/read-usage-panel";
 import { HeavyReadGate } from "@/components/admin/heavy-read-gate";
 import { VerifyAdminsPanel } from "@/components/admin/verify-admins-panel";
 import { AccountDeletionsPanel } from "@/components/admin/account-deletions-panel";
+import { AccountRequestsPanel } from "@/components/admin/account-requests-panel";
 import { useAccountDeletionEnabled } from "@/lib/deletion/client";
 import { useMembershipsEnabled } from "@/lib/memberships/client";
 
@@ -67,6 +68,8 @@ const TAB_LABELS: Record<AdminTab, string> = {
   rescore: "Rescore",
   "audit-log": "Audit Log",
   backups: "Backups",
+  // T-025: members' account deletion requests (approve or deny) and deleting a member (verified team admins; shown only while the deletion switch is ON)
+  "account-requests": "Account requests",
   // P20: platform owners only
   applications: "Team Applications",
   templates: "Template Review",
@@ -216,6 +219,7 @@ export default function AdminPanelPage() {
           <BackupsPanel />
         </HeavyReadGate>
       )}
+      {tab === "account-requests" && <AccountRequestsPanel />}
       {tab === "applications" && isPlatformOwner && <ApplicationsPanel />}
       {tab === "templates" && isPlatformOwner && <ReviewPanelHost />}
       {tab === "recovery" && isPlatformOwner && <RecoveryPanel />}

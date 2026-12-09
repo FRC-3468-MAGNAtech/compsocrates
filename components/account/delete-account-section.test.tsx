@@ -18,7 +18,8 @@ describe("the Delete account dialog", () => {
   it("says what stays, what is deleted, that it cannot be undone and that the team's policy applies", () => {
     const html = body();
     for (const line of [...DELETION_TEXT.kept, ...DELETION_TEXT.deleted, DELETION_TEXT.irreversible, DELETION_TEXT.policy]) expect(html).toContain(line.replace(/'/g, "&#x27;").replace(/“/g, "“"));
-    expect(html).toContain("Deleted Account");
+    expect(html).toContain("Former member");
+    expect(html).not.toContain("Deleted Account");
   });
 
   const submitDisabled = (html: string) => (html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "").includes(' disabled=""');
@@ -35,7 +36,8 @@ describe("the Delete account dialog", () => {
 
   it("shows an error, the working state, and the in-progress state (with the way out)", () => {
     expect(body({ error: "You are the only admin" })).toContain("You are the only admin");
-    expect(body({ state: "working", confirm: "DELETE" })).toContain("Deleting…");
+    expect(body({ state: "working", confirm: "DELETE" })).toContain("Sending…");
+    expect(body({ state: "requested" })).toContain(DELETION_TEXT.requested);
     const started = body({ state: "started" });
     expect(started).toContain(DELETION_TEXT.inProgressTitle);
     expect(started).toContain(DELETION_TEXT.signOut);

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { COOLDOWN_MS, DELETED_ACCOUNT_NAME } from "@/lib/deletion/constants";
 import { programPath } from "@/lib/firebase/paths";
-import { DISABLED, handleCron, handleOwnerAction, handleSelfDelete, type Caller, type HandlerEnv } from "@/lib/server/account-deletion/handlers";
+import { DISABLED, handleCron, handleOwnerAction, type Caller, type HandlerEnv } from "@/lib/server/account-deletion/handlers";
+import { handleSelfRequest as handleSelfDelete } from "@/lib/server/account-deletion/requests";
 import { jobPath, parseJob } from "@/lib/server/account-deletion/job";
 import { FakeAuth, FakeStore, makeDeps } from "@/lib/server/account-deletion/test-support";
 
@@ -168,13 +169,13 @@ describe("GET /api/cron/account-deletions", () => {
     await handleSelfDelete(s.env(), me(), { confirm: "DELETE" });
     s.clock.now += COOLDOWN_MS + 1;
     const r = await handleCron(s.env());
-    expect(r).toEqual({ status: 200, body: { ok: true, jobs: 1, finished: 1 } });
+    expect(r).toEqual({ status: 200, body: { ok: true, jobs: 1, finished: 1, relinks: 0 } });
     expect(s.store.has(jobPath(UID))).toBe(false);
   });
 
   it("with nothing open it does nothing", async () => {
     const s = setup();
-    expect((await handleCron(s.env())).body).toEqual({ ok: true, jobs: 0, finished: 0 });
+    expect((await handleCron(s.env())).body).toEqual({ ok: true, jobs: 0, finished: 0, relinks: 0 });
   });
 
   it("a stalled job is left for the owner", async () => {

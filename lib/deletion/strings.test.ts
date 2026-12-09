@@ -5,8 +5,10 @@ const dialogText = [DELETION_TEXT.sectionIntro, ...DELETION_TEXT.kept, ...DELETI
 
 describe("the account deletion words", () => {
   it("say what is kept, what is deleted, that it cannot be undone, and that the team's policy applies", () => {
-    expect(DELETION_TEXT.kept.join(" ")).toMatch(/Deleted Account/);
-    expect(DELETION_TEXT.deleted.join(" ")).toMatch(/email/i);
+    expect(DELETION_TEXT.kept.join(" ")).toMatch(/Former member/);
+    // T-025: the email is kept for a relink, and the words say so.
+    expect(DELETION_TEXT.kept.join(" ")).toMatch(/email/i);
+    expect(DELETION_TEXT.deleted.join(" ")).not.toMatch(/email/i);
     expect(DELETION_TEXT.irreversible).toMatch(/cannot be undone/);
     expect(DELETION_TEXT.policy).toBe("Your team's policy applies to what a team keeps.");
   });

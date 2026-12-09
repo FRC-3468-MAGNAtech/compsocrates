@@ -178,7 +178,8 @@ const NOT_A_PERSON: Record<string, string> = {
   templateName: "a mail template argument",
   confirmName: "the typed confirmation of an owner action, not stored",
   matchedName: "a flag inside the deletion engine (in memory), not stored",
-  requestedBy: "who asked for a deletion (self or owner) on the job document: a role word, not a person",
+  requestedBy: "who asked for a deletion (self, owner, approved or admin) on the job document: a role word, not a person",
+  pairName: "T-022: the relink engine's in-memory name for matched pairs (the new account's own name, written to rows the registry lists); never stored under this key",
   stoppedBy: "why a deletion run stopped (budget, time, cooldown), not a person",
 };
 

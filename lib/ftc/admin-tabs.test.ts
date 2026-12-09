@@ -12,7 +12,7 @@ const plainAdmin = { isPlatformOwner: false, canManageForms: true };
 describe("admin tab resolver", () => {
   it("FRC is unchanged: every tab in the old order for an owner, platform tabs hidden for an admin, Forms by permission", () => {
     // Memberships build 2 adds ONE id ("verify-admins", a platform tab); with the memberships switch OFF the list an owner sees is exactly the old one.
-    expect([...ADMIN_TAB_IDS].filter((t) => t !== "verify-admins" && t !== "account-deletions" && t !== "read-usage")).toEqual(FRC_BEFORE);
+    expect([...ADMIN_TAB_IDS].filter((t) => t !== "verify-admins" && t !== "account-deletions" && t !== "account-requests" && t !== "read-usage")).toEqual(FRC_BEFORE);
     // The read meter adds ONE platform-owner tab ("read-usage", before Setup Check); nothing else moves.
     expect(resolveAdminTabs(PROGRAMS.frc.admin, owner).filter((t) => t !== "read-usage")).toEqual(FRC_BEFORE);
     expect(resolveAdminTabs(PROGRAMS.frc.admin, owner)).toContain("read-usage");

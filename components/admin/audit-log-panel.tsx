@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 import { useTeamMembers } from "@/lib/team-members";
-import { personName } from "@/lib/people/display-name";
+import { personName, shownPersonName } from "@/lib/people/display-name";
 import { useAuditLog, type AuditAction, type AuditLogEntry } from "@/lib/audit-log";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
@@ -157,7 +157,7 @@ function AuditRow({ entry, expanded, onToggle }: { entry: AuditLogEntry; expande
         <Badge variant="glass" className="text-[10px]">
           {ACTION_LABELS[entry.action] ?? entry.action}
         </Badge>
-        <span className="text-sm font-medium">{entry.actorName}</span>
+        <span className="text-sm font-medium">{shownPersonName(entry.actorName)}</span>
         <span className="text-xs text-[var(--muted-foreground)]">{formatDate(entry.createdAt)}</span>
         <span className="ml-auto text-xs text-[var(--muted-foreground)]">{expanded ? "Hide" : "Details"}</span>
       </button>

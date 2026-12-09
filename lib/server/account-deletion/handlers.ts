@@ -1,19 +1,21 @@
-import { DEFAULT_RUN_READS, DELETE_CONFIRMATION_WORD } from "@/lib/deletion/constants";
-import { isRecentSignIn } from "@/lib/team-owner";
+import { DEFAULT_RUN_READS } from "@/lib/deletion/constants";
 import type { AccountDeletionSettings } from "@/lib/server/team-settings";
 import { fail, listJobs, openJobUids, runDeletion, startDeletion, uidForOpaque, type Result } from "./job";
+import { openRelinkUids, runRelink } from "./relink";
 import type { Data, Deps, RunBudget } from "./ports";
 
 /**
  * The three routes' logic, written against the job's doors so the guards can be tested without a server (`wire.ts` is the Admin SDK half):
- *   - `POST /api/account/delete`      the person themself (recent re-authentication, the typed word, never a platform owner)
+ *   - `POST /api/account/delete`      the person themself: a request an admin approves (T-025; `requests.ts`, `handleSelfRequest`)
+ *   - `POST /api/team/account-requests`  a team admin: list, approve and deny requests, delete a member (T-025; `requests.ts`, `handleTeamRequests`)
  *   - `POST /api/platform/account-deletions`  the platform owner: list, start for a uid, resume (by opaque id)
  *   - `GET /api/cron/account-deletions`       resumes every open job within one shared budget
  * While the kill switch is OFF every one of them answers 404 `deletion_disabled` and nothing else happens.
  */
 export const DISABLED: Result = fail(404, "deletion_disabled", "Account deletion is not turned on.");
 
-export type Caller = { uid: string; name: string; authTimeSeconds: number | undefined; isPlatformOwner: boolean };
+/** `email` and `emailVerified` come from the ID token (T-022: only a verified email finds a former account). */
+export type Caller = { uid: string; name: string; authTimeSeconds: number | undefined; isPlatformOwner: boolean; email?: string | null; emailVerified?: boolean };
 export type HandlerEnv = {
   deps: Deps;
   settings: AccountDeletionSettings;
@@ -22,23 +24,9 @@ export type HandlerEnv = {
   rateLimit: (key: string, limit: number) => Promise<boolean>;
 };
 
-const budgetOf = (settings: AccountDeletionSettings): RunBudget => ({ writes: settings.runWrites, reads: DEFAULT_RUN_READS });
+export const budgetOf = (settings: AccountDeletionSettings): RunBudget => ({ writes: settings.runWrites, reads: DEFAULT_RUN_READS });
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const TOO_MANY: Result = fail(429, "rate_limited", "Too many attempts. Try again in a while.");
-
-export async function handleSelfDelete(env: HandlerEnv, caller: Caller | null, body: Data): Promise<Result> {
-  if (!env.settings.enabled) return DISABLED;
-  if (!caller) return fail(401, "not_signed_in", "Not signed in.");
-  const named = str(body.uid);
-  if (named !== "" && named !== caller.uid) return fail(403, "not_self", "You can only delete your own account.");
-  if (caller.isPlatformOwner) return fail(403, "platform_owner", "A platform owner's account cannot be deleted here.");
-  if (str(body.confirm) !== DELETE_CONFIRMATION_WORD) return fail(400, "not_confirmed", `Type ${DELETE_CONFIRMATION_WORD} to confirm.`);
-  if (!isRecentSignIn(caller.authTimeSeconds, env.nowMs)) return fail(401, "reauth_required", "Confirm it's you: sign in again, then retry.");
-  if (!(await env.rateLimit(`account-delete_${caller.uid}`, 10))) return TOO_MANY;
-  const r = await startDeletion(env.deps, { uid: caller.uid, requestedBy: "self", actor: { uid: "system", name: "Account deletion" }, budget: budgetOf(env.settings) });
-  // The person is told only that the deletion started (never counters, step names or team ids).
-  return r.status === 200 ? { status: 200, body: { ok: true, status: "started" } } : r;
-}
 
 export async function handleOwnerAction(env: HandlerEnv, caller: Caller | null, body: Data): Promise<Result> {
   if (!env.settings.enabled) return DISABLED;
@@ -74,5 +62,13 @@ export async function handleCron(env: HandlerEnv): Promise<Result> {
       results.push({ done: used.done === true, status: used.status, step: used.step });
     }
   }
-  return { status: 200, body: { ok: true, jobs: results.length, finished: results.filter((r) => r.done).length } };
+  // T-022: approved relinks that did not finish within their approving request continue here, with what is left of the budget.
+  let relinks = 0;
+  for (const uid of await openRelinkUids(env.deps)) {
+    if (budget.writes <= 0 || budget.reads <= 0) break;
+    const r = await runRelink(env.deps, uid, budget);
+    relinks += 1;
+    if (r.status === 200 && r.body.done === true) results.push({ done: true, status: "relinked", step: "finish" });
+  }
+  return { status: 200, body: { ok: true, jobs: results.length, finished: results.filter((r) => r.done).length, relinks } };
 }
