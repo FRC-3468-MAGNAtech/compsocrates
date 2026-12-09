@@ -28,11 +28,12 @@ describe("SiteFooter", () => {
     expect(PLATFORM.footer.teams).toMatch(/ & .* \+ /);
   });
 
-  it("has two links only: the holder, and a Credits link to the public /credits page (no donation link)", () => {
-    expect(html.match(/<a /g)?.length).toBe(2);
+  it("has three links: the holder, the Buy Me a Coffee page (T-052, URL set 2026-12-08) and the public /credits page", () => {
+    expect(html.match(/<a /g)?.length).toBe(3);
     expect(html).toContain("href=\"/credits\"");
     expect(html).toContain(">Credits<");
-    expect(html.toLowerCase()).not.toMatch(/donat|changelog|privacy|terms/);
+    expect(html).toContain(`href="${PLATFORM.footer.supportHref}"`);
+    expect(html.toLowerCase()).not.toMatch(/changelog|privacy|terms/);
   });
 
   it("the holder link is always underlined so it reads as a link (owner request 2026-12-05)", () => {
