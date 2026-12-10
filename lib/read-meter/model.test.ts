@@ -55,6 +55,28 @@ describe("summaries", () => {
     expect(s.byCollection.map((c) => c.source)).toEqual(["scouting", "users", "platformChangelog"].sort((a, b) => ({ scouting: 50, users: 20, platformChangelog: 20 }[b as "users"] - { scouting: 50, users: 20, platformChangelog: 20 }[a as "users"]) || a.localeCompare(b)));
     expect(s.top[0]).toEqual({ source: "dashboard > scouting", docs: 50 });
     expect(s.top.length).toBeLessThanOrEqual(10);
+    expect(s.selected).toEqual(s.today);
+  });
+  it("describes a chosen earlier day, keeping today's total and every day's total", () => {
+    const yesterday = { day: "2026-03-09", total: 40, client: { total: 40, pages: { recap: { practiceMatches: 30, scouting: 10 } } as Counts }, server: { total: 0, snapshots: { roster: { requests: 4, hits: 3 } } as Counts } };
+    const docs = [{ day: "2026-03-10", data: today }, { day: "2026-03-09", data: yesterday }];
+    const s = summarizeUsage(docs, "2026-03-09");
+    expect(s.today).toEqual({ day: "2026-03-10", total: 90, client: 70, server: 20 });
+    expect(s.selected).toEqual({ day: "2026-03-09", total: 40, client: 40, server: 0 });
+    expect(s.days.map((d) => d.total)).toEqual([90, 40]);
+    expect(s.byPage).toEqual([{ source: "recap", docs: 40 }]);
+    expect(s.byCollection).toEqual([{ source: "practiceMatches", docs: 30 }, { source: "scouting", docs: 10 }]);
+    expect(s.top[0]).toEqual({ source: "recap > practiceMatches", docs: 30 });
+    expect(s.snapshots).toMatchObject([{ dataset: "roster", requests: 4, hits: 3 }]);
+  });
+  it("falls back to today for a day it does not have, and shows nothing for a day with no document", () => {
+    const docs = [{ day: "2026-03-10", data: today }, { day: "2026-03-09", data: null }];
+    expect(summarizeUsage(docs, "2026-01-01").selected.day).toBe("2026-03-10");
+    expect(summarizeUsage(docs, null).byPage[0]).toEqual({ source: "dashboard", docs: 70 });
+    const empty = summarizeUsage(docs, "2026-03-09");
+    expect(empty.selected).toEqual({ day: "2026-03-09", total: 0, client: 0, server: 0 });
+    expect(empty.byPage).toEqual([]);
+    expect(empty.top).toEqual([]);
   });
   it("counts and describes estimates", () => {
     expect(totalOf({ a: { x: 2, y: 3 }, b: { x: 5 } })).toBe(10);

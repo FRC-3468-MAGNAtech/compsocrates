@@ -1,21 +1,27 @@
 "use client";
 
+import { useState } from "react";
 import { Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Progress } from "@/components/ui/progress";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Shimmer } from "@/components/ui/shimmer";
-import { DAILY_FREE_READS, displayKey, type SnapshotRow, type Source } from "@/lib/read-meter/model";
+import { DAILY_FREE_READS, displayKey, type DaySummary, type SnapshotRow, type Source } from "@/lib/read-meter/model";
 import { useReadUsage } from "@/lib/read-meter/usage-client";
 
 /**
  * Admin Panel > Read usage (platform owner only, the same tab in every program): documents read today and over the last 14 days, by page, by collection and the
  * ten biggest sources, against the 50,000-reads-a-day free allowance. Reading it costs at most about 15 document reads (one per day) and happens only when the
- * tab opens or on Refresh. The owner is checked on the server.
+ * tab opens or on Refresh. The owner is checked on the server. A day picker shows any listed day's breakdowns (every day's document is already loaded: no reads).
  */
 export function ReadUsagePanel() {
-  const { state, error, loading, refresh } = useReadUsage();
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const { state, error, loading, refresh } = useReadUsage(pickedDay);
   const today = state?.summary.today;
+  const selected = state?.summary.selected;
+  const isToday = !selected || selected.day === today?.day;
+  const dayLabel = isToday ? "today" : `on ${selected.day}`;
   return (
     <div className="space-y-4">
       <GlassPanel className="space-y-3">
@@ -66,24 +72,50 @@ export function ReadUsagePanel() {
               ))}
             </ul>
           </GlassPanel>
+          <DayPicker days={state.summary.days} today={today?.day ?? ""} value={selected?.day ?? ""} onChange={(day) => setPickedDay(day === today?.day ? null : day)} />
           <div className="grid gap-4 md:grid-cols-2">
-            <SourceList title="Today by page" rows={state.summary.byPage} />
-            <SourceList title="Today by collection" rows={state.summary.byCollection} />
+            <SourceList title={`${isToday ? "Today" : selected.day} by page`} rows={state.summary.byPage} empty={`Nothing counted ${dayLabel}.`} />
+            <SourceList title={`${isToday ? "Today" : selected.day} by collection`} rows={state.summary.byCollection} empty={`Nothing counted ${dayLabel}.`} />
           </div>
-          <SourceList title="Top 10 sources today (page > collection)" rows={state.summary.top} />
-          <SnapshotRoutes rows={state.summary.snapshots} />
+          <SourceList title={`Top 10 sources ${dayLabel} (page > collection)`} rows={state.summary.top} empty={`Nothing counted ${dayLabel}.`} />
+          <SnapshotRoutes rows={state.summary.snapshots} dayLabel={dayLabel} />
         </>
       )}
     </div>
   );
 }
 
-function SourceList({ title, rows }: { title: string; rows: Source[] }) {
+/** Which day the breakdowns describe. Only days of the last 14 with a count are offered (a day with no document has no detail); today is always offered. */
+function DayPicker({ days, today, value, onChange }: { days: DaySummary[]; today: string; value: string; onChange: (day: string) => void }) {
+  const options = days.filter((d) => d.day === today || d.total > 0);
+  if (options.length < 2) return null;
+  return (
+    <GlassPanel className="flex flex-wrap items-center gap-3">
+      <span className="text-sm font-medium" id="read-usage-day">
+        Show the breakdown for
+      </span>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="w-full sm:w-64" aria-labelledby="read-usage-day">
+          <SelectValue>{value === today ? `Today (${today})` : value}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((d) => (
+            <SelectItem key={d.day} value={d.day}>
+              {d.day === today ? `Today (${d.day})` : d.day} · {d.total.toLocaleString("en-US")} reads
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </GlassPanel>
+  );
+}
+
+function SourceList({ title, rows, empty }: { title: string; rows: Source[]; empty: string }) {
   return (
     <GlassPanel className="space-y-2">
       <h3 className="font-semibold">{title}</h3>
       {rows.length === 0 ? (
-        <p className="text-sm text-[var(--muted-foreground)]">Nothing counted today.</p>
+        <p className="text-sm text-[var(--muted-foreground)]">{empty}</p>
       ) : (
         <ul className="divide-y divide-[var(--border)] text-sm">
           {rows.slice(0, 15).map((r) => (
@@ -99,15 +131,15 @@ function SourceList({ title, rows }: { title: string; rows: Source[] }) {
 }
 
 /**
- * Snapshot routes (read reduction 2a): how the shared server cache behaved today. One REBUILD (or MISS) followed by hits is a shared cache; a miss on every request
+ * Snapshot routes (read reduction 2a): how the shared server cache behaved on the chosen day. One REBUILD (or MISS) followed by hits is a shared cache; a miss on every request
  * means each server instance keeps its own copy. The documents a rebuild read are in the lists above under "server: api/snapshot/<dataset>"; a hit reads none.
  */
-function SnapshotRoutes({ rows }: { rows: SnapshotRow[] }) {
+function SnapshotRoutes({ rows, dayLabel }: { rows: SnapshotRow[]; dayLabel: string }) {
   return (
     <GlassPanel className="space-y-2" data-testid="snapshot-routes">
-      <h3 className="font-semibold">Snapshot routes today</h3>
+      <h3 className="font-semibold">Snapshot routes {dayLabel}</h3>
       {rows.length === 0 ? (
-        <p className="text-sm text-[var(--muted-foreground)]">No snapshot requests counted today (the routes are off, or nothing asked yet).</p>
+        <p className="text-sm text-[var(--muted-foreground)]">No snapshot requests counted {dayLabel} (the routes are off, or nothing asked yet).</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm tabular-nums">

@@ -96,6 +96,8 @@ export type SnapshotRow = { dataset: string; requests: number; hits: number; mis
 export type UsageSummary = {
   days: DaySummary[];
   today: DaySummary;
+  /** The day the breakdowns below (by page, by collection, top sources, snapshots) describe: today unless another day was chosen. */
+  selected: DaySummary;
   byPage: Source[];
   byCollection: Source[];
   top: Source[];
@@ -105,13 +107,18 @@ export type UsageSummary = {
 const numberOr0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const sortDesc = (m: Map<string, number>): Source[] => [...m].map(([source, docs]) => ({ source, docs })).sort((a, b) => b.docs - a.docs || a.source.localeCompare(b.source));
 
-/** Today's detail and the per-day totals from the daily documents (`null` = no document that day). `docs` newest first, `days[0]` is today. */
-export function summarizeUsage(docs: { day: string; data: DayDoc | null }[]): UsageSummary {
+/**
+ * The per-day totals from the daily documents (`null` = no document that day) and one day's detail: `selectedDay` when it is one of `docs`, otherwise today.
+ * `docs` newest first, `days[0]` is today. Every day's document is already loaded, so choosing another day reads nothing.
+ */
+export function summarizeUsage(docs: { day: string; data: DayDoc | null }[], selectedDay?: string | null): UsageSummary {
   const days: DaySummary[] = docs.map(({ day, data }) => ({ day, total: numberOr0(data?.total), client: numberOr0(data?.client?.total), server: numberOr0(data?.server?.total) }));
   const byPage = new Map<string, number>();
   const byCollection = new Map<string, number>();
   const top = new Map<string, number>();
-  const today = docs[0]?.data;
+  const pickedIndex = selectedDay ? docs.findIndex((d) => d.day === selectedDay) : -1;
+  const index = pickedIndex >= 0 ? pickedIndex : 0;
+  const detail = docs[index]?.data;
   const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
   const walk = (prefix: string, counts: Counts | undefined) => {
     for (const [page, byColl] of Object.entries(counts ?? {})) {
@@ -123,9 +130,9 @@ export function summarizeUsage(docs: { day: string; data: DayDoc | null }[]): Us
       }
     }
   };
-  walk("", today?.client?.pages);
-  walk("server: ", today?.server?.routes);
-  const snapshots: SnapshotRow[] = Object.entries(today?.server?.snapshots ?? {})
+  walk("", detail?.client?.pages);
+  walk("server: ", detail?.server?.routes);
+  const snapshots: SnapshotRow[] = Object.entries(detail?.server?.snapshots ?? {})
     .map(([dataset, c]) => {
       const n = (k: string) => numberOr0((c as Record<string, unknown>)[k]);
       const requests = n("requests");
@@ -136,6 +143,7 @@ export function summarizeUsage(docs: { day: string; data: DayDoc | null }[]): Us
     days,
     snapshots,
     today: days[0] ?? { day: "", total: 0, client: 0, server: 0 },
+    selected: days[index] ?? { day: "", total: 0, client: 0, server: 0 },
     byPage: sortDesc(byPage),
     byCollection: sortDesc(byCollection),
     top: sortDesc(top).slice(0, 10),
