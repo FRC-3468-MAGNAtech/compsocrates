@@ -14,6 +14,8 @@ const store = new Map<string, Data>(); // full doc path -> data
 let listeners: { id: number; target: Target; seen: Map<string, string>; next: (s: unknown) => void; error?: (e: unknown) => void; alive: boolean; first: boolean }[] = [];
 let failure: { code: string } | null = null;
 let seq = 0;
+/** Docs this device saved that have not reached the server yet (`metadata.hasPendingWrites`). Only `writePending` / `acknowledge` change it. */
+const pendingPaths = new Set<string>();
 export const billing: Billing = { total: 0, byCollection: {}, calls: [] };
 
 const parentOf = (path: string) => path.split("/").slice(0, -1).join("/");
@@ -42,6 +44,7 @@ function charge(kind: string, target: string, docs: Doc[] | number, collection?:
 
 export function resetFake(): void {
   store.clear();
+  pendingPaths.clear();
   listeners = [];
   failure = null;
   billing.total = 0;
@@ -109,15 +112,15 @@ const refOf = (d: Doc) => {
   const grand = parentOf(parentPath);
   return { id: d.id, path: d.path, parent: { id: idOf(parentPath), path: parentPath, parent: grand ? { id: idOf(grand), path: grand } : null } };
 };
-const snapDoc = (d: Doc, fromCache = false) => ({ id: d.id, ref: refOf(d), exists: () => true, data: () => ({ ...d.data }), metadata: { hasPendingWrites: false, fromCache } });
-const snapshot = (docs: Doc[], changes: Doc[]) => ({
-  docs: docs.map((d) => snapDoc(d)),
+const snapDoc = (d: Doc, fromCache = false) => ({ id: d.id, ref: refOf(d), exists: () => true, data: () => ({ ...d.data }), metadata: { hasPendingWrites: pendingPaths.has(d.path), fromCache } });
+const snapshot = (docs: Doc[], changes: Doc[], fromCache = false) => ({
+  docs: docs.map((d) => snapDoc(d, fromCache)),
   size: docs.length,
   empty: docs.length === 0,
-  metadata: { fromCache: false, hasPendingWrites: false },
-  docChanges: () => changes.map((d) => ({ type: "added", doc: snapDoc(d) })),
+  metadata: { fromCache, hasPendingWrites: false },
+  docChanges: () => changes.map((d) => ({ type: "added", doc: snapDoc(d, fromCache) })),
   forEach(cb: (d: ReturnType<typeof snapDoc>) => void) {
-    docs.forEach((d) => cb(snapDoc(d)));
+    docs.forEach((d) => cb(snapDoc(d, fromCache)));
   },
 });
 
@@ -177,21 +180,23 @@ export const fakeFirestoreModule = {
         listener.alive = false;
       };
     }
+    // A cache-only listener (`{ source: "cache" }`) never asks the server: Firestore bills nothing and every snapshot is `fromCache`.
+    const cacheOnly = rest.some((x) => !!x && typeof x === "object" && (x as { source?: unknown }).source === "cache");
     const listener = { id: (seq += 1), target: t, seen: new Map<string, string>(), next, error, alive: true, first: true };
     const push = () => {
       const docs = run(t);
       const changed: Doc[] = [];
       const seenNow = new Map<string, string>();
       for (const d of docs) {
-        const key = JSON.stringify(d.data);
+        const key = JSON.stringify(d.data) + (pendingPaths.has(d.path) ? "|pending" : "");
         seenNow.set(d.path, key);
         if (listener.seen.get(d.path) !== key) changed.push(d);
       }
       if (!listener.first && changed.length === 0 && seenNow.size === listener.seen.size) return;
-      if (listener.first || changed.length > 0) charge("onSnapshot", describe(t), changed.length === 0 ? 0 : listener.first ? docs : changed, t.kind === "collection" ? t.path : undefined);
+      if (!cacheOnly && (listener.first || changed.length > 0)) charge("onSnapshot", describe(t), changed.length === 0 ? 0 : listener.first ? docs : changed, t.kind === "collection" ? t.path : undefined);
       listener.seen = seenNow;
       listener.first = false;
-      next(snapshot(docs, changed));
+      next(snapshot(docs, changed, cacheOnly));
     };
     listeners.push(listener);
     Object.assign(listener, { push });
@@ -211,6 +216,17 @@ export const fakeFirestoreModule = {
 /** A write from "another device": stores the doc and pushes it to every live listener. */
 export function write(path: string, data: Data): void {
   store.set(path, { ...data });
+  notify();
+}
+/** A save on THIS device that has not reached the server: stored with `hasPendingWrites` until `acknowledge`. */
+export function writePending(path: string, data: Data): void {
+  store.set(path, { ...data });
+  pendingPaths.add(path);
+  notify();
+}
+/** The server confirmed a pending save: same data, `hasPendingWrites` false. */
+export function acknowledge(path: string): void {
+  pendingPaths.delete(path);
   notify();
 }
 export function remove(path: string): void {

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useActiveEvents } from "@/lib/active-event";
 import { useAuth } from "@/lib/auth";
 import { connectionNotice, type ConnectionNotice } from "@/lib/connection-notice";
-import { subscribeEntries } from "@/lib/scout-entries";
+import { subscribePendingEntryCount } from "@/lib/scout-entries";
 
 /**
  * Whether the browser is online and how many scout entries are still waiting to
@@ -44,10 +44,10 @@ export function useConnectionNotice(): ConnectionNotice | null {
       setPending(0);
       return;
     }
-    // One subscription per active event; the badge shows the sum.
+    // One subscription per active event; the badge shows the sum. T-272: each listens to this device's cache only, so the chip reads nothing from the server.
     const perEvent = new Map<string, number>();
     const unsubscribes = codes.map((code) =>
-      subscribeEntries(profile.teamId, code, (_entries, pendingWrites) => {
+      subscribePendingEntryCount(profile.teamId, code, (pendingWrites) => {
         perEvent.set(code, pendingWrites);
         setPending([...perEvent.values()].reduce((a, b) => a + b, 0));
       })

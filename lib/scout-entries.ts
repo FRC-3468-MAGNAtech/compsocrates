@@ -450,6 +450,25 @@ export function subscribeEntries(teamId: string, eventCode: string, callback: (e
   );
 }
 
+/**
+ * T-272: how many of the team's entries for one event are saved on this device but not yet on the server (the shell's "N pending sync" chip). A pending write
+ * lives in the local cache (IndexedDB, so it survives a reload), so this listens to the CACHE ONLY: Firestore never asks the server and bills no read, and the
+ * read meter skips `fromCache` snapshots. Counts the same rows `subscribeEntries` counted (every source, not only event entries); nothing is converted.
+ */
+export function subscribePendingEntryCount(teamId: string, eventCode: string, callback: (pendingWrites: number) => void): Unsubscribe {
+  // A failed read is shown in the shell's banner (T-176), as the event listener it replaces did.
+  const reporter = readFailureReporter("Couldn't load scouting entries", `${COLLECTION} where teamId == ours (pending sync, this device)`);
+  return onSnapshot(
+    teamQuery(teamId, eventConstraint(eventCode)),
+    { source: "cache", includeMetadataChanges: true },
+    (snap) => {
+      reporter.ok();
+      callback(snap.docs.filter((d) => d.metadata.hasPendingWrites).length);
+    },
+    (err) => reporter.fail(err)
+  );
+}
+
 /** P4: every entry saved so far for one practice session (`practiceSessionId`), so Results can assemble both robots' entries. */
 export async function getEntriesForSession(teamId: string, sessionId: string, program: ProgramId = DEFAULT_PROGRAM): Promise<ScoutEntry[]> {
   const personalUid = personalScopeUid();
