@@ -8,6 +8,7 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import { SECTION_PREVIEW, type AllianceGroup, type HighAccuracyMatch } from "@/lib/analytics/accuracy-verification";
 import type { Rescout, RescoutAlliance } from "@/lib/analytics/rescouts";
 import { isClosedVerdict, type RescoutVerdict } from "@/lib/analytics/rescout-verdict";
+import { ACCURACY_COMPARE_PATH } from "@/lib/analytics/rescout-flow";
 import { EventName } from "@/components/events/event-name";
 import { cn } from "@/lib/utils";
 import { withEventYear } from "@/lib/events/names";
@@ -34,11 +35,12 @@ export function SectionCard<T>({ title, description, items, empty, children }: {
   );
 }
 
-export function CompareLink({ eventKey, matchKey, alliance }: { eventKey: string; matchKey: string; alliance: RescoutAlliance }) {
+/** `sessionId`: the practice session a practice re-scout verifies (T-254); its entries are compared instead of the live scouting. */
+export function CompareLink({ eventKey, matchKey, alliance, sessionId }: { eventKey: string; matchKey: string; alliance: RescoutAlliance; sessionId?: string }) {
   return (
     <AnalyticsLink
-      href="/analytics/accuracy-compare"
-      params={{ eventKey, matchKey, alliance }}
+      href={ACCURACY_COMPARE_PATH}
+      params={{ eventKey, matchKey, alliance, ...(sessionId ? { sessionId } : {}) }}
       className="glass-pill mt-2 inline-flex min-h-11 items-center rounded-full px-4 text-xs font-medium"
     >
       Compare
@@ -59,7 +61,7 @@ export function RescoutRow({ row, showScout, complete, onDelete }: { row: Rescou
       </p>
       <p className="text-xs text-[var(--muted-foreground)]">Rescout Accuracy: {row.accuracy !== null ? `${row.accuracy}%` : "-"}</p>
       <div className="flex flex-wrap items-center gap-2">
-        {complete && !row.originalSessionId && row.eventKey && row.matchKey && row.alliance && <CompareLink eventKey={row.eventKey} matchKey={row.matchKey} alliance={row.alliance} />}
+        {complete && row.eventKey && row.matchKey && row.alliance && <CompareLink eventKey={row.eventKey} matchKey={row.matchKey} alliance={row.alliance} sessionId={row.originalSessionId} />}
         {onDelete && (
           <Button variant="outline" size="md" className="mt-2 min-h-11 border-red-400/40 text-red-300" onClick={() => onDelete(row)}>
             Delete
@@ -124,8 +126,8 @@ function AllianceBox({ match, alliance, complete, rescoutAccuracy, verdict, onRe
       {complete && (
         <>
           <p className="mt-2 text-xs text-[var(--muted-foreground)]">Rescout Accuracy: {rescoutAccuracy !== null ? `${rescoutAccuracy}%` : "-"}</p>
-          {/* A practice session (T-198) has no live scouting to compare with. */}
-          {!match.sessionId && <CompareLink eventKey={match.eventKey} matchKey={match.matchKey} alliance={alliance.alliance} />}
+          {/* A practice session (T-254) is compared with its own entries. */}
+          <CompareLink eventKey={match.eventKey} matchKey={match.matchKey} alliance={alliance.alliance} sessionId={match.sessionId} />
         </>
       )}
       {verdict && <VerdictNote verdict={verdict} practice={!!match.sessionId} />}

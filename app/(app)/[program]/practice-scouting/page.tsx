@@ -7,6 +7,8 @@ import Link from "@/components/program/link";
 import { useRouter, useSearchParams } from "@/lib/program/navigation";
 import { ACCURACY_VERIFICATION_PATH, RESCOUT_PROBLEM_TEXT, findRescoutRow, rescoutTargetOf, type RescoutTarget } from "@/lib/analytics/rescout-flow";
 import { getRescout } from "@/lib/analytics/use-accuracy-rescouts";
+import type { Rescout } from "@/lib/analytics/rescouts";
+import { RescoutResult } from "@/components/practice/rescout-result";
 import { gameSeasonId } from "@/lib/scout-stats/game-filter";
 import { ChipSummary } from "@/components/practice/chip-summary";
 import { ResumeBanner } from "@/components/practice/resume-banner";
@@ -134,6 +136,8 @@ function PracticeScoutingContent() {
   // Re-scout (T-042): load the request once, then (when the library has the match) start a one-robot Trial session for exactly that robot.
   const { seasons: formSeasons, defaultSeasonId } = forms;
   const [rescoutTarget, setRescoutTarget] = useState<RescoutTarget | null>(null);
+  // T-254: the re-scout's requests as the finished session wrote them, for the result shown at once.
+  const [rescoutRows, setRescoutRows] = useState<Rescout[] | null>(null);
   const [rescoutProblem, setRescoutProblem] = useState<string | null>(null);
   const rescoutLoadedFor = useRef<string | null>(null);
   const rescoutStarted = useRef(false);
@@ -516,14 +520,16 @@ function PracticeScoutingContent() {
         </GlassPanel>
       )}
 
-      {step === "rescout-done" && (
+      {step === "rescout-done" && rescoutTarget && rescoutRows && <RescoutResult target={rescoutTarget} rows={rescoutRows} allianceSize={config.event.allianceSize} program={program} />}
+
+      {step === "rescout-done" && !(rescoutTarget && rescoutRows) && (
         <GlassPanel className="flex flex-col gap-3" data-testid="rescout-done">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-emerald-300" aria-hidden />
             <h1 className="text-xl font-semibold tracking-tight">Re-scout submitted</h1>
           </div>
           <p className="text-sm text-[var(--muted-foreground)]">
-            Your re-scout of the {rescoutTarget?.alliance === "blue" ? "blue" : "red"} alliance is saved. It was graded against the official alliance score and counts as a practice session in your practice accuracy. Accuracy Verification now shows the alliance&apos;s re-scout accuracy and a Compare link.
+            Your re-scout of the {rescoutTarget?.alliance === "blue" ? "blue" : "red"} alliance is saved. It was graded against the official alliance score and counts as a practice session in your practice accuracy. Accuracy Verification now shows the alliance&apos;s re-scout accuracy, its similarity check and a Compare link.
           </p>
           <div>
             <Link href={ACCURACY_VERIFICATION_PATH}>
@@ -542,7 +548,12 @@ function PracticeScoutingContent() {
             rescout={rescoutTarget ?? undefined}
             onExitToMatchSelect={handleExitToMatchSelect}
             onPaused={handlePaused}
-            onCompleted={() => setStep(rescoutTarget ? "rescout-done" : "results")}
+            onCompleted={(rows) => {
+              if (rescoutTarget) {
+                setRescoutRows(rows ?? null);
+                setStep("rescout-done");
+              } else setStep("results");
+            }}
           />
         ) : (
           <div className="glass-card h-64 animate-pulse" />

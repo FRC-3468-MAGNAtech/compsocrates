@@ -23,7 +23,8 @@ import { useProgram } from "@/lib/program/context";
 import { useProgramData } from "@/lib/program/data";
 import { formWithRoles } from "@/lib/forms/alliance-role";
 import { practiceOutcome } from "@/lib/practice-outcome";
-import { rescoutAllianceWrites, type RescoutTarget } from "@/lib/analytics/rescout-flow";
+import { rescoutAllianceWrites, rescoutRowsAfterFinish, type RescoutTarget } from "@/lib/analytics/rescout-flow";
+import type { Rescout } from "@/lib/analytics/rescouts";
 import { submitRescoutAlliance } from "@/lib/analytics/use-accuracy-rescouts";
 import { evaluatePracticeSessionFlags, type PendingSessionFlag } from "@/lib/practice-flags";
 import { calculateScore, type ScoreResult } from "@/lib/forms/scoring";
@@ -61,7 +62,8 @@ export function SessionScreen({
   /** Change Match, Cancel, and End Session all land here — none of them save anything. */
   onExitToMatchSelect: () => void;
   onPaused: () => void;
-  onCompleted: () => void;
+  /** `rescoutRows`: a re-scout's requests as just written (T-254), so the finish screen can show its result without reading them back. */
+  onCompleted: (rescoutRows?: Rescout[]) => void;
 }) {
   const [robotIndex, setRobotIndex] = useState(session.completedRobots.length);
   const [readyOverlay, setReadyOverlay] = useState(true);
@@ -153,6 +155,7 @@ export function SessionScreen({
       });
       // A re-scout (T-042) is the whole alliance, graded exactly like any practice session (above and below), and it also submits the alliance's re-scout requests.
       // That write comes first and is all or nothing, so a failed write leaves the session open and the scout can finish again.
+      let rescoutRows: Rescout[] | null = null;
       if (rescout) {
         const writes = rescoutAllianceWrites({
           target: rescout,
@@ -165,6 +168,7 @@ export function SessionScreen({
           now: new Date().getTime(),
         });
         await submitRescoutAlliance(program, rescout.id, writes.anchor, writes.others);
+        rescoutRows = rescoutRowsAfterFinish(rescout, writes);
       }
       const priorCompletedAttempt = await hasCompletedAttemptBefore(
         session.teamId,
@@ -191,7 +195,7 @@ export function SessionScreen({
         flags: flags.map((f) => ({ ...f, dismissed: false })),
         finishedAt: new Date().toISOString(),
       }, undefined, program);
-      onCompleted();
+      onCompleted(rescoutRows ?? undefined);
     } catch (err) {
       setError(describeFirestoreError("Couldn't finish the session.", err));
     } finally {

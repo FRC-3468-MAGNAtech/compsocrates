@@ -1,7 +1,7 @@
 import { normalizeEventKey } from "@/config/event";
 import { entryMatchId, normalizeAlliance } from "@/lib/analytics/cs-docs";
 import { entryGameDoc, type ProgramGamePlugins } from "@/lib/analytics/rescout-docs";
-import { groupRescouts, isSubmittedRescout, type GroupComparison, type Rescout, type RescoutAlliance, type RescoutGroup } from "@/lib/analytics/rescouts";
+import { groupRescouts, isDeletedRescout, isSubmittedRescout, type GroupComparison, type Rescout, type RescoutAlliance, type RescoutGroup } from "@/lib/analytics/rescouts";
 import { normalizeCsMatchId } from "@/data/cs/match-id";
 import type { PhaseScore, RescoutDiff } from "@/lib/games/types";
 import type { ScoutEntry } from "@/lib/scout-entries";
@@ -102,22 +102,36 @@ function scoreOf(entry: ScoutEntry | null, plugins: ProgramGamePlugins): PhaseSc
   return found ? found.plugin.scoreDoc(found.doc) : null;
 }
 
-/** Everything the Accuracy Compare page shows for one event, match and alliance. */
-/** `plugins`: the program layer's own game plugins (`ProgramData.games.plugins`), for entries of a game the default program's adapter does not know. */
-export function buildMatchComparison(input: { entries: readonly ScoutEntry[]; rescouts: readonly Rescout[]; eventKey: string; matchKey: string; alliance: RescoutAlliance; plugins?: ProgramGamePlugins }): MatchComparison {
+/** T-254: the earliest entry per robot of one practice session (the "original" of a practice session's re-scout). */
+export function sessionOriginalEntries(entries: readonly ScoutEntry[], sessionId: string): Map<number, ScoutEntry> {
+  const out = new Map<number, ScoutEntry>();
+  for (const entry of entries) {
+    if (!isPracticeSession(entry) || entry.sessionId !== sessionId || entry.teamNumber <= 0) continue;
+    const existing = out.get(entry.teamNumber);
+    if (!existing || submittedMs(entry) < submittedMs(existing)) out.set(entry.teamNumber, entry);
+  }
+  return out;
+}
+
+/**
+ * Everything the Accuracy Compare page shows for one event, match and alliance. `sessionId` (T-254): the practice session a practice re-scout verifies; its
+ * entries are then the originals, and only that session's re-scouts count. Without it, the live scouting and the real-event re-scouts.
+ * `plugins`: the program layer's own game plugins (`ProgramData.games.plugins`), for entries of a game the default program's adapter does not know.
+ */
+export function buildMatchComparison(input: { entries: readonly ScoutEntry[]; rescouts: readonly Rescout[]; eventKey: string; matchKey: string; alliance: RescoutAlliance; sessionId?: string; plugins?: ProgramGamePlugins }): MatchComparison {
   const { entries, rescouts, eventKey, matchKey, alliance } = input;
+  const sessionId = input.sessionId ?? "";
   const plugins = input.plugins ?? [];
   const event = normalizeEventKey(eventKey);
   const match = normalizeCsMatchId(matchKey);
 
-  // A practice re-scout (T-198) verifies a practice session, not the live scouting: it is never compared here.
   const submitted = rescouts.filter(
-    (r) => !r.originalSessionId && r.matchKey !== "" && r.eventKey !== "" && normalizeEventKey(r.eventKey) === event && normalizeCsMatchId(r.matchKey) === match && (r.alliance ?? "red") === alliance && isSubmittedRescout(r)
+    (r) => r.originalSessionId === sessionId && r.matchKey !== "" && r.eventKey !== "" && normalizeEventKey(r.eventKey) === event && normalizeCsMatchId(r.matchKey) === match && (r.alliance ?? "red") === alliance && isSubmittedRescout(r)
   );
   // One re-scout per team (the earliest), as the verification page groups them.
   const group = [...groupRescouts(submitted, 1).values()].find((g) => g.alliance === alliance)?.rescouts ?? [];
 
-  const originals = originalEntriesForMatch(entries, eventKey, matchKey, alliance);
+  const originals = sessionId ? sessionOriginalEntries(entries, sessionId) : originalEntriesForMatch(entries, eventKey, matchKey, alliance);
   const sessions = practiceEntriesBySession(entries);
   const teamNumbers = group.length > 0 ? group.map((r) => r.teamNumber).sort((a, b) => a - b) : [...originals.keys()].sort((a, b) => a - b);
 
@@ -136,6 +150,12 @@ export function buildMatchComparison(input: { entries: readonly ScoutEntry[]; re
     };
   });
   return { teams, summaryPercent: meanDiff(teams.flatMap((t) => (t.diff ? [t.diff.diffPercent] : []))) };
+}
+
+/** T-254: the alliances whose re-scout is finished (every robot re-scouted), newest first: the list the Accuracy Compare page shows when no match is picked. */
+export function finishedRescouts(rescouts: readonly Rescout[], allianceSize?: number): RescoutGroup[] {
+  const latest = (g: RescoutGroup): number => Math.max(0, ...g.rescouts.map((r) => r.submittedAt || r.updatedAt));
+  return [...groupRescouts(rescouts.filter((r) => !isDeletedRescout(r)), allianceSize).values()].filter((g) => g.complete).sort((a, b) => latest(b) - latest(a));
 }
 
 /** Per complete high-accuracy group: its mean difference between each re-scouted robot and the live scouting of the same robot. */

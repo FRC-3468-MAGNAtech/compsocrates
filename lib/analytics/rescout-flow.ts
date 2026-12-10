@@ -1,7 +1,9 @@
 import { normalizeEventKey } from "@/config/event";
 import { appMatchToCs, normalizeCsMatchId } from "@/data/cs/match-id";
-import { isDeletedRescout, isSubmittedRescout, type Rescout, type RescoutAlliance } from "@/lib/analytics/rescouts";
+import { rescoutChecks, type AllianceCheck } from "@/lib/analytics/rescout-checks";
+import { groupRescouts, isDeletedRescout, isSubmittedRescout, rescoutGroupKey, toRescout, type Rescout, type RescoutAlliance } from "@/lib/analytics/rescouts";
 import type { MatchRow } from "@/lib/practice-match-rows";
+import type { ScoutEntry } from "@/lib/scout-entries";
 
 // The Practice Scouting side of a re-scout (T-042): turn a stored request into a practice session over the WHOLE alliance, and the finished session into the
 // values written back onto the requests (CS `app/practice-scouting`, the `rescoutId` flow). Pure, so it is unit tested.
@@ -13,6 +15,8 @@ import type { MatchRow } from "@/lib/practice-match-rows";
 
 /** The Accuracy Verification page, which starts a re-scout and which a finished or failed re-scout returns to. A program without it has no re-scout flow. */
 export const ACCURACY_VERIFICATION_PATH = "/analytics/accuracy-verification";
+/** The field-by-field comparison of a re-scouted alliance. */
+export const ACCURACY_COMPARE_PATH = "/analytics/accuracy-compare";
 
 export type RescoutTarget = {
   id: string;
@@ -171,4 +175,48 @@ export function rescoutAllianceWrites(args: {
         },
       })),
   };
+}
+
+/** The finished re-scout's requests as they are now stored: the anchor's patch over its target, and the other robots' new requests (T-254). */
+export function rescoutRowsAfterFinish(target: RescoutTarget, writes: ReturnType<typeof rescoutAllianceWrites>): Rescout[] {
+  const anchor = toRescout(target.id, {
+    teamId: target.teamId,
+    eventKey: target.eventKey,
+    eventName: target.eventName,
+    matchLabel: target.matchLabel,
+    game: target.game,
+    scoutId: target.scoutId,
+    scoutName: target.scoutName,
+    originalScouts: target.originalScouts,
+    originalScoutIds: target.originalScoutIds,
+    originalAccuracy: target.originalAccuracy,
+    originalSessionId: target.originalSessionId,
+    ...writes.anchor,
+  });
+  return [anchor, ...writes.others.map((o) => toRescout(o.id, o.data))];
+}
+
+export type RescoutFinishResult = {
+  /** The re-scout's alliance accuracy against the official score (the same number Accuracy Verification shows); null without an official score. */
+  rescoutAccuracy: number | null;
+  /** The similarity check; null for a real-event re-scout, whose live entries are not read on the finish screen (Accuracy Verification shows it). */
+  check: AllianceCheck | null;
+};
+
+/**
+ * T-254: what a finished re-scout shows at once. `originalEntries` are the entries of the practice session it verifies (for a real-event re-scout, pass none).
+ * The same grouping and verdict as Accuracy Verification, over the requests just written.
+ */
+export function rescoutFinishResult(target: RescoutTarget, rows: readonly Rescout[], originalEntries: readonly ScoutEntry[], allianceSize?: number): RescoutFinishResult {
+  const key = rescoutGroupKey(target.eventKey, target.matchKey, target.alliance, target.originalSessionId);
+  const group = groupRescouts(rows, allianceSize).get(key);
+  const check = target.originalSessionId ? (rescoutChecks(rows, originalEntries, allianceSize).get(key) ?? null) : null;
+  return { rescoutAccuracy: group?.accuracy ?? null, check };
+}
+
+/** The Accuracy Compare address for one re-scouted alliance; `sessionId` for a practice session's re-scout (T-254). */
+export function accuracyCompareHref(target: Pick<RescoutTarget, "eventKey" | "matchKey" | "alliance" | "originalSessionId">): string {
+  const params = new URLSearchParams({ eventKey: target.eventKey, matchKey: target.matchKey, alliance: target.alliance });
+  if (target.originalSessionId) params.set("sessionId", target.originalSessionId);
+  return `${ACCURACY_COMPARE_PATH}?${params.toString()}`;
 }
