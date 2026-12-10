@@ -34,7 +34,7 @@ vi.mock("@/lib/firebase/admin", () => ({ getAdminFirestore: () => h.db }));
 vi.mock("@/lib/server/owner-admin", () => ({ isPlatformOwnerToken: (d: { platformOwner?: unknown }) => d.platformOwner === true }));
 vi.mock("@/lib/server/require-user", () => ({ verifyBearerToken: async () => h.state.token, serverSignInProblem: () => null }));
 
-import { applyClientFlush, flushServerMeter, meterDb, pendingServerCountsForTests, readUsageDays, resetServerMeterForTests } from "@/lib/server/read-meter";
+import { applyClientFlush, countSnapshot, flushServerMeter, meterDb, pendingServerCountsForTests, readUsageDays, resetServerMeterForTests } from "@/lib/server/read-meter";
 import { invalidateAppSettingsCache, isReadMeterOnSync, readAppSettings } from "@/lib/server/team-settings";
 import { pacificDayKey } from "@/lib/read-meter/model";
 
@@ -112,6 +112,16 @@ describe("the daily document", () => {
     await flushServerMeter(rawDb);
     expect(h.state.sets.filter((s) => s.path.startsWith("readMeter/"))).toHaveLength(1);
     expect(pendingServerCountsForTests()).toEqual({});
+  });
+
+  it("a snapshot answer's counters reach the flush it starts TOGETHER: requests never go out alone (the 2026-12-08 empty counters)", async () => {
+    await setMeter(true); // a fresh instance: the first count starts a flush
+    countSnapshot(rawDb, "roster", { requests: 1, misses: 1, stale: 0, bytes: 2_000, rows: 12 });
+    await Promise.resolve();
+    const written = h.state.sets.filter((x) => x.path.startsWith("readMeter/"));
+    expect(written).toHaveLength(1);
+    const roster = (written[0].data.server as { snapshots: Record<string, Record<string, unknown>> }).snapshots.roster;
+    expect(Object.fromEntries(Object.entries(roster).map(([k, v]) => [k, operand(v)]))).toEqual({ requests: 1, misses: 1, bytes: 2_000, rows: 12 }); // a 0 is not written
   });
 
   it("reading the usage is one getAll of at most 15 days", async () => {

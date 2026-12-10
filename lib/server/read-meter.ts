@@ -65,11 +65,16 @@ function wrap<T extends object>(target: T, route: string, rawDb: Firestore): T {
   });
 }
 
-/** Count one snapshot-route event under its dataset. Inert while the meter is OFF (a boolean read). Flushes with the server counts, at most once a minute per instance. */
-export function countSnapshot(rawDb: Firestore | null, dataset: string, counter: SnapshotCounter, n: number = 1): void {
+/**
+ * Count one snapshot-route answer under its dataset: every counter of the answer at once, THEN maybe flush. (Adding them one call at a time let the first,
+ * `requests`, start the once-a-minute flush and carry it alone; the hits, misses, bytes and rows waited for a next flush that a short-lived server instance
+ * never reached, so the 2026-12-08 Read usage showed requests with nothing else.) Inert while the meter is OFF (a boolean read). Flushes with the server
+ * counts, at most once a minute per instance.
+ */
+export function countSnapshot(rawDb: Firestore | null, dataset: string, counters: Partial<Record<SnapshotCounter, number>>): void {
   if (!isReadMeterOnSync()) return;
   try {
-    addCount(snapshotPending, sanitizeKey(dataset), counter, n);
+    for (const [counter, n] of Object.entries(counters)) if (typeof n === "number" && n > 0) addCount(snapshotPending, sanitizeKey(dataset), counter, n);
     if (rawDb && Date.now() - lastServerFlush >= SERVER_FLUSH_EVERY_MS) void flushServerMeter(rawDb).catch((err) => console.error("read meter flush failed:", err instanceof Error ? err.message : "unknown error"));
   } catch {
     // counting is best effort and must never break the route

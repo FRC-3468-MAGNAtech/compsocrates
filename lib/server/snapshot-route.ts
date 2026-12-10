@@ -140,12 +140,14 @@ export async function handleSnapshot(request: Request, datasetParam: string, now
       rows,
     };
     const body = JSON.stringify(meta);
-    countSnapshot(rawDb, dataset, "requests");
-    countSnapshot(rawDb, dataset, status === "HIT" ? "hits" : status === "MISS" ? "misses" : status === "REBUILD" ? "rebuilds" : "throttled");
-    if (stale) countSnapshot(rawDb, dataset, "stale");
-    if (oversize) countSnapshot(rawDb, dataset, "oversize");
-    countSnapshot(rawDb, dataset, "bytes", byteLength(body));
-    countSnapshot(rawDb, dataset, "rows", rows.length);
+    countSnapshot(rawDb, dataset, {
+      requests: 1,
+      [status === "HIT" ? "hits" : status === "MISS" ? "misses" : status === "REBUILD" ? "rebuilds" : "throttled"]: 1,
+      stale: stale ? 1 : 0,
+      oversize: oversize ? 1 : 0,
+      bytes: byteLength(body),
+      rows: rows.length,
+    });
     return new NextResponse(body, {
       status: 200,
       headers: {
