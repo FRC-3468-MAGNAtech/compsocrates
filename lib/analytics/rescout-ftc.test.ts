@@ -83,7 +83,8 @@ describe("BIOBUZZ re-scout comparison", () => {
     expect(diff?.fields.map((f) => f.key)).not.toContain("teleTipHive");
     // a recorded zero is still a value the re-scout can contradict
     const zero = compareEntries(ftcEntry("z", 7000, { autoLeave: true, teleTipHive: 0 }), rescout, plugins);
-    expect(zero?.fields.find((f) => f.key === "teleTipHive")?.diff).toBe(3);
+    // 0 against 3 is 300%, capped at 100% per row (T-265)
+    expect(zero?.fields.find((f) => f.key === "teleTipHive")?.diff).toBe(1);
   });
 
   it("scores both sides on the Accuracy Compare page", () => {

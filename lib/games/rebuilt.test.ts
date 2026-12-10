@@ -372,16 +372,58 @@ describe("REBUILT matches / flags / verify / predict / rescout", () => {
     });
   });
 
-  it("compareToExemplar equals CS computeRescoutDiff", () => {
+  it("compareToExemplar: rows other than fuel keep CS computeRescoutDiff's difference, capped at 100%", () => {
     const a = goldenDoc(true);
     const b = goldenDoc(false);
     (b.auto as Record<string, unknown>).cycleTimes = [1, 2];
     (b.endgame as Record<string, unknown>).status = "level-3";
     b.startingPosition = "Middle ";
     for (const [x, y] of [[a, a], [a, b], [b, a], [{ game: "REBUILT" }, a]] as Array<[CsDoc, CsDoc]>) {
-      expect(plugin.compareToExemplar(x, y)).toEqual(computeRescoutDiff(x, y));
+      const cs = new Map(computeRescoutDiff(x, y).fields.map((f) => [f.key, f]));
+      const ours = plugin.compareToExemplar(x, y).fields.filter((f) => cs.has(f.key));
+      expect(ours.length).toBeGreaterThan(20);
+      for (const f of ours) expect({ key: f.key, diff: f.diff }).toEqual({ key: f.key, diff: Math.min(1, cs.get(f.key)!.diff) });
     }
     expect(plugin.compareToExemplar(a, a).diffPercent).toBe(0);
+  });
+});
+
+describe("T-265: REBUILT re-scout fuel compares as one Fuel row per period", () => {
+  const field = (doc: CsDoc, other: CsDoc, label: string) => plugin.compareToExemplar(doc, other).fields.find((f) => f.label === label);
+  const teleop = (doc: CsDoc) => doc.teleop as Record<string, unknown>;
+
+  it("has one Fuel row per period, keeps the Missed Fuel rows, and no Cycles or Override rows", () => {
+    const labels = plugin.compareToExemplar(goldenDoc(true), goldenDoc(true)).fields.map((f) => f.label);
+    for (const period of ["Auto", "Transition", "Shift 1", "Shift 2", "Shift 3", "Shift 4", "Endgame"]) expect(labels).toContain(`${period} Fuel`);
+    for (const period of ["Auto", "Transition", "Shift 1", "Shift 2", "Shift 3", "Shift 4", "Endgame"]) expect(labels).toContain(`${period} Missed Fuel`);
+    expect(labels.filter((l) => /Cycles|Override/.test(l))).toEqual(["Hub Activation Override"]);
+  });
+
+  it("a Fuel row is the fuel the scoring rule counts (typed count above 0, else stopwatch minus missed)", () => {
+    const g = goldenDoc(true);
+    const rows = Object.fromEntries(plugin.compareToExemplar(g, g).fields.map((f) => [f.label, f.original]));
+    expect(rows).toMatchObject({ "Auto Fuel": 88, "Transition Fuel": 16, "Shift 1 Fuel": 40, "Shift 2 Fuel": 24, "Shift 3 Fuel": 10, "Shift 4 Fuel": 30, "Endgame Fuel": 16 });
+  });
+
+  it("stopwatch 12 against typed 12 gives 0%", () => {
+    const stopwatch = goldenDoc(true);
+    teleop(stopwatch).shift1Cycles = [1.5]; // 8 balls per second, carry 32 -> 12
+    const typed = structuredClone(stopwatch);
+    teleop(typed).shift1Cycles = [];
+    teleop(typed).shift1Override = 12;
+    expect(field(stopwatch, typed, "Shift 1 Fuel")).toMatchObject({ original: 12, exemplar: 12, diff: 0 });
+    expect(plugin.compareToExemplar(stopwatch, typed).diffPercent).toBe(0);
+    expect(plugin.compareToExemplar(typed, stopwatch).diffPercent).toBe(0);
+  });
+
+  it("a different count still differs, and each row is capped at 100%", () => {
+    const low = goldenDoc(true);
+    teleop(low).shift2Cycles = [];
+    teleop(low).shift2Override = 2;
+    const high = structuredClone(low);
+    teleop(high).shift2Override = 50;
+    expect(field(low, high, "Shift 2 Fuel")).toMatchObject({ original: 2, exemplar: 50, diff: 1 });
+    expect(field(high, low, "Shift 2 Fuel")).toMatchObject({ original: 50, exemplar: 2, diff: 0.96 });
   });
 });
 

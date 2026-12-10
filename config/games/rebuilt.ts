@@ -108,15 +108,20 @@ export const REBUILT_CONFIG = {
     penaltyHelp: "",
   },
 
-  /** Rescout (exemplar) comparison fields, in CS order. */
+  /** Where the re-scout comparison finds each period's fuel: added to both docs by the plugin (`lib/games/rebuilt.ts`), never stored. */
+  rescoutFuelKey: "periodFuel",
+
+  /**
+   * Rescout (exemplar) comparison fields, in CS order, except (T-265) that each period's stopwatch cycles and hand-typed override are one
+   * Fuel row, the fuel the scoring rule counts, so the two ways of recording fuel compare as one.
+   */
   rescoutFields: [
     rescoutString("startingPosition", "Starting Position", 0.5),
     rescoutArray("incidents", "Incidents", 0.5),
     rescoutNumber("auto.preloadScale", "Auto Preload Scale"),
     rescoutNumber("auto.bpsScale", "Auto BPS Scale"),
     rescoutNumber("auto.carryingScale", "Auto Carry Scale"),
-    rescoutArray("auto.cycleTimes", "Auto Cycles"),
-    rescoutNumber("auto.counterOverride", "Auto Counter Override"),
+    rescoutNumber("periodFuel.auto", "Auto Fuel"),
     rescoutNumber("auto.counterOverrideMissedFuel", "Auto Missed Fuel"),
     rescoutNumber("auto.humanPlayerFuel", "Auto Human Fuel"),
     rescoutNumber("auto.failedClimb", "Auto Failed Climb"),
@@ -125,26 +130,20 @@ export const REBUILT_CONFIG = {
     rescoutBoolean("auto.hubActivationOverride", "Hub Activation Override"),
     rescoutNumber("teleop.bpsScale", "Teleop BPS Scale"),
     rescoutNumber("teleop.carryingScale", "Teleop Carry Scale"),
-    rescoutArray("teleop.transitionCycles", "Transition Cycles"),
-    rescoutArray("teleop.shift1Cycles", "Shift 1 Cycles"),
-    rescoutArray("teleop.shift2Cycles", "Shift 2 Cycles"),
-    rescoutArray("teleop.shift3Cycles", "Shift 3 Cycles"),
-    rescoutArray("teleop.shift4Cycles", "Shift 4 Cycles"),
-    rescoutNumber("teleop.transitionOverride", "Transition Override"),
+    rescoutNumber("periodFuel.transition", "Transition Fuel"),
     rescoutNumber("teleop.transitionMissedFuel", "Transition Missed Fuel"),
-    rescoutNumber("teleop.shift1Override", "Shift 1 Override"),
+    rescoutNumber("periodFuel.shift1", "Shift 1 Fuel"),
     rescoutNumber("teleop.shift1MissedFuel", "Shift 1 Missed Fuel"),
-    rescoutNumber("teleop.shift2Override", "Shift 2 Override"),
+    rescoutNumber("periodFuel.shift2", "Shift 2 Fuel"),
     rescoutNumber("teleop.shift2MissedFuel", "Shift 2 Missed Fuel"),
-    rescoutNumber("teleop.shift3Override", "Shift 3 Override"),
+    rescoutNumber("periodFuel.shift3", "Shift 3 Fuel"),
     rescoutNumber("teleop.shift3MissedFuel", "Shift 3 Missed Fuel"),
-    rescoutNumber("teleop.shift4Override", "Shift 4 Override"),
+    rescoutNumber("periodFuel.shift4", "Shift 4 Fuel"),
     rescoutNumber("teleop.shift4MissedFuel", "Shift 4 Missed Fuel"),
     rescoutNumber("teleop.humanPlayerFuel", "Teleop Human Fuel"),
     rescoutString("endgame.status", "Endgame Status", 0.5),
     rescoutNumber("endgame.failedClimb", "Endgame Failed Climb"),
-    rescoutArray("endgame.cycleTimes", "Endgame Cycles"),
-    rescoutNumber("endgame.counterOverride", "Endgame Override"),
+    rescoutNumber("periodFuel.endgame", "Endgame Fuel"),
     rescoutNumber("endgame.counterOverrideMissedFuel", "Endgame Missed Fuel"),
     rescoutNumber("endgame.humanPlayerFuel", "Endgame Human Fuel"),
   ] satisfies RescoutFieldSpec[],

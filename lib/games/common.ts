@@ -178,13 +178,16 @@ function toNumber(value: unknown): number {
 /** No value stored at all (a field the scout never recorded), as opposed to a recorded zero, false or empty text. */
 const isAbsent = (value: unknown): boolean => value === undefined || value === null;
 
+/** T-265: one row's difference is at most 100%, so a single far-off count cannot outweigh the rest of the comparison. */
+const capDiff = (diff: number): number => Math.min(1, diff);
+
 function compareField(spec: RescoutFieldSpec, original: unknown, exemplar: unknown): RescoutField {
   const { key, label, weight } = spec;
   switch (spec.kind) {
     case "number": {
       const orig = toNumber(original);
       const ex = toNumber(exemplar);
-      const diff = Math.abs(orig - ex) / Math.max(1, Math.abs(orig));
+      const diff = capDiff(Math.abs(orig - ex) / Math.max(1, Math.abs(orig)));
       return { key, label, original: orig, exemplar: ex, diff, weight };
     }
     case "boolean": {
@@ -202,7 +205,7 @@ function compareField(spec: RescoutFieldSpec, original: unknown, exemplar: unkno
       const exArray = Array.isArray(exemplar) ? exemplar.map(toNumber) : [];
       const avg = (values: number[]) => (values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : 0);
       const origAvg = avg(origArray);
-      const diff = Math.abs(origAvg - avg(exArray)) / Math.max(1, Math.abs(origAvg));
+      const diff = capDiff(Math.abs(origAvg - avg(exArray)) / Math.max(1, Math.abs(origAvg)));
       return { key, label, original: origArray, exemplar: exArray, diff, weight };
     }
   }
