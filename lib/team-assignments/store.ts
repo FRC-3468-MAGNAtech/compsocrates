@@ -12,6 +12,7 @@ import { DEFAULT_PROGRAM, type ProgramId } from "@/config/programs/types";
 import { programData, useProgramData } from "@/lib/program/data";
 import type { FormEntryType } from "@/lib/form-entries-model";
 import { assignedTeamCounts, type TeamAssignKind, type TeamAssignmentsDoc, type TeamAssignVersion } from "@/lib/team-assignments/model";
+import { sharedSubscription } from "@/lib/shared-subscription";
 
 // D1: persistence for the Pit Scouting and Team Strategy assignments, in CS's collections (data/cs/assignments.ts):
 //   pit            -> pitAssignments   (one doc per team x scout)
@@ -31,7 +32,36 @@ function mirrorQuery(teamId: string, eventCode?: string): Query {
 
 const toRows = (docs: { id: string; data: () => Record<string, unknown> }[]): CsAssignmentRow[] => docs.map((d) => ({ id: d.id, data: d.data() }));
 
-type Held = { teamId: string; pit: CsAssignmentRow[]; team: CsAssignmentRow[]; mirror: CsAssignmentRow[]; answered: readonly string[] };
+type TeamRows = { pit: CsAssignmentRow[]; team: CsAssignmentRow[]; mirror: CsAssignmentRow[]; answered: readonly string[] };
+type Held = TeamRows & { teamId: string };
+
+/**
+ * T-240 (c): the three team-scoped listeners (pit, team, and the team-strategy mirror), opened once per tab and team and shared by every `useTeamAssignmentDocs`
+ * (the shell's watcher, Recap, the profile, achievements, Scout Status, the dashboard and the forms each mounted their own). Each listener's answer replaces its
+ * part; a listener the rules deny answers with no rows, which counts as answered.
+ */
+const teamRows = sharedSubscription<TeamRows>((teamId, emit) => {
+  let rows: TeamRows = { pit: [], team: [], mirror: [], answered: [] };
+  const apply = (key: "pit" | "team" | "mirror", next: CsAssignmentRow[]) => {
+    rows = { ...rows, [key]: next, answered: rows.answered.includes(key) ? rows.answered : [...rows.answered, key] };
+    emit(rows);
+  };
+  const listen = (q: Query, key: "pit" | "team" | "mirror", label: string) =>
+    onSnapshot(
+      q,
+      (snap) => apply(key, toRows(snap.docs)),
+      (err) => {
+        reportFirestoreError("team assignments subscription failed", err, label);
+        apply(key, []);
+      }
+    );
+  const stops = [
+    listen(query(collection(db, CS_PIT_ASSIGNMENTS), where("teamId", "==", teamId)), "pit", `${CS_PIT_ASSIGNMENTS} where teamId == ${teamId}`),
+    listen(query(collection(db, CS_TEAM_ASSIGNMENTS), where("teamId", "==", teamId)), "team", `${CS_TEAM_ASSIGNMENTS} where teamId == ${teamId}`),
+    listen(mirrorQuery(teamId), "mirror", `${CS_MATCH_ASSIGNMENTS} team mirror where teamId == ${teamId}`),
+  ];
+  return () => stops.forEach((stop) => stop());
+});
 
 /**
  * Every Pit Scouting / Team Strategy assignment doc of the team, live: all events and both kinds (the notification, dashboard, form
@@ -54,26 +84,7 @@ export function useTeamAssignmentDocs(teamId: string | null): { docs: TeamAssign
   }, [data, connected, teamId]);
   useEffect(() => {
     if (data || !connected || !teamId || !isFirebaseConfigured()) return;
-    const apply = (key: "pit" | "team" | "mirror", rows: CsAssignmentRow[]) =>
-      setHeld((prev) => {
-        const base: Held = prev?.teamId === teamId ? prev : { teamId, pit: [], team: [], mirror: [], answered: [] };
-        return { ...base, [key]: rows, answered: base.answered.includes(key) ? base.answered : [...base.answered, key] };
-      });
-    const listen = (q: Query, key: "pit" | "team" | "mirror", label: string) =>
-      onSnapshot(
-        q,
-        (snap) => apply(key, toRows(snap.docs)),
-        (err) => {
-          reportFirestoreError("team assignments subscription failed", err, label);
-          apply(key, []);
-        }
-      );
-    const stops = [
-      listen(query(collection(db, CS_PIT_ASSIGNMENTS), where("teamId", "==", teamId)), "pit", `${CS_PIT_ASSIGNMENTS} where teamId == ${teamId}`),
-      listen(query(collection(db, CS_TEAM_ASSIGNMENTS), where("teamId", "==", teamId)), "team", `${CS_TEAM_ASSIGNMENTS} where teamId == ${teamId}`),
-      listen(mirrorQuery(teamId), "mirror", `${CS_MATCH_ASSIGNMENTS} team mirror where teamId == ${teamId}`),
-    ];
-    return () => stops.forEach((stop) => stop());
+    return teamRows.subscribe(teamId, (rows) => setHeld({ ...rows, teamId }));
   }, [data, connected, teamId]);
 
   const current = teamId && held?.teamId === teamId ? held : null;

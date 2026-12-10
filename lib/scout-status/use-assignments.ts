@@ -11,6 +11,32 @@ import { useProgramConfig } from "@/lib/program/context";
 import { useProgramData } from "@/lib/program/data";
 import type { ScheduleSlot } from "@/lib/scheduler/types";
 import { slotsByEventFromDocs } from "@/lib/scout-status/team-slots";
+import { sharedSubscription } from "@/lib/shared-subscription";
+
+/**
+ * T-240 (c): the team's `matchAssignments` listener, opened once per tab and team and shared by every `useTeamAssignmentSlots` (the shell, Recap, the profile and
+ * achievements each mounted their own). A failed listener answers with no slots, as before.
+ */
+const teamSlots = sharedSubscription<Map<string, ScheduleSlot[]>>((teamId, emit) =>
+  onSnapshot(
+    teamRowsQuery(CS_MATCH_ASSIGNMENTS, teamId),
+    (snap) => {
+      const byEvent = new Map<string, CsAssignmentRow[]>();
+      for (const d of snap.docs) {
+        const data = d.data();
+        if (isTeamMirrorRow(data)) continue;
+        const eventKey = normalizeEventKey(String(data.eventKey ?? ""));
+        if (!eventKey) continue;
+        byEvent.set(eventKey, [...(byEvent.get(eventKey) ?? []), { id: d.id, data }]);
+      }
+      emit(new Map([...byEvent].map(([eventKey, rows]) => [eventKey, csRowsToSlots(rows)])));
+    },
+    (err) => {
+      reportFirestoreError("matchAssignments (team) subscription failed", err, `${CS_MATCH_ASSIGNMENTS} where teamId == ${teamId}`);
+      emit(new Map());
+    }
+  )
+);
 
 /**
  * Every event's published schedule slots for the team, by event code (TBA key) — one team-scoped query of CS's `matchAssignments`
@@ -61,27 +87,10 @@ export function useTeamAssignmentSlots(teamId: string | null): { slotsByEvent: M
       setLoaded(true);
       return;
     }
-    const unsubscribe = onSnapshot(
-      teamRowsQuery(CS_MATCH_ASSIGNMENTS, teamId),
-      (snap) => {
-        const byEvent = new Map<string, CsAssignmentRow[]>();
-        for (const d of snap.docs) {
-          const data = d.data();
-          if (isTeamMirrorRow(data)) continue;
-          const eventKey = normalizeEventKey(String(data.eventKey ?? ""));
-          if (!eventKey) continue;
-          byEvent.set(eventKey, [...(byEvent.get(eventKey) ?? []), { id: d.id, data }]);
-        }
-        setSlotsByEvent(new Map([...byEvent].map(([eventKey, rows]) => [eventKey, csRowsToSlots(rows)])));
-        setLoaded(true);
-      },
-      (err) => {
-        reportFirestoreError("matchAssignments (team) subscription failed", err, `${CS_MATCH_ASSIGNMENTS} where teamId == ${teamId}`);
-        setSlotsByEvent(new Map());
-        setLoaded(true);
-      }
-    );
-    return unsubscribe;
+    return teamSlots.subscribe(teamId, (slots) => {
+      setSlotsByEvent(slots);
+      setLoaded(true);
+    });
   }, [data, connected, teamId]);
 
   return { slotsByEvent, loaded };
