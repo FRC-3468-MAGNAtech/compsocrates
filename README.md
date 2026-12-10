@@ -26,4 +26,4 @@ Project documentation (architecture, features, data, operations, decisions, task
 - `CLAUDE.md`: conventions and rules for working in this repo.
 
 ## Stack
-Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind 4 with generated theme tokens, Radix primitives, Firebase (Auth, Firestore, Admin SDK), Vitest and Playwright.
+Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind 4 with generated theme tokens, Radix primitives, Firebase (Auth, Firestore, Admin SDK), Vitest and Playwright. Hosted on Vercel.
