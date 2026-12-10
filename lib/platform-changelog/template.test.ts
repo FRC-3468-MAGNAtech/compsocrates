@@ -43,19 +43,20 @@ describe("the v2.1.0 entry and its editor template", () => {
     const onlyFrc = V2_ITEMS.filter((i) => i.programs.length === 1 && i.programs[0] === "frc");
     const onlyFtc = V2_ITEMS.filter((i) => i.programs.length === 1 && i.programs[0] === "ftc");
     expect(onlyFrc).toHaveLength(2);
-    expect(onlyFtc).toHaveLength(12);
+    expect(onlyFtc).toHaveLength(14);
     for (const i of V2_ITEMS) expect(i.programs.length === PROGRAM_IDS.length || i.programs.length === 1, i.text).toBe(true);
-    // the two FRC-only items and twelve FTC-only items of the approved text are exactly the program-specific ones
+    // the two FRC-only items and fourteen FTC-only items of the approved text are exactly the program-specific ones
     expect(onlyFrc.map((i) => i.text.split(":")[0])).toEqual(["CHARGED UP", "REBUILT Match Scout Form"]);
     expect(onlyFtc.map((i) => i.text.split(":")[0])).toEqual([
       "BIOBUZZ Scouting", "Hive and Garden Roles", "Scouting Forms", "Practice Scouting", "Scout Accuracy", "Analytics", "Events", "Match Library", "Field Teams", "Join Requests", "Admin Panel", "Team Tools",
+      "Team Forms", "Garden Flowers",
     ]);
   });
 
   it("has the approved number of items per section", () => {
     const count = (c: string) => V2_ITEMS.filter((i) => i.category === c).length;
-    expect({ new: count("new"), improved: count("improved"), fixed: count("fixed"), removed: count("removed") }).toEqual({ new: 25, improved: 16, fixed: 1, removed: 5 });
-    expect(V2_ITEMS).toHaveLength(47);
+    expect({ new: count("new"), improved: count("improved"), fixed: count("fixed"), removed: count("removed") }).toEqual({ new: 39, improved: 25, fixed: 3, removed: 5 });
+    expect(V2_ITEMS).toHaveLength(72);
     expect(V2_ITEMS.length).toBeLessThanOrEqual(MAX_ITEMS);
   });
 

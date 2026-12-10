@@ -88,7 +88,7 @@ describe("seed script: the v2.1.0 draft", () => {
     const doc = s.creates[0].data as Record<string, unknown>;
     expect(doc).toMatchObject({ status: "draft", legacy: false, rev: 1, publishedAt: null, createdBy: SEED_ACTOR, createdAt: NOW, updatedAt: NOW, date: "2026-11-20", title: "CompSocrates v2.1.0", version: "v2.1.0" });
     expect("postedAt" in doc).toBe(false);
-    expect(doc.items).toHaveLength(47);
+    expect(doc.items).toHaveLength(72);
     expect(s.creates[1].data).toMatchObject({ action: "create-platform-changelog-entry", actorUid: SEED_ACTOR });
     expect(s.text()).toContain("proj-1");
     expect(s.text()).toContain(ENV.CS_ADMIN_CLIENT_EMAIL);
