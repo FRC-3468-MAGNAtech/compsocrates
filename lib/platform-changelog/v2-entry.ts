@@ -73,7 +73,7 @@ export const V2_ITEMS: readonly V2Item[] = [
   item("new", BOTH, `Practice Verification: practice sessions are now verified like real event matches. A session that fails is left out of practice accuracy and stats. A practice re-scout also shows, robot by robot, how closely it matched the session it checks`, "lib/analytics/accuracy-verification.ts"),
   item("new", BOTH, `Judge Book Awards: put each card under one or more awards, filter by award, and get questions to prepare for each award. Members who aren't admins can edit it if given access`, "components/judge-book/award-sections.tsx"),
 
-  // --- IMPROVED (25) ---
+  // --- IMPROVED (27) ---
   item("improved", BOTH, `Themes: new solid and gradient themes with light and dark modes, plus more pride flag gradients (20 in all). Flags have one color set, so they have no light or dark mode`, "lib/themes.ts"),
   item("improved", BOTH, `Page Access: every page is listed for every role, and a new "All Members" chart shows each member's access at a glance (admins only)`, "components/page-access/members-matrix.tsx"),
   item("improved", BOTH, `Form Builder: now in Admin Panel > Forms, where you can create or edit forms and save them as templates`, "components/forms/builder/builder.tsx"),
@@ -99,6 +99,9 @@ export const V2_ITEMS: readonly V2Item[] = [
   item("improved", FTC_ONLY, `Team Forms: FTC team forms can be shared as official templates`, "lib/server/templates.ts"),
   item("improved", FTC_ONLY, `Garden Flowers: the Flower switch shows as locked until a match is picked`, "components/scout/alliance-pointers-panel.tsx"),
   item("improved", BOTH, `Support: the footer's Buy Me a Coffee link now opens the team's donation page`, "config/platform.ts"),
+  // Added 2026-12-09 (the v2.1.1 nitpicks T-241 to T-243, resolved before the release; the owner asked for them in this entry).
+  item("improved", BOTH, `Footer: every footer link is now underlined, so they all look alike`, "components/layout/site-footer.tsx"),
+  item("improved", BOTH, `Legacy Themes: now listed after the Gradients and Pride themes in Settings > Appearance, with a note that they also bring back the old look and style of the site`, "lib/themes.ts"),
 
   // --- FIXED (3) ---
   item("fixed", BOTH, `Assignments now show an event's name instead of its code`, "app/(app)/[program]/assignments/page.tsx"),

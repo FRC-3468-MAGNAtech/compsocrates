@@ -55,8 +55,8 @@ describe("the v2.1.0 entry and its editor template", () => {
 
   it("has the approved number of items per section", () => {
     const count = (c: string) => V2_ITEMS.filter((i) => i.category === c).length;
-    expect({ new: count("new"), improved: count("improved"), fixed: count("fixed"), removed: count("removed") }).toEqual({ new: 39, improved: 25, fixed: 3, removed: 5 });
-    expect(V2_ITEMS).toHaveLength(72);
+    expect({ new: count("new"), improved: count("improved"), fixed: count("fixed"), removed: count("removed") }).toEqual({ new: 39, improved: 27, fixed: 3, removed: 5 });
+    expect(V2_ITEMS).toHaveLength(74);
     expect(V2_ITEMS.length).toBeLessThanOrEqual(MAX_ITEMS);
   });
 
