@@ -46,8 +46,10 @@ export async function authedApi<T = Record<string, unknown>>(path: string, init:
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok || json.ok === false) {
     if (json.code === "quota_exceeded") markQuotaExceeded();
+    // `detail`: Firestore's own reason, which owner-only routes add to a failure (T-255).
+    const message = typeof json.error === "string" ? json.error : "Something went wrong.";
     throw new ApiError(
-      typeof json.error === "string" ? json.error : "Something went wrong.",
+      typeof json.detail === "string" && json.detail.trim() !== "" ? `${message} Firestore said: ${json.detail.trim()}` : message,
       res.status,
       typeof json.code === "string" ? json.code : null,
       json.fields && typeof json.fields === "object" ? (json.fields as Record<string, string>) : null

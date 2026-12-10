@@ -4,7 +4,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { getAdminFirestore } from "@/lib/firebase/admin";
 import { isPlatformOwnerToken } from "@/lib/server/owner-admin";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
-import { isQuotaError } from "@/lib/server/memberships";
+import { firestoreReason, isQuotaError } from "@/lib/server/memberships";
 import { serverSignInProblem, verifyBearerToken } from "@/lib/server/require-user";
 
 // The route wiring shared by the platform changelog and credits routes (Session 7). Every route here uses the Admin SDK only: the
@@ -35,12 +35,16 @@ export async function withViewer(request: Request, handler: (db: Firestore, view
   }
   const db = getAdminFirestore();
   if (!db) return notConfigured();
+  const isOwner = isPlatformOwnerToken(decoded);
   try {
-    return respond(await handler(db, { uid: decoded.uid, name: nameOf(decoded), isOwner: isPlatformOwnerToken(decoded) }));
+    return respond(await handler(db, { uid: decoded.uid, name: nameOf(decoded), isOwner }));
   } catch (err) {
     console.error("platform route failed:", err instanceof Error ? err.message : "unknown error");
-    if (isQuotaError(err)) return respond(fail(503, "quota_exceeded", "The database is over its daily usage limit right now. Try again later."));
-    return respond(fail(500, "server_error", "Something went wrong."));
+    // T-255: the platform owner also gets Firestore's own reason, so a refusal the console does not explain can be told apart from the daily limit.
+    const reason = isOwner ? firestoreReason(err) : null;
+    const extra = reason ? { detail: reason } : {};
+    if (isQuotaError(err)) return respond(fail(503, "quota_exceeded", "Firestore refused the request as over a usage limit (usually the free daily reads, which reset around midnight Pacific). Try again later.", extra));
+    return respond(fail(500, "server_error", "Something went wrong.", extra));
   }
 }
 

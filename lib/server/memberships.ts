@@ -181,8 +181,20 @@ export function resetEnsureCaches(): void {
 }
 
 export function isQuotaError(err: unknown): boolean {
+  // gRPC also uses code 8 when an ANSWER is too big for the client ("Received message larger than max"): that is not the daily quota (T-255).
+  if (err instanceof Error && /larger than max|message too large/i.test(err.message)) return false;
   const code = (err as { code?: unknown } | null)?.code;
   return code === 8 || code === "resource-exhausted" || (err instanceof Error && /RESOURCE_EXHAUSTED/.test(err.message));
+}
+
+/**
+ * Firestore's own reason for a failure, short and without the gRPC prefix ("8 RESOURCE_EXHAUSTED: Quota exceeded." to "Quota exceeded."), for the platform
+ * owner only (T-255): "over the daily limit" is a guess from the error code, and the console can disagree with it. Null when the error has no message.
+ */
+export function firestoreReason(err: unknown): string | null {
+  const message = err instanceof Error ? err.message : typeof (err as { message?: unknown } | null)?.message === "string" ? (err as { message: string }).message : "";
+  const reason = message.replace(/^\s*\d+\s+[A-Z_]+:\s*/, "").trim();
+  return reason === "" ? null : reason.slice(0, 200);
 }
 
 export async function ensureMembershipsOnSignIn(db: Firestore, uid: string, nowMs: number = Date.now()): Promise<Partial<Record<ProgramId, EnsureResult>>> {
