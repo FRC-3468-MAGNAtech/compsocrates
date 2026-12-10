@@ -69,8 +69,8 @@ export const V2_ITEMS: readonly V2Item[] = [
   item("new", BOTH, `One Profile: one profile for each person across FRC and FTC, with FRC and FTC buttons to switch between your stats`, "scripts/merge-program-profiles.ts"),
   item("new", BOTH, `Fonts and Custom Themes: pick a font, use the Legacy themes from the old site, or make your own theme with solid or gradient colors in light and dark. Your font and themes follow your account`, "components/theme/font-picker.tsx"),
   item("new", BOTH, `App Testing: admins can submit test entries under "App Testing". They never count toward real stats and only admins see them`, "lib/form-entries.ts"),
-  item("new", BOTH, `Whole-Alliance Re-scouting: re-scout a whole alliance as practice and check it against the official score. A failed re-scout is flagged, and that alliance's data is left out of stats, Scout Accuracy, and Best Scout`, "lib/analytics/rescout-flow.ts"),
-  item("new", BOTH, `Practice Verification: practice sessions are now verified like real event matches. A session that fails is left out of practice accuracy and stats`, "lib/analytics/accuracy-verification.ts"),
+  item("new", BOTH, `Whole-Alliance Re-scouting: re-scout a whole alliance as practice and check it against the official score. A failed re-scout is flagged, and that alliance's data is left out of stats, Scout Accuracy, and Best Scout. When you finish a re-scout you see its accuracy right away, with a link to a field-by-field comparison. Accuracy Compare lists every finished re-scout`, "lib/analytics/rescout-flow.ts"),
+  item("new", BOTH, `Practice Verification: practice sessions are now verified like real event matches. A session that fails is left out of practice accuracy and stats. A practice re-scout also shows, robot by robot, how closely it matched the session it checks`, "lib/analytics/accuracy-verification.ts"),
   item("new", BOTH, `Judge Book Awards: put each card under one or more awards, filter by award, and get questions to prepare for each award. Members who aren't admins can edit it if given access`, "components/judge-book/award-sections.tsx"),
 
   // --- IMPROVED (25) ---
