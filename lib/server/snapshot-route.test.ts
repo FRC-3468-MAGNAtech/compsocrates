@@ -48,7 +48,7 @@ import { cacheCalls, cacheEntries, resetFakeNextCache, settleRevalidations } fro
 import { handleSnapshot, resetSnapshotRateForTests } from "@/lib/server/snapshot-route";
 import { resetSnapshotCacheForTests } from "@/lib/server/snapshot-cache";
 import { invalidateAppSettingsCache, resetMembershipsEnabledCache } from "@/lib/server/team-settings";
-import { pendingServerCountsForTests, pendingSnapshotCountsForTests, resetServerMeterForTests } from "@/lib/server/read-meter";
+import { flushServerMeter, pendingServerCountsForTests, pendingSnapshotCountsForTests, resetServerMeterForTests } from "@/lib/server/read-meter";
 import { csUserToMember } from "@/data/cs/users";
 import { ftcUserToMember } from "@/data/ftc/users";
 import { csSessionToPractice } from "@/data/cs/practice";
@@ -499,7 +499,7 @@ describe("round trip: timestamps and fields survive the JSON, identical to the d
 describe("the meter: rebuilds count their documents, a hit reads none, and the route counters are kept", () => {
   it("requests, hits, misses, rebuilds, bytes and rows are counted under the dataset; documents under api/snapshot/<dataset>", async () => {
     settings({ readMeterEnabled: true });
-    await call("roster", "a1", "program=frc", T0); // the first call loads the settings; counting starts with the next one
+    await call("roster", "a1", "program=frc", T0); // warms the instance (its counts are cleared below; the first-call case is the T-270 test)
     resetServerMeterForTests();
     resetSnapshotCacheForTests();
     resetFakeNextCache();
@@ -518,6 +518,18 @@ describe("the meter: rebuilds count their documents, a hit reads none, and the r
     const throttled = await call("roster", "a1", "program=frc&refresh=1", T0 + 131_000);
     expect(throttled.headers.get("x-snapshot-cache")).toBe("THROTTLED");
     expect(pendingSnapshotCountsForTests().roster.throttled).toBe(1);
+  });
+  it("T-270: the FIRST request after the meter is seen on (a fresh instance) counts its server reads, not only the ones after it", async () => {
+    await call("roster", "nobody", "program=frc", T0); // the instance has seen the meter OFF (403, no team)
+    settings({ readMeterEnabled: true }); // the owner turns it on; this instance has not loaded that yet
+    resetServerMeterForTests();
+    await flushServerMeter(h.db as never); // nothing pending: no write, but the once-a-minute flush clock starts now, so the counts stay pending to be checked
+    const first = await call("roster", "a1", "program=frc", T0 + 1_000); // MISS: pointer + 2 members
+    expect(first.status).toBe(200);
+    const docs = pendingServerCountsForTests()["api~snapshot~roster"] ?? {};
+    expect(docs["appSettings"] ?? 0).toBe(0); // the one read the meter cannot see: the load that tells it the meter is on
+    expect(Object.values(docs).reduce((a, b) => a + b, 0)).toBe(3);
+    expect(pendingSnapshotCountsForTests().roster).toMatchObject({ requests: 1, misses: 1, rows: 2 });
   });
   it("while the meter is OFF nothing is counted", async () => {
     await call("roster", "a1");

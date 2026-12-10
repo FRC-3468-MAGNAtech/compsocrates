@@ -75,9 +75,13 @@ export async function handleSnapshot(request: Request, datasetParam: string, now
 
   if (limited(decoded.uid, nowMs)) return fail(429, "rate_limited", "Too many requests. Wait a moment.");
 
-  const db = meterDb(rawDb, `api/snapshot/${dataset}`);
+  const route = `api/snapshot/${dataset}`;
   try {
-    const settings = await getSnapshotSettings(db, nowMs);
+    // The settings load FIRST: `meterDb` decides from the last readMeterEnabled this instance saw, which is false until the shared appSettings snapshot has
+    // loaded. Wrapping before the load left every read of a fresh instance's first request unmetered (T-270: 2,889 entry rows served, 39 server reads counted).
+    // The settings read itself is counted when the meter was already on here (its first read on a new instance is the one read the meter cannot see).
+    const settings = await getSnapshotSettings(meterDb(rawDb, route), nowMs);
+    const db = meterDb(rawDb, route);
     if (!datasetEnabled(settings, dataset)) return fail(404, "snapshot_disabled", "This snapshot is not turned on.");
 
     // The ACTIVE team: one fresh read, never cached (see above). A person with no team has none.
