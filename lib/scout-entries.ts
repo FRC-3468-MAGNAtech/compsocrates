@@ -808,6 +808,7 @@ export async function updateEntry(id: string, patch: Partial<ScoutEntry>, option
   const teamId = str(existing.teamId).trim() || options.teamId || current.teamId;
   const flagPatch = entryFlagStatePatch(next, existing, flagState, { teamId, actorUid });
   if (flagPatch) {
+    // stamps updatedAt: entryFlagStatePatch (data/cs/scouting.ts) adds it to every patch (T-281)
     await setDoc(flagRef, stripUndefined(flagPatch), { merge: true });
     void refreshFlagStateDoc(teamId, flagRef.id); // a flag-state store served from the snapshot reads its own write back (T-240 (b))
   }

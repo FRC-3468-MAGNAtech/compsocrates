@@ -917,3 +917,79 @@ describe("the entries and flags datasets (T-240 (b))", () => {
     expect(r.body.ok).toBe(false);
   });
 });
+
+// T-281: the flags change-check (the T-278 mechanism). On a new time slot the flags part reads the team's count and the newest `updatedAt` in the collection.
+describe("T-281: the flags change-check", () => {
+  const SIX_HOURS = 21_600_000;
+  const SLOT = 600_000; // the flags' default TTL
+  let B = 0;
+  const flagReads = () => h.state.reads["scoutingFlagStates"] ?? 0;
+  const ids = (r: Out) => (r.body.rows as { id: string }[]).map((x) => x.id).sort();
+  beforeEach(() => {
+    B = Math.ceil(T0 / SIX_HOURS) * SIX_HOURS;
+    settings({ snapshotFlags: true });
+    for (let i = 0; i < 4; i += 1) h.docs.set(`scoutingFlagStates/scoutingEntry:a${i}`, { teamId: "TA", entityType: "scoutingEntry", entityId: `a${i}`, manualFlagged: true, updatedAt: 1_765_000_000_000 + i });
+    h.docs.set("scoutingFlagStates/scoutingEntry:b0", { teamId: "TB", entityType: "scoutingEntry", entityId: "b0", manualFlagged: true, updatedAt: 1_765_000_000_010 });
+  });
+
+  it("a new slot with nothing changed reuses the build for 2 checks and 1 document, marked unchanged", async () => {
+    const first = await call("flags", "a1", "program=frc", B);
+    expect(first.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(ids(first)).toEqual(["scoutingEntry:a0", "scoutingEntry:a1", "scoutingEntry:a2", "scoutingEntry:a3"]);
+    const [reads, builds, checks] = [flagReads(), h.state.buildQueries, h.state.checkQueries];
+    const next = await call("flags", "a2", "program=frc", B + SLOT);
+    expect(next.headers.get("x-snapshot-unchanged")).toBe("1");
+    expect(ids(next)).toEqual(ids(first));
+    expect(h.state.buildQueries).toBe(builds);
+    expect(h.state.checkQueries).toBe(checks + 2);
+    expect(flagReads()).toBe(reads + 1);
+  });
+
+  it("an edit with a newer stamp rebuilds and shows it", async () => {
+    await call("flags", "a1", "program=frc", B);
+    h.docs.set("scoutingFlagStates/scoutingEntry:a1", { ...h.docs.get("scoutingFlagStates/scoutingEntry:a1"), manualFlagged: false, updatedAt: 1_765_000_000_100 });
+    const r = await call("flags", "a1", "program=frc", B + SLOT);
+    expect(r.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect((r.body.rows as { id: string; data: Record<string, unknown> }[]).find((x) => x.id === "scoutingEntry:a1")?.data.manualFlagged).toBe(false);
+  });
+
+  it("a new or removed flag state changes the team's count and rebuilds, even with no newer stamp", async () => {
+    await call("flags", "a1", "program=frc", B);
+    h.docs.set("scoutingFlagStates/scoutingEntry:a9", { teamId: "TA", entityType: "scoutingEntry", entityId: "a9", manualFlagged: true });
+    const added = await call("flags", "a1", "program=frc", B + SLOT);
+    expect(added.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(ids(added)).toContain("scoutingEntry:a9");
+    // two removed: one would bring the count back to the first build's with the same newest stamp (the known limit of an unstamped add; this app's writers stamp)
+    h.docs.delete("scoutingFlagStates/scoutingEntry:a0");
+    h.docs.delete("scoutingFlagStates/scoutingEntry:a1");
+    const removed = await call("flags", "a1", "program=frc", B + 2 * SLOT);
+    expect(removed.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(ids(removed)).not.toContain("scoutingEntry:a0");
+  });
+
+  it("a write without the stamp (the main site, the console) shows at the next 6-hour bucket at the latest", async () => {
+    await call("flags", "a1", "program=frc", B);
+    h.docs.set("scoutingFlagStates/scoutingEntry:a2", { ...h.docs.get("scoutingFlagStates/scoutingEntry:a2"), manualFlagged: false });
+    expect((await call("flags", "a1", "program=frc", B + SLOT)).headers.get("x-snapshot-unchanged")).toBe("1");
+    const later = await call("flags", "a1", "program=frc", B + SIX_HOURS);
+    expect(later.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect((later.body.rows as { id: string; data: Record<string, unknown> }[]).find((x) => x.id === "scoutingEntry:a2")?.data.manualFlagged).toBe(false);
+  });
+
+  it("each team keeps its own build; another team's stamped edit only costs a rebuild", async () => {
+    await call("flags", "a1", "program=frc", B);
+    h.docs.set("scoutingFlagStates/scoutingEntry:b0", { ...h.docs.get("scoutingFlagStates/scoutingEntry:b0"), manualFlagged: false, updatedAt: 1_765_000_000_200 });
+    const r = await call("flags", "a1", "program=frc", B + SLOT);
+    expect(r.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(ids(r)).not.toContain("scoutingEntry:b0");
+  });
+
+  it("a check Firestore refuses falls back to a full build", async () => {
+    await call("flags", "a1", "program=frc", B);
+    h.state.failCheck = new Error("FAILED_PRECONDITION: index");
+    const r = await call("flags", "a1", "program=frc", B + SLOT);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(ids(r)).toHaveLength(4);
+  });
+});

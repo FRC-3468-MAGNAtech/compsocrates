@@ -234,6 +234,7 @@ export async function adminUpdateFormEntry(handle: FormEntryHandle, patch: { exc
   const batch = writeBatch(db);
   batch.set(doc(db, ref.collection, id), fields, { merge: true });
   const flagWrite = formEntryToFlagStatePatch(next, flagState, { now, actorUid });
+  // stamps updatedAt: formEntryToFlagStatePatch (data/cs/forms.ts) adds it to every write (T-281)
   if (flagWrite) batch.set(doc(db, FLAG_COLLECTION, flagWrite.id), withoutUndefined(flagWrite.data), { merge: true });
   await batch.commit();
 }

@@ -567,6 +567,8 @@ export function entryFlagStatePatch(
     entityType: "scoutingEntry",
     entityId: entry.id,
     ...patch,
+    // T-281: the flags snapshot's change-check reads the newest stamp
+    updatedAt: now,
   };
 }
 

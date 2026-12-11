@@ -558,6 +558,7 @@ describe("2. scouting writes", () => {
       manualNoteText: "",
       manualFlaggedAt: expect.any(Number),
       manualFlaggedBy: lead,
+      updatedAt: expect.any(Number),
     });
     expect((await scoutEntries.getEntries(team))[0].manualFlags[0]).toMatchObject({ reason: "No teleop score" });
 

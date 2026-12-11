@@ -40,6 +40,8 @@ export type CsFlagState = {
   manualReasonText?: string;
   /** Additive app field: the app manual-flag note. */
   manualNoteText?: string;
+  /** Additive app field (T-281): when this app last wrote the state (ms). The flags snapshot's change-check reads the newest one; the guard test keeps every writer stamping it. */
+  updatedAt?: number;
   [key: string]: unknown;
 };
 

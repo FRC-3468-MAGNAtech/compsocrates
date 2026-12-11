@@ -284,7 +284,8 @@ export function formEntryToFlagStatePatch(entry: Pick<FormEntry, "id" | "teamId"
   if (Object.keys(data).length === 0) return null;
   return {
     id: csFlagStateDocId(entityType, entry.id),
-    data: { teamId: entry.teamId, entityType, entityId: entry.id, dismissed: existing?.dismissed ?? false, ...data },
+    // T-281: `updatedAt` is the change stamp the flags snapshot's change-check reads
+    data: { teamId: entry.teamId, entityType, entityId: entry.id, dismissed: existing?.dismissed ?? false, ...data, updatedAt: now },
   };
 }
 

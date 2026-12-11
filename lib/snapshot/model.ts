@@ -44,6 +44,9 @@ export const FINGERPRINT_SAFETY_NET_SECONDS = 21_600;
  */
 export const libraryFingerprint = (count: number, newestId: string | null, newestStamp: unknown): string => JSON.stringify([count, newestId, toJsonSafe(newestStamp ?? null) ?? null]);
 
+/** The same, for any part (T-280, T-281): the values that say whether its source changed (counts, newest ids and stamps, switches), JSON-safe. */
+export const changeFingerprint = (...values: unknown[]): string => JSON.stringify(values.map((v) => toJsonSafe(v ?? null) ?? null));
+
 /** A Refresh rebuilds a dataset at most once per this long (per team and dataset; the library, shared, per program). */
 export const REFRESH_THROTTLE_MS = 120_000;
 

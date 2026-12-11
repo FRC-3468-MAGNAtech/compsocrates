@@ -9,7 +9,7 @@ import { readMembership } from "@/lib/memberships/model";
 import { membershipToMember } from "@/lib/memberships/roster-member";
 import { readServerRoster } from "@/lib/server/team-roster";
 import type { TeamMember } from "@/lib/team-members";
-import { LEGACY_TTL_SECONDS, libraryFingerprint, type SnapshotDataset } from "@/lib/snapshot/model";
+import { LEGACY_TTL_SECONDS, changeFingerprint, libraryFingerprint, type SnapshotDataset } from "@/lib/snapshot/model";
 
 /**
  * What each snapshot dataset reads and how, per program (read reduction 2a). The ONE place the server maps a program id to its collections, queries and mappers (the
@@ -190,6 +190,18 @@ export async function legacyEntryRows(db: Firestore, program: ProgramId, collect
   return [...byId.values()];
 }
 
+/**
+ * T-281: whether the team's flag states may have changed, for 2 reads instead of its ~60: the team's own count (a new or removed state) and the newest `updatedAt`
+ * in the WHOLE collection (an edit, any team's: no index to deploy, and flag edits are rare). This app's two flag writers stamp `updatedAt`
+ * (`data/cs/flag-stamp.guard.test.ts`); a write that does not (the `main` site before the release, the console, the account-deletion rewrite) shows by the 6-hour bucket.
+ */
+async function flagsChange(db: Firestore, program: ProgramId, collectionName: string, teamId: string): Promise<string> {
+  const coll = db.collection(programPath(program, collectionName));
+  const [counted, newest] = await Promise.all([coll.where("teamId", "==", teamId).count().get(), coll.orderBy("updatedAt", "desc").limit(1).get()]);
+  const top = newest.docs[0];
+  return changeFingerprint(counted.data().count, top ? top.id : null, top ? top.data().updatedAt : null);
+}
+
 /** The team's entries: the stamped rows (dataset TTL), then the program's old unstamped rows (6 hours). The browser joins them by id (the two never overlap). */
 function entriesParts(db: Firestore, program: ProgramId, teamId: string): DatasetPart[] {
   const spec = snapshotSpec(program).entries;
@@ -206,7 +218,7 @@ export function datasetParts(db: Firestore, dataset: SnapshotDataset, program: P
   if (dataset === "entries") return entriesParts(db, program, teamId);
   if (dataset === "flags") {
     const flags = snapshotSpec(program).flags;
-    return flags ? [{ name: "flags", scope: "team", build: () => teamDocs(db, program, flags, teamId) }] : null;
+    return flags ? [{ name: "flags", scope: "team", build: () => teamDocs(db, program, flags, teamId), fingerprint: () => flagsChange(db, program, flags, teamId) }] : null;
   }
   return null;
 }
