@@ -125,6 +125,9 @@ type Op = { kind: "set"; id: string; data: Record<string, unknown>; merge: boole
 /** Commits operations on `libraryMatches` in batches of LIBRARY_BATCH_SIZE; the audit entry rides in the first one. Re-running the same ops is harmless. */
 async function commitMatchOps(actor: Actor, ops: Op[], auditTarget: Record<string, unknown>, auditAfter: unknown = null, extra?: (batch: WriteBatch) => void): Promise<number> {
   const groups = ops.length === 0 ? [[]] : chunk(ops, LIBRARY_BATCH_SIZE);
+  // T-278: every library write carries updatedAt (the library snapshot's change-check). Each caller stamps its own; one that forgets gets this one.
+  const stampedAt = new Date().toISOString();
+  const stamped = (data: Record<string, unknown>) => ("updatedAt" in data ? data : { ...data, updatedAt: stampedAt });
   for (let i = 0; i < groups.length; i++) {
     const batch = writeBatch(db);
     if (i === 0) {
@@ -133,8 +136,10 @@ async function commitMatchOps(actor: Actor, ops: Op[], auditTarget: Record<strin
     }
     for (const op of groups[i]) {
       const ref = programDoc(db, PROGRAM, MATCHES, op.id);
-      if (op.kind === "set") batch.set(ref, op.data, { merge: op.merge });
-      else if (op.kind === "update") batch.update(ref, op.data);
+      // stamps updatedAt: stamped() adds it when the op lacks it
+      if (op.kind === "set") batch.set(ref, stamped(op.data), { merge: op.merge });
+      // stamps updatedAt: stamped() adds it when the op lacks it
+      else if (op.kind === "update") batch.update(ref, stamped(op.data));
       else batch.delete(ref);
     }
     try {

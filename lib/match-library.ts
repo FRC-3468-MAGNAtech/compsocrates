@@ -197,6 +197,8 @@ export async function importLibraryEvent(seasonId: string, eventCode: string): P
             },
           },
           scoresUpdatedAt: now,
+          // T-278: every library write stamps updatedAt, the change-check the library snapshot reads before it rebuilds.
+          updatedAt: now,
           origin: "api",
           // A new match is published; an existing one keeps whatever the admin chose, except a pre-P15 doc with no field yet.
           ...(existing.exists() ? (existing.data().published === undefined ? { published: true } : {}) : { video: null, importedAt: now, published: true }),
@@ -551,7 +553,7 @@ export function useAllLibraryMatches(enabled: boolean = true, options: { include
 }
 
 export async function setLibraryMatchVideo(id: string, video: LibraryVideo | null): Promise<void> {
-  await updateDoc(doc(db, COLLECTION, id), { video });
+  await updateDoc(doc(db, COLLECTION, id), { video, updatedAt: new Date().toISOString() });
 }
 
 export { parseVideoCsv, type VideoCsvRow } from "@/lib/library/video-csv";

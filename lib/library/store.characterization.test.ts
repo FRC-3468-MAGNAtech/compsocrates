@@ -229,7 +229,8 @@ describe("FRC library: matches", () => {
     h.getDocs.mockResolvedValueOnce(matches).mockResolvedValueOnce(snap([]));
     const result = await backfillLibraryMetadata({ uid: "u1" });
     expect(result).toEqual({ matchesStamped: 1, eventsCreated: 2 });
-    expect(h.commits[0]).toEqual([{ kind: "update", path: "libraryMatches/OLD_Q1", data: { origin: "api", published: true } }]);
+    // T-278: the stamp too (the library snapshot's change-check reads the newest updatedAt)
+    expect(h.commits[0]).toEqual([{ kind: "update", path: "libraryMatches/OLD_Q1", data: { origin: "api", published: true, updatedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) } }]);
     expect(h.direct[0]).toMatchObject({ kind: "set", path: "libraryEvents/OLD", data: { origin: "api", eventName: "Old", seasonId: "reefscape" } });
   });
 });
