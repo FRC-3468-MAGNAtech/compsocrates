@@ -9,7 +9,7 @@ import { readMembership } from "@/lib/memberships/model";
 import { membershipToMember } from "@/lib/memberships/roster-member";
 import { readServerRoster } from "@/lib/server/team-roster";
 import type { TeamMember } from "@/lib/team-members";
-import { LEGACY_TTL_SECONDS, type SnapshotDataset } from "@/lib/snapshot/model";
+import { LEGACY_TTL_SECONDS, libraryFingerprint, type SnapshotDataset } from "@/lib/snapshot/model";
 
 /**
  * What each snapshot dataset reads and how, per program (read reduction 2a). The ONE place the server maps a program id to its collections, queries and mappers (the
@@ -60,7 +60,7 @@ const namespacedSpec: ProgramSnapshotSpec = {
 export const snapshotSpec = (program: ProgramId): ProgramSnapshotSpec => (program === DEFAULT_PROGRAM ? rootSpec : namespacedSpec);
 
 /** `ttlSeconds` overrides the dataset's TTL for this part (the historical legacy rows). */
-export type DatasetPart = { name: string; scope: "team" | "program"; ttlSeconds?: number; build: () => Promise<unknown[]> };
+export type DatasetPart = { name: string; scope: "team" | "program"; ttlSeconds?: number; build: () => Promise<unknown[]>; fingerprint?: () => Promise<string> };
 
 /** The roster of a team: users first, then memberships of people whose user document points elsewhere (the browser's `mergeMembers` order). */
 function rosterPart(db: Firestore, program: ProgramId, teamId: string): DatasetPart {
@@ -85,17 +85,40 @@ function rosterPart(db: Firestore, program: ProgramId, teamId: string): DatasetP
   };
 }
 
-async function libraryDocs(db: Firestore, program: ProgramId, filters: Where[], teamFilter?: Where): Promise<unknown[]> {
+function libraryQuery(db: Firestore, program: ProgramId, filters: Where[], teamFilter?: Where): FirebaseFirestore.Query {
   let q: FirebaseFirestore.Query = db.collection(programPath(program, "libraryMatches"));
   for (const [field, value] of [...filters, ...(teamFilter ? [teamFilter] : [])]) q = q.where(field, "==", value);
-  const snap = await q.get();
+  return q;
+}
+
+async function libraryDocs(db: Firestore, program: ProgramId, filters: Where[], teamFilter?: Where): Promise<unknown[]> {
+  const snap = await libraryQuery(db, program, filters, teamFilter).get();
   return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+}
+
+/**
+ * T-278: whether a library part may have changed, for 2 reads instead of its ~500. The part's own query counted (1 read per 1,000 matches: adds, deletes,
+ * publish, unpublish) and the newest `updatedAt` in the WHOLE program collection (1 read: an edit anywhere, published or not, counts). Every library writer
+ * stamps `updatedAt` (`lib/library/library-stamp.guard.test.ts`). No index to deploy: a single-field order is automatic and the count uses the indexes the
+ * part's query already uses.
+ */
+async function libraryChange(db: Firestore, program: ProgramId, filters: Where[], teamFilter?: Where): Promise<string> {
+  const [counted, newest] = await Promise.all([
+    libraryQuery(db, program, filters, teamFilter).count().get(),
+    db.collection(programPath(program, "libraryMatches")).orderBy("updatedAt", "desc").limit(1).get(),
+  ]);
+  const top = newest.docs[0];
+  return libraryFingerprint(counted.data().count, top ? top.id : null, top ? top.data().updatedAt : null);
 }
 
 function libraryParts(db: Firestore, program: ProgramId, teamId: string): DatasetPart[] {
   const spec = snapshotSpec(program).library;
-  const parts: DatasetPart[] = [{ name: "library", scope: "program", build: () => libraryDocs(db, program, spec.shared) }];
-  if (spec.own) parts.push({ name: "library-own", scope: "team", build: () => libraryDocs(db, program, spec.own!.filters, [spec.own!.teamField, teamId]) });
+  const parts: DatasetPart[] = [{ name: "library", scope: "program", build: () => libraryDocs(db, program, spec.shared), fingerprint: () => libraryChange(db, program, spec.shared) }];
+  if (spec.own) {
+    const own = spec.own;
+    const team: Where = [own.teamField, teamId];
+    parts.push({ name: "library-own", scope: "team", build: () => libraryDocs(db, program, own.filters, team), fingerprint: () => libraryChange(db, program, own.filters, team) });
+  }
   return parts;
 }
 

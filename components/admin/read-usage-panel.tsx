@@ -145,7 +145,7 @@ function SnapshotRoutes({ rows, dayLabel }: { rows: SnapshotRow[]; dayLabel: str
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="text-xs text-[var(--muted-foreground)]">
               <tr>
-                {["Dataset", "Requests", "Hits", "Misses", "Rebuilds", "Refresh throttled", "Stale", "Oversize", "Served", "Hit rate"].map((h) => (
+                {["Dataset", "Requests", "Hits", "Misses", "Unchanged", "Rebuilds", "Refresh throttled", "Stale", "Oversize", "Served", "Hit rate"].map((h) => (
                   <th key={h} className="py-1 pr-3 font-medium">
                     {h}
                   </th>
@@ -159,6 +159,7 @@ function SnapshotRoutes({ rows, dayLabel }: { rows: SnapshotRow[]; dayLabel: str
                   <td className="pr-3">{r.requests.toLocaleString("en-US")}</td>
                   <td className="pr-3">{r.hits.toLocaleString("en-US")}</td>
                   <td className="pr-3">{r.misses.toLocaleString("en-US")}</td>
+                  <td className="pr-3">{r.unchanged.toLocaleString("en-US")}</td>
                   <td className="pr-3">{r.rebuilds.toLocaleString("en-US")}</td>
                   <td className="pr-3">{r.throttled.toLocaleString("en-US")}</td>
                   <td className="pr-3">{r.stale.toLocaleString("en-US")}</td>

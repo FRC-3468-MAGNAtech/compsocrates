@@ -16,10 +16,13 @@ const SERVER_FLUSH_EVERY_MS = 60_000;
 let serverPending: Counts = {}; // route -> collection -> documents
 /** Snapshot routes (read reduction 2a): dataset -> counter -> n. Requests, hits, misses, rebuilds, refresh throttles, stale answers, oversize chunks, bytes and rows served. */
 let snapshotPending: Counts = {};
-export type SnapshotCounter = "requests" | "hits" | "misses" | "rebuilds" | "throttled" | "stale" | "oversize" | "bytes" | "rows";
+export type SnapshotCounter = "requests" | "hits" | "misses" | "unchanged" | "rebuilds" | "throttled" | "stale" | "oversize" | "bytes" | "rows";
 let lastServerFlush = 0;
 
-type Counted = { ref?: { parent?: { path?: string } }; exists?: boolean; docs?: unknown[] };
+type Counted = { ref?: { parent?: { path?: string } }; exists?: boolean; docs?: unknown[]; data?: () => unknown };
+
+/** Firestore bills a `count()` one read per 1,000 index entries it counts (at least one). Counted under this collection key (the query names no path). */
+export const COUNT_QUERY_KEY = "(count queries)";
 
 /** Count the documents one read returned, under `route`, by collection. */
 function countResult(route: string, result: unknown, rawDb: Firestore): void {
@@ -31,6 +34,11 @@ function countResult(route: string, result: unknown, rawDb: Firestore): void {
         if (snap.docs.length === 0) add("(empty result)", 1);
         for (const d of snap.docs as Counted[]) add(d.ref?.parent?.path, 1);
       } else if (snap && typeof snap === "object" && "exists" in snap) add(snap.ref?.parent?.path, 1);
+      else if (snap && typeof snap.data === "function") {
+        // an aggregate (T-278's count): its snapshot has data() but neither docs nor exists
+        const n = (snap.data() as { count?: unknown } | undefined)?.count;
+        if (typeof n === "number") add(COUNT_QUERY_KEY, Math.max(1, Math.ceil(n / 1000)));
+      }
     };
     if (Array.isArray(result)) result.forEach(one);
     else one(result);
@@ -59,7 +67,8 @@ function wrap<T extends object>(target: T, route: string, rawDb: Firestore): T {
             return result;
           });
         }
-        return isRefOrQuery(out) ? wrap(out as object, route, rawDb) : out;
+        // `count()` gives an aggregate query (no `firestore`, no `where`): wrapped too, so its `get` is counted.
+        return isRefOrQuery(out) || (prop === "count" && !!out && typeof out === "object" && !(out instanceof Promise)) ? wrap(out as object, route, rawDb) : out;
       };
     },
   });

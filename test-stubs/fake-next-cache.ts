@@ -16,6 +16,12 @@ export function resetFakeNextCache(): void {
 }
 /** Every cache entry's key and serialized size, for tests of the 2 MB cap. */
 export const cacheEntries = (): { key: string; bytes: number }[] => [...store].map(([key, e]) => ({ key, bytes: Buffer.byteLength(e.value) }));
+/** Remove the entries whose key matches (a cache that evicted some entries and kept others). */
+export function dropCacheEntries(match: (key: string) => boolean): number {
+  let n = 0;
+  for (const key of [...store.keys()]) if (match(key) && store.delete(key)) n += 1;
+  return n;
+}
 
 export function unstable_cache<A extends unknown[], R>(fn: (...args: A) => Promise<R>, keyParts: string[] = [], options: { tags?: string[]; revalidate?: number | false } = {}) {
   return async (...args: A): Promise<R> => {

@@ -92,7 +92,7 @@ export type DayDoc = {
 export type DaySummary = { day: string; total: number; client: number; server: number };
 export type Source = { source: string; docs: number };
 /** One snapshot dataset's day: how the shared cache behaved. `hitRate` is hits over requests that were not refresh throttles; null with no requests. */
-export type SnapshotRow = { dataset: string; requests: number; hits: number; misses: number; rebuilds: number; throttled: number; stale: number; oversize: number; bytes: number; rows: number; hitRate: number | null };
+export type SnapshotRow = { dataset: string; requests: number; hits: number; misses: number; unchanged: number; rebuilds: number; throttled: number; stale: number; oversize: number; bytes: number; rows: number; hitRate: number | null };
 export type UsageSummary = {
   days: DaySummary[];
   today: DaySummary;
@@ -136,7 +136,7 @@ export function summarizeUsage(docs: { day: string; data: DayDoc | null }[], sel
     .map(([dataset, c]) => {
       const n = (k: string) => numberOr0((c as Record<string, unknown>)[k]);
       const requests = n("requests");
-      return { dataset, requests, hits: n("hits"), misses: n("misses"), rebuilds: n("rebuilds"), throttled: n("throttled"), stale: n("stale"), oversize: n("oversize"), bytes: n("bytes"), rows: n("rows"), hitRate: requests > 0 ? n("hits") / requests : null };
+      return { dataset, requests, hits: n("hits"), misses: n("misses"), unchanged: n("unchanged"), rebuilds: n("rebuilds"), throttled: n("throttled"), stale: n("stale"), oversize: n("oversize"), bytes: n("bytes"), rows: n("rows"), hitRate: requests > 0 ? n("hits") / requests : null };
     })
     .sort((a, b) => a.dataset.localeCompare(b.dataset));
   return {

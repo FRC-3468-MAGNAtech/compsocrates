@@ -9,7 +9,7 @@ import { serverSignInProblem, verifyBearerToken } from "@/lib/server/require-use
 import { getSnapshotSettings } from "@/lib/server/team-settings";
 import { ChunkMissing, getPart, type PartResult } from "@/lib/server/snapshot-cache";
 import { datasetParts } from "@/lib/server/snapshot-datasets";
-import { HEADER_BUILT_AT, HEADER_CACHE, HEADER_CHUNKS, HEADER_OVERSIZE, HEADER_STALE, IMPLEMENTED_DATASETS, byteLength, datasetEnabled, isSnapshotDataset, type CacheStatus, type SnapshotMeta } from "@/lib/snapshot/model";
+import { HEADER_BUILT_AT, HEADER_CACHE, HEADER_CHUNKS, HEADER_OVERSIZE, HEADER_STALE, HEADER_UNCHANGED, IMPLEMENTED_DATASETS, byteLength, datasetEnabled, isSnapshotDataset, type CacheStatus, type SnapshotMeta } from "@/lib/snapshot/model";
 
 /**
  * GET /api/snapshot/<dataset>?program=<id>&chunk=<n>&refresh=1 (read reduction 2a).
@@ -98,7 +98,7 @@ export async function handleSnapshot(request: Request, datasetParam: string, now
     const open = (force: boolean) =>
       Promise.all(
         parts.map((p) =>
-          getPart({ program, dataset, name: p.name, scope: p.scope === "team" ? (teamId as string) : "*", ttlSeconds: p.ttlSeconds ?? settings.ttlSeconds[dataset], refresh, force, build: p.build, now: nowMs })
+          getPart({ program, dataset, name: p.name, scope: p.scope === "team" ? (teamId as string) : "*", ttlSeconds: p.ttlSeconds ?? settings.ttlSeconds[dataset], refresh, force, build: p.build, fingerprint: p.fingerprint, now: nowMs })
         )
       );
     let results: PartResult[] = await open(false);
@@ -128,6 +128,8 @@ export async function handleSnapshot(request: Request, datasetParam: string, now
     const status = worst(results.map((r) => r.status));
     const stale = results.some((r) => r.stale);
     const oversize = results.some((r) => r.oversize);
+    // T-278: a new slot where every part that missed was found unchanged read no documents: counted as "unchanged", not as a miss.
+    const unchanged = status === "MISS" && results.every((r) => r.status !== "MISS" || r.unchanged);
     const builtAt = Math.min(...results.map((r) => r.manifest.builtAt));
     const waits = results.map((r) => r.refreshWaitMs).filter((w): w is number => w !== null);
     const meta: SnapshotMeta = {
@@ -146,7 +148,7 @@ export async function handleSnapshot(request: Request, datasetParam: string, now
     const body = JSON.stringify(meta);
     countSnapshot(rawDb, dataset, {
       requests: 1,
-      [status === "HIT" ? "hits" : status === "MISS" ? "misses" : status === "REBUILD" ? "rebuilds" : "throttled"]: 1,
+      [status === "HIT" ? "hits" : status === "MISS" ? (unchanged ? "unchanged" : "misses") : status === "REBUILD" ? "rebuilds" : "throttled"]: 1,
       stale: stale ? 1 : 0,
       oversize: oversize ? 1 : 0,
       bytes: byteLength(body),
@@ -162,6 +164,7 @@ export async function handleSnapshot(request: Request, datasetParam: string, now
         [HEADER_CHUNKS]: String(meta.chunks),
         ...(oversize ? { [HEADER_OVERSIZE]: "1" } : {}),
         ...(stale ? { [HEADER_STALE]: "1" } : {}),
+        ...(unchanged ? { [HEADER_UNCHANGED]: "1" } : {}),
       },
     });
   } catch (err) {

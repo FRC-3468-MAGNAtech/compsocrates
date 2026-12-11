@@ -31,6 +31,19 @@ export const LEGACY_TTL_SECONDS = 21_600;
 export const TTL_MIN_SECONDS = 30;
 export const TTL_MAX_SECONDS = 3600;
 
+/**
+ * T-278, the library change-check: a part that can tell cheaply whether its source changed (a fingerprint) reuses its last build for a new time slot while the
+ * fingerprint is the same, but never for longer than this. The safety net for a write that skips the change stamp (a Firebase console edit, a device whose clock
+ * is behind, a future writer): such a change shows at the next 6-hour boundary at the latest, or at once with Refresh.
+ */
+export const FINGERPRINT_SAFETY_NET_SECONDS = 21_600;
+
+/**
+ * The fingerprint of a library part: how many documents its own query matches (adds, deletes, publish and unpublish) and the newest change stamp in the whole
+ * program collection (edits). JSON-safe, so a Timestamp stamp and its milliseconds fingerprint the same.
+ */
+export const libraryFingerprint = (count: number, newestId: string | null, newestStamp: unknown): string => JSON.stringify([count, newestId, toJsonSafe(newestStamp ?? null) ?? null]);
+
 /** A Refresh rebuilds a dataset at most once per this long (per team and dataset; the library, shared, per program). */
 export const REFRESH_THROTTLE_MS = 120_000;
 
@@ -44,6 +57,8 @@ export const HEADER_BUILT_AT = "x-snapshot-built-at";
 export const HEADER_CHUNKS = "x-snapshot-chunks";
 export const HEADER_OVERSIZE = "x-snapshot-oversize";
 export const HEADER_STALE = "x-snapshot-stale";
+/** Set on a new time slot whose part was found unchanged by its fingerprint (T-278): the last build was reused, no documents read. */
+export const HEADER_UNCHANGED = "x-snapshot-unchanged";
 export type CacheStatus = "HIT" | "MISS" | "REBUILD" | "THROTTLED";
 
 export type SnapshotSettings = {

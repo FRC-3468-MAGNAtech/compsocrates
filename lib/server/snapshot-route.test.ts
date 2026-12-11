@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
   const docs = new Map<string, Record<string, unknown>>();
-  const state = { token: null as string | null, reads: {} as Record<string, number>, failBuild: null as Error | null, buildQueries: 0 };
+  const state = { token: null as string | null, reads: {} as Record<string, number>, failBuild: null as Error | null, buildQueries: 0, checkQueries: 0, failCheck: null as Error | null };
   const count = (path: string, n = 1) => {
     const parent = path.split("/").slice(0, -1).join("/");
     state.reads[parent] = (state.reads[parent] ?? 0) + n;
@@ -19,17 +19,48 @@ const h = vi.hoisted(() => {
       return snapOf(path);
     },
   });
-  const query = (collectionPath: string, filters: [string, string, unknown][]): Record<string, unknown> => ({
-    firestore: {},
-    where: (field: string, op: string, value: unknown) => query(collectionPath, [...filters, [field, op, value]]),
-    get: async () => {
-      if (state.failBuild && !collectionPath.endsWith("users") ) throw state.failBuild;
-      state.buildQueries += 1;
-      const rows = [...docs.keys()].filter((p) => p.startsWith(collectionPath + "/") && p.split("/").length === collectionPath.split("/").length + 1).filter((p) => filters.every(([f, op, v]) => (op === "in" ? (v as unknown[]).includes(docs.get(p)?.[f]) : docs.get(p)?.[f] === v)));
-      for (const p of rows) count(p);
-      return { docs: rows.map(snapOf), size: rows.length };
-    },
-  });
+  type Opts = { order?: [string, string]; limit?: number };
+  const query = (collectionPath: string, filters: [string, string, unknown][], opts: Opts = {}): Record<string, unknown> => {
+    const matching = () => [...docs.keys()].filter((p) => p.startsWith(collectionPath + "/") && p.split("/").length === collectionPath.split("/").length + 1).filter((p) => filters.every(([f, op, v]) => (op === "in" ? (v as unknown[]).includes(docs.get(p)?.[f]) : docs.get(p)?.[f] === v)));
+    const failIfAsked = () => {
+      if (state.failBuild && !collectionPath.endsWith("users")) throw state.failBuild;
+    };
+    return {
+      firestore: {},
+      where: (field: string, op: string, value: unknown) => query(collectionPath, [...filters, [field, op, value]], opts),
+      // T-278 change-check: orderBy + limit (the newest stamp) and count(); the fake orders strings and numbers only, enough for ISO stamps
+      orderBy: (field: string, dir: string = "asc") => query(collectionPath, filters, { ...opts, order: [field, dir] }),
+      limit: (n: number) => query(collectionPath, filters, { ...opts, limit: n }),
+      count: () => ({
+        get: async () => {
+          failIfAsked();
+          if (state.failCheck) throw state.failCheck;
+          state.checkQueries += 1;
+          const n = matching().length;
+          return { data: () => ({ count: n }) };
+        },
+      }),
+      get: async () => {
+        failIfAsked();
+        let rows = matching();
+        if (opts.order || opts.limit !== undefined) {
+          if (state.failCheck) throw state.failCheck;
+          state.checkQueries += 1;
+        } else state.buildQueries += 1;
+        if (opts.order) {
+          const [field, dir] = opts.order;
+          rows = rows.filter((p) => docs.get(p)?.[field] !== undefined).sort((a, b) => {
+            const x = docs.get(a)?.[field] as string | number;
+            const y = docs.get(b)?.[field] as string | number;
+            return (x < y ? -1 : x > y ? 1 : 0) * (dir === "desc" ? -1 : 1);
+          });
+        }
+        if (opts.limit !== undefined) rows = rows.slice(0, opts.limit);
+        for (const p of rows) count(p);
+        return { docs: rows.map(snapOf), size: rows.length };
+      },
+    };
+  };
   const db = { firestore: {}, doc: (path: string) => docRef(path), collection: (path: string) => ({ ...query(path, []), doc: (id: string) => docRef(path + "/" + id) }) };
   return { docs, state, db };
 });
@@ -44,7 +75,7 @@ vi.mock("@/lib/server/require-user", () => ({
 }));
 vi.mock("next/cache", async () => await import("@/test-stubs/fake-next-cache"));
 
-import { cacheCalls, cacheEntries, resetFakeNextCache, settleRevalidations } from "@/test-stubs/fake-next-cache";
+import { cacheCalls, cacheEntries, dropCacheEntries, resetFakeNextCache, settleRevalidations } from "@/test-stubs/fake-next-cache";
 import { handleSnapshot, resetSnapshotRateForTests } from "@/lib/server/snapshot-route";
 import { resetSnapshotCacheForTests } from "@/lib/server/snapshot-cache";
 import { invalidateAppSettingsCache, resetMembershipsEnabledCache } from "@/lib/server/team-settings";
@@ -85,6 +116,8 @@ beforeEach(() => {
   h.state.reads = {};
   h.state.failBuild = null;
   h.state.buildQueries = 0;
+  h.state.checkQueries = 0;
+  h.state.failCheck = null;
   resetFakeNextCache();
   resetSnapshotCacheForTests();
   resetSnapshotRateForTests();
@@ -534,6 +567,158 @@ describe("the meter: rebuilds count their documents, a hit reads none, and the r
   it("while the meter is OFF nothing is counted", async () => {
     await call("roster", "a1");
     expect(pendingSnapshotCountsForTests()).toEqual({});
+  });
+});
+
+// T-278: the library change-check. On a new time slot a library part first reads a count of its own query and the newest `updatedAt` in the collection; the same
+// fingerprint inside the same 6-hour bucket reuses the last build. Times are taken from the start of a 6-hour bucket (also the start of a 900 s slot).
+describe("T-278: the library change-check", () => {
+  const SIX_HOURS = 21_600_000;
+  const SLOT = 900_000; // the library's default TTL
+  let B = 0;
+  const stamp = (n: number) => new Date(1_765_000_000_000 + n * 1000).toISOString();
+  const ids = (r: Out) => r.body.rows.map((d: { id: string }) => d.id);
+  const libReads = () => h.state.reads["libraryMatches"] ?? 0;
+  beforeEach(() => {
+    B = Math.ceil(T0 / SIX_HOURS) * SIX_HOURS;
+    for (let i = 0; i < 6; i += 1) h.docs.set(`libraryMatches/m${i}`, { published: i !== 5, eventCode: "2026arli", seasonId: "rebuilt", matchType: "qualification", matchNumber: i, updatedAt: stamp(i) });
+  });
+
+  it("a new slot with nothing changed reuses the build: a count and one document instead of the library, marked unchanged", async () => {
+    const first = await call("library", "a1", "program=frc", B);
+    expect(first.headers.get("x-snapshot-cache")).toBe("MISS");
+    expect(first.headers.get("x-snapshot-unchanged")).toBeNull();
+    const [reads, builds, checks] = [libReads(), h.state.buildQueries, h.state.checkQueries];
+    const next = await call("library", "b1", "program=frc", B + SLOT);
+    expect(next.headers.get("x-snapshot-cache")).toBe("MISS");
+    expect(next.headers.get("x-snapshot-unchanged")).toBe("1");
+    expect(ids(next)).toEqual(ids(first));
+    expect(next.body.buildId).toBe(first.body.buildId);
+    // the copy was confirmed current now: "Updated just now", and the Refresh throttle counts from the check
+    expect(Number(next.headers.get("x-snapshot-built-at"))).toBe(B + SLOT);
+    expect(h.state.buildQueries).toBe(builds);
+    expect(h.state.checkQueries).toBe(checks + 2);
+    expect(libReads()).toBe(reads + 1);
+    // within the slot it is a plain HIT again, no check
+    const hit = await call("library", "a1", "program=frc", B + SLOT + 60_000);
+    expect(hit.headers.get("x-snapshot-cache")).toBe("HIT");
+    expect(h.state.checkQueries).toBe(checks + 2);
+  });
+
+  it("an edit (a newer updatedAt anywhere in the collection) rebuilds and shows it", async () => {
+    await call("library", "a1", "program=frc", B);
+    h.docs.set("libraryMatches/m2", { ...h.docs.get("libraryMatches/m2"), matchNumber: 42, updatedAt: stamp(100) });
+    const r = await call("library", "a1", "program=frc", B + SLOT);
+    expect(r.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(r.body.rows.find((d: { id: string }) => d.id === "m2").data.matchNumber).toBe(42);
+  });
+
+  it("an edit to an unpublished match counts too (the stamp is read over the whole collection)", async () => {
+    await call("library", "a1", "program=frc", B);
+    h.docs.set("libraryMatches/m5", { ...h.docs.get("libraryMatches/m5"), matchNumber: 55, updatedAt: stamp(100) });
+    expect((await call("library", "a1", "program=frc", B + SLOT)).headers.get("x-snapshot-unchanged")).toBeNull();
+  });
+
+  it("a published, unpublished, added or deleted match changes the count and rebuilds, even with no newer stamp", async () => {
+    await call("library", "a1", "program=frc", B);
+    h.docs.set("libraryMatches/m5", { ...h.docs.get("libraryMatches/m5"), published: true }); // published by a write that kept the old stamp
+    const published = await call("library", "a1", "program=frc", B + SLOT);
+    expect(published.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(ids(published)).toContain("m5");
+  });
+
+  it("a deleted match changes the count and rebuilds", async () => {
+    await call("library", "a1", "program=frc", B);
+    h.docs.delete("libraryMatches/m0");
+    const deleted = await call("library", "a1", "program=frc", B + SLOT);
+    expect(deleted.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(ids(deleted)).not.toContain("m0");
+  });
+
+  it("a write that skips the stamp (a console edit) shows at the next 6-hour bucket at the latest", async () => {
+    await call("library", "a1", "program=frc", B);
+    h.docs.set("libraryMatches/m1", { ...h.docs.get("libraryMatches/m1"), matchNumber: 11 });
+    const within = await call("library", "a1", "program=frc", B + SIX_HOURS - SLOT);
+    expect(within.headers.get("x-snapshot-unchanged")).toBe("1");
+    expect(within.body.rows.find((d: { id: string }) => d.id === "m1").data.matchNumber).toBe(1);
+    const nextBucket = await call("library", "a1", "program=frc", B + SIX_HOURS);
+    expect(nextBucket.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(nextBucket.body.rows.find((d: { id: string }) => d.id === "m1").data.matchNumber).toBe(11);
+  });
+
+  it("Refresh skips the check and reads the library; the next slot never goes back to the older build", async () => {
+    await call("library", "a1", "program=frc", B);
+    h.docs.set("libraryMatches/m1", { ...h.docs.get("libraryMatches/m1"), matchNumber: 11 }); // no stamp: only a Refresh or the bucket shows it
+    const checks = h.state.checkQueries;
+    const refreshed = await call("library", "a1", "program=frc&refresh=1", B + 120_000);
+    expect(refreshed.headers.get("x-snapshot-cache")).toBe("REBUILD");
+    expect(h.state.checkQueries).toBe(checks);
+    expect(refreshed.body.rows.find((d: { id: string }) => d.id === "m1").data.matchNumber).toBe(11);
+    const nextSlot = await call("library", "a1", "program=frc", B + SLOT);
+    expect(nextSlot.body.rows.find((d: { id: string }) => d.id === "m1").data.matchNumber).toBe(11);
+    expect(nextSlot.headers.get("x-snapshot-unchanged")).toBeNull();
+    // and from then on the check holds again
+    expect((await call("library", "a1", "program=frc", B + 2 * SLOT)).headers.get("x-snapshot-unchanged")).toBe("1");
+  });
+
+  it("another server instance reuses the build from the shared cache (its own memory is empty)", async () => {
+    const first = await call("library", "a1", "program=frc", B);
+    resetSnapshotCacheForTests();
+    const builds = h.state.buildQueries;
+    const next = await call("library", "a2", "program=frc", B + SLOT);
+    expect(next.headers.get("x-snapshot-unchanged")).toBe("1");
+    expect(next.body.rows).toEqual(first.body.rows);
+    expect(h.state.buildQueries).toBe(builds);
+  });
+
+  it("a reused build whose chunk has left the shared cache is rebuilt once, not an error", async () => {
+    await call("library", "a1", "program=frc", B);
+    resetSnapshotCacheForTests();
+    expect(dropCacheEntries((key) => key.includes('"chunk"'))).toBeGreaterThan(0);
+    const r = await call("library", "a1", "program=frc", B + SLOT);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("x-snapshot-cache")).toBe("REBUILD");
+    expect(ids(r)).toEqual(["m0", "m1", "m2", "m3", "m4"]);
+  });
+
+  it("a check Firestore refuses (an index, say) falls back to the plain build: the library is still served", async () => {
+    h.state.failCheck = Object.assign(new Error("9 FAILED_PRECONDITION: The query requires an index."), { code: 9 });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await call("library", "a1", "program=frc", B);
+    expect(r.status).toBe(200);
+    expect(ids(r)).toEqual(["m0", "m1", "m2", "m3", "m4"]);
+    const next = await call("library", "a1", "program=frc", B + SLOT);
+    expect(next.status).toBe(200);
+    expect(next.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("the other program checks each part by its own count: a team's new hand-made match rebuilds its own part only", async () => {
+    h.docs.set("programs/ftc/users/f1", { teamId: "FA", displayName: "Fi" });
+    h.docs.set("programs/ftc/libraryMatches/api1", { published: true, origin: "api", eventCode: "E1", seasonId: "s", updatedAt: stamp(1) });
+    h.docs.set("programs/ftc/libraryMatches/mineA", { published: true, origin: "manual", teamId: "FA", eventCode: "E2", seasonId: "s", updatedAt: stamp(2) });
+    await call("library", "f1", "program=ftc&chunk=0", B);
+    const unchanged = await call("library", "f1", "program=ftc&chunk=0", B + SLOT);
+    expect(unchanged.headers.get("x-snapshot-unchanged")).toBe("1");
+    h.docs.set("programs/ftc/libraryMatches/mineA2", { published: true, origin: "manual", teamId: "FA", eventCode: "E2", seasonId: "s", updatedAt: stamp(3) });
+    const shared = await call("library", "f1", "program=ftc&chunk=0", B + 2 * SLOT);
+    const own = await call("library", "f1", "program=ftc&chunk=1", B + 2 * SLOT);
+    expect(shared.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect([...shared.body.rows, ...own.body.rows].map((d: { id: string }) => d.id).sort()).toEqual(["api1", "mineA", "mineA2"]);
+  });
+
+  it("the meter counts an unchanged slot as `unchanged`, not a miss, and the count query as a read", async () => {
+    settings({ readMeterEnabled: true });
+    await call("library", "a1", "program=frc", B); // warms the instance with the meter on
+    resetServerMeterForTests();
+    await call("library", "a1", "program=frc", B + SLOT);
+    const c = pendingSnapshotCountsForTests().library;
+    expect(c).toMatchObject({ requests: 1, unchanged: 1 });
+    expect(c.misses ?? 0).toBe(0);
+    const docs = pendingServerCountsForTests()["api~snapshot~library"] ?? {};
+    expect(docs["(count queries)"]).toBe(1);
+    expect(docs["libraryMatches"]).toBe(1); // the newest stamp
   });
 });
 
