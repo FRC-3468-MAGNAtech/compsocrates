@@ -680,7 +680,7 @@ describe("3. users and teams", () => {
     await as(admin1);
     await teamMembers.updateMemberAccess({ teamId: team, uid: admin1, name: "Admin" }, member, { primaryRole: "pit-scout", secondaryRoles: ["drive-team"], isAdmin: true });
     const after = (await raw(`users/${ada}`))!;
-    expect(after).toEqual({ ...before, role: "pit-scout", roles: ["pit-scout", "drive-team"], secondaryRoles: ["drive-team"], isTeamAdmin: true });
+    expect(after).toEqual({ ...before, role: "pit-scout", roles: ["pit-scout", "drive-team"], secondaryRoles: ["drive-team"], isTeamAdmin: true, rosterChangedAt: expect.any(Number) }); // T-280: every user write stamps rosterChangedAt
     expect(after.encryptedUserData).toBe("ENCRYPTED-BLOB");
     const logs = await admin().collection("auditLog").get();
     expect(logs.size).toBe(1);

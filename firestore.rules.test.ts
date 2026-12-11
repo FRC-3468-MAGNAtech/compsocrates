@@ -1011,7 +1011,7 @@ describe("profiles/{uid}: one profile for both programs (T-050)", () => {
   const FTC_OWNER = "t050-ftc-owner"; // FTC team FT1 owner
   const FTC_OTHER = "t050-ftc-other"; // FTC team FT2
   const BOTH = "t050-both"; // FRC TEAM1 and FTC FT1
-  const ftcUser = (teamId: string, over: Record<string, unknown> = {}) => ({ email: "f@example.com", teamId, primaryRole: "match-scout", secondaryRoles: [], isAdmin: false, ...over });
+  const ftcUser = (teamId: string, over: Record<string, unknown> = {}) => ({ email: "f@example.com", teamId, primaryRole: "match-scout", secondaryRoles: [], isAdmin: false, isOwner: false, ...over }); // isOwner: every real FTC user doc has it (the create rule requires it)
   const profile = (over: Record<string, unknown> = {}) => ({
     teamId: FT1,
     displayName: "Person",
