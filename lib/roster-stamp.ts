@@ -6,7 +6,7 @@
  */
 export const ROSTER_STAMP_FIELD = "rosterChangedAt";
 
-/** Whether a document path (`users/u1`, `programs/ftc/memberships/m1`) is a user or membership document: for writers that take paths, not refs. */
+/** Whether a document path (`users/u1`, `programs/<program>/memberships/m1`) is a user or membership document: for writers that take paths, not refs. */
 export const isRosterDocPath = (path: string): boolean => {
   const parts = path.split("/");
   return parts.length % 2 === 0 && (parts[parts.length - 2] === "users" || parts[parts.length - 2] === "memberships");
