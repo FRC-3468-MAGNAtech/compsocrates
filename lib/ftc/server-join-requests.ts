@@ -99,6 +99,7 @@ async function fileRequest(db: Firestore, caller: Caller, input: { joinCode: unk
   }
 
   // A new request replaces a decided one (an old denial), so the person can ask again.
+  // stamps rosterChangedAt: not needed, a join request is not a user or membership document
   await within("saving the request", ref.set({ uid: caller.uid, name, status: "pending", createdAt: FieldValue.serverTimestamp() }));
   // The account's private pointer, so the screen can show this request after a reload (best effort; the request exists either way).
   await within("remembering the request", recordJoinRequest(db, "ftc", caller.uid, teamId, caller.uid));

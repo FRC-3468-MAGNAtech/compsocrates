@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { PROFILE_RETRY_MS, readFailureMeansNoProfile } from "@/lib/profile-read-failure";
 import { clearLegacyCache } from "@/lib/legacy-cache";
 import { clearCsImportCache } from "@/lib/cs-import-cache";
@@ -359,7 +360,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateUserProfile = async (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>) => {
     if (!auth.currentUser) throw new Error("Not signed in.");
     // CS field names, merge write: unknown CS fields (encryptedUserData, ...) are never touched (D10).
-    await setDoc(doc(db, "users", auth.currentUser.uid), profilePatchToCsUser(patch, rawUserDoc.current ?? {}), { merge: true });
+    await setDoc(doc(db, "users", auth.currentUser.uid), { ...profilePatchToCsUser(patch, rawUserDoc.current ?? {}), ...rosterStamp() }, { merge: true });
   };
 
   const resendVerificationEmail = async () => {

@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { DEFAULT_PROGRAM, PROGRAM_IDS, type ProgramId } from "@/config/programs/types";
 import { programPath, sharedProfilesPath } from "@/lib/firebase/paths";
 import { hasIdentityWrites, identityWrites, type IdentityState } from "@/lib/profile/one-name";
@@ -53,13 +54,13 @@ export async function syncIdentity(db: Firestore, input: IdentitySyncInput): Pro
         fields.push("profile.displayName");
       }
       if (writes.root) {
-        batch.update(rootRef, { displayName: writes.root.displayName });
+        batch.update(rootRef, { displayName: writes.root.displayName, ...rosterStamp() });
         fields.push(`${DEFAULT_PROGRAM}.displayName`);
       }
       rootDone = true;
     }
     if (writes.other && s.ref) {
-      batch.update(s.ref, writes.other);
+      batch.update(s.ref, { ...writes.other, ...rosterStamp() });
       for (const key of Object.keys(writes.other)) fields.push(`${s.program}.${key}`);
     }
   }

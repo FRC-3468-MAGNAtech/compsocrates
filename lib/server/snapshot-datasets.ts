@@ -8,6 +8,8 @@ import { programPath } from "@/lib/firebase/paths";
 import { readMembership } from "@/lib/memberships/model";
 import { membershipToMember } from "@/lib/memberships/roster-member";
 import { readServerRoster } from "@/lib/server/team-roster";
+import { getMembershipsEnabled } from "@/lib/server/team-settings";
+import { ROSTER_STAMP_FIELD } from "@/lib/roster-stamp";
 import type { TeamMember } from "@/lib/team-members";
 import { LEGACY_TTL_SECONDS, changeFingerprint, libraryFingerprint, type SnapshotDataset } from "@/lib/snapshot/model";
 
@@ -82,7 +84,32 @@ function rosterPart(db: Firestore, program: ProgramId, teamId: string): DatasetP
       }
       return out;
     },
+    fingerprint: () => rosterChange(db, program, teamId),
   };
+}
+
+/** The team's count and newest `rosterChangedAt` in one roster collection (the stamp query needs the composite index `teamId` + `rosterChangedAt` desc). */
+async function rosterSide(coll: FirebaseFirestore.CollectionReference, teamId: string, countFilters: Where[]): Promise<unknown[]> {
+  let counted: FirebaseFirestore.Query = coll.where("teamId", "==", teamId);
+  for (const [field, value] of countFilters) counted = counted.where(field, "==", value);
+  const [n, newest] = await Promise.all([counted.count().get(), coll.where("teamId", "==", teamId).orderBy(ROSTER_STAMP_FIELD, "desc").limit(1).get()]);
+  const top = newest.docs[0];
+  return [n.data().count, top ? top.id : null, top ? top.data()[ROSTER_STAMP_FIELD] : null];
+}
+
+/**
+ * T-280: whether the team's roster may have changed, for 2 reads (4 with the memberships switch on) instead of its ~20: the team's user documents counted (a join,
+ * a leave) and their newest `rosterChangedAt` (an edit), the same for its memberships (the count of ACTIVE ones, the stamp over all of them), and the switch itself.
+ * Every user and membership writer stamps (`lib/roster-stamp.guard.test.ts`); a write that does not shows by the 6-hour bucket. Without the two composite indexes
+ * (`firestore.indexes.json`) Firestore refuses the stamp query and the part builds in full, as before.
+ */
+async function rosterChange(db: Firestore, program: ProgramId, teamId: string): Promise<string> {
+  const on = await getMembershipsEnabled(db).catch(() => false);
+  const [users, memberships] = await Promise.all([
+    rosterSide(db.collection(programPath(program, "users")), teamId, []),
+    on ? rosterSide(db.collection(programPath(program, "memberships")), teamId, [["status", "active"]]) : Promise.resolve(null),
+  ]);
+  return changeFingerprint(on, ...users, ...(memberships ?? []));
 }
 
 function libraryQuery(db: Firestore, program: ProgramId, filters: Where[], teamFilter?: Where): FirebaseFirestore.Query {

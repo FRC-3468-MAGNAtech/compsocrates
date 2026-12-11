@@ -23,7 +23,7 @@ describe("saveUserFields", () => {
     h.updateDoc.mockResolvedValue(undefined);
     await saveUserFields(null, "u1", { glassLayerLevel: 1.2 });
     expect(h.doc).toHaveBeenCalledWith({ fake: true }, "users", "u1");
-    expect(h.updateDoc).toHaveBeenCalledWith({ path: "users/u1" }, { glassLayerLevel: 1.2 });
+    expect(h.updateDoc).toHaveBeenCalledWith({ path: "users/u1" }, { glassLayerLevel: 1.2, rosterChangedAt: expect.any(Number) }); // T-280 stamp
   });
 
   it("a program with a port: goes through the port and never touches the root users document", async () => {

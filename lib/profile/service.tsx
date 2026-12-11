@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { plainAvatar } from "@/lib/avatar/model";
 import { doc, onSnapshot, serverTimestamp, writeBatch } from "@/lib/firebase/metered";
 import { buildAuditEntry, newAuditLogRef } from "@/lib/audit-log";
@@ -88,7 +89,7 @@ export async function saveOwnProfile(actor: { uid: string; teamId: string }, edi
     visibility: edit.visibility,
     updatedAt: serverTimestamp(),
   });
-  batch.update(doc(db, programPath(program, "users"), actor.uid), { avatar: plainAvatar(edit.avatar) });
+  batch.update(doc(db, programPath(program, "users"), actor.uid), { avatar: plainAvatar(edit.avatar), ...rosterStamp() });
   await batch.commit();
 }
 

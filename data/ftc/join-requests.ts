@@ -64,6 +64,7 @@ export async function approveJoinRequest(teamId: string, request: Pick<JoinReque
     const fieldTeamIds = stringList(team.data()?.fieldTeamIdList);
     const batch = writeBatch(db);
     batch.update(requestRef, ftcJoinDecisionFields("approved", actorUid, serverTimestamp()));
+    // stamps rosterChangedAt: not needed and not allowed: a new document (the rules' create allow-list) that changes the team's count
     batch.set(programDoc(db, PROGRAM, USERS, request.uid), ftcApprovedProfileDoc(teamId, request, fieldTeamIds, serverTimestamp()));
     await batch.commit();
   });

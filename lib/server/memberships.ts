@@ -1,5 +1,6 @@
 import "server-only";
 import { FieldValue, type DocumentData, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { MAX_ACTIVE_MEMBERSHIPS } from "@/config/platform";
 import { programPath } from "@/lib/firebase/paths";
 import {
@@ -83,7 +84,7 @@ export async function ensureMembershipForUser(db: Firestore, program: ProgramId,
       const existing = readMembership(existingSnap.data());
       if (existing && existing.status === "active" && !hasSnapshot(existing)) {
         const snapshot = await readTeamSnapshot(db, txn, program, built.doc.teamId);
-        if (snapshot) txn.update(ref, snapshot);
+        if (snapshot) txn.update(ref, { ...snapshot, ...rosterStamp() });
       }
       return "exists";
     }
@@ -157,10 +158,10 @@ export async function switchActiveTeam(db: Firestore, program: ProgramId, uid: s
     // Writes.
     if (outgoing) {
       if (outgoing.doc) txn.create(outgoing.ref, outgoing.doc);
-      else if (!outgoing.past) txn.update(outgoing.ref, { ...readRoleSnapshot(program, user), name: nameSnapshot(program, user), updatedAt: nowMs, ...(outgoing.snapshot ?? {}) });
+      else if (!outgoing.past) txn.update(outgoing.ref, { ...readRoleSnapshot(program, user), name: nameSnapshot(program, user), updatedAt: nowMs, ...(outgoing.snapshot ?? {}), ...rosterStamp(nowMs) });
     }
-    if (incomingSnapshot) txn.update(incomingRef, incomingSnapshot);
-    txn.update(userRef, { teamId, ...restorePatch(program, incomingRoles, FieldValue.delete()) });
+    if (incomingSnapshot) txn.update(incomingRef, { ...incomingSnapshot, ...rosterStamp(nowMs) });
+    txn.update(userRef, { teamId, ...restorePatch(program, incomingRoles, FieldValue.delete()), ...rosterStamp(nowMs) });
     return { program, teamId, previousTeamId: pointer === "" ? null : pointer, role: incomingRoles.role, isAdmin: incomingRoles.isAdmin, changed: true };
   });
 }

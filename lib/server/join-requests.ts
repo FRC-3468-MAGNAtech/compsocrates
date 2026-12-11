@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import type { CsRecord, CsUserDoc } from "@/data/cs/types";
 import {
   buildApprovalUserPatch,
@@ -98,7 +99,7 @@ export async function requestToJoinTeam(db: Firestore, caller: Caller, input: { 
   const email = caller.email ?? "";
   const displayName = str(input.name).trim() || str(caller.name).trim() || email.split("@")[0] || "";
   if (!user) {
-    await userRef.set(buildBaseUserDoc({ uid: caller.uid, email, displayName, role: input.role }, nowMs));
+    await userRef.set({ ...buildBaseUserDoc({ uid: caller.uid, email, displayName, role: input.role }, nowMs), ...rosterStamp(nowMs) });
   }
 
   const request = buildJoinRequestDoc(
@@ -113,6 +114,7 @@ export async function requestToJoinTeam(db: Firestore, caller: Caller, input: { 
     nowMs
   );
   const ref = db.collection("teamJoinRequests").doc();
+  // stamps rosterChangedAt: not needed, a join request is not a user or membership document
   await ref.set(request);
   return { status: 200, body: { ok: true, alreadyPending: false, requestId: ref.id, status: "pending", teamId: code, teamLabel: team.label } };
 }
@@ -155,10 +157,10 @@ export async function processJoinRequest(db: Firestore, caller: Caller, action: 
     const hydratedName = (!isPlaceholderName(request.userName) && request.userName) || str(target?.displayName).trim() || deriveJoinRequestName({ userName: request.userName, userEmail: hydratedEmail, userId: request.userId });
     const patch = buildApprovalUserPatch(request);
     if (targetSnap.exists) {
-      txn.set(targetRef, patch, { merge: true });
+      txn.set(targetRef, { ...patch, ...rosterStamp(nowMs) }, { merge: true });
     } else {
       // The requester's own doc is gone (CS tolerated this): recreate the CS base shape with the approved team on it.
-      txn.set(targetRef, { ...buildBaseUserDoc({ uid: request.userId, email: hydratedEmail, displayName: hydratedName, role: request.requestedRole }, nowMs), ...patch });
+      txn.set(targetRef, { ...buildBaseUserDoc({ uid: request.userId, email: hydratedEmail, displayName: hydratedName, role: request.requestedRole }, nowMs), ...patch, ...rosterStamp(nowMs) });
     }
     txn.update(requestRef, buildRequestOutcomePatch("approved", caller.uid, nowMs, { userName: hydratedName, userEmail: hydratedEmail }));
     return { status: 200, body: { ok: true, status: "approved", approvedUserId: request.userId, userName: hydratedName, userEmail: hydratedEmail, profileSyncPending: false } };
@@ -182,7 +184,7 @@ export async function applyPendingApprovalForUser(db: Firestore, uid: string, no
     .filter((r) => r.request.status === "approved" && r.request.teamId && r.request.profileSyncPending)
     .sort((a, b) => (b.request.processedAtMs || b.request.createdAtMs) - (a.request.processedAtMs || a.request.createdAtMs))[0];
   if (!waiting) return false;
-  await userRef.set(buildApprovalUserPatch(waiting.request), { merge: true });
+  await userRef.set({ ...buildApprovalUserPatch(waiting.request), ...rosterStamp(nowMs) }, { merge: true });
   await db.collection("teamJoinRequests").doc(waiting.id).update({ profileSyncPending: false, profileSyncedAt: nowMs });
   return true;
 }

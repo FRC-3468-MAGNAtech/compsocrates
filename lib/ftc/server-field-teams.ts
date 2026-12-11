@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { isProgramId } from "@/config/programs/types";
 import { programPath } from "@/lib/firebase/paths";
 import { MAX_ACCOUNT_TEAMS, sanitizeTeamName } from "@/lib/account-teams";
@@ -77,7 +78,7 @@ async function sync(db: Firestore, teamId: string): Promise<RouteResult> {
   const needing = members.filter((r) => !Array.isArray(r.data.fieldTeamIds));
   for (let i = 0; i < needing.length; i += 400) {
     const batch = db.batch();
-    for (const r of needing.slice(i, i + 400)) batch.update(r.ref, { fieldTeamIds: [...all] });
+    for (const r of needing.slice(i, i + 400)) batch.update(r.ref, { fieldTeamIds: [...all], ...rosterStamp() });
     await batch.commit();
   }
   return { status: 200, body: { ok: true, teamMigrated: migrated.wrote, membersMigrated: needing.length } };

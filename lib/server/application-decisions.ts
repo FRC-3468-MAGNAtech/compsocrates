@@ -1,5 +1,6 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { PROGRAMS } from "@/config/programs";
 import type { ProgramId } from "@/config/programs/types";
 import { programPath } from "@/lib/firebase/paths";
@@ -94,8 +95,8 @@ export async function approveApplication(
     txn.set(teamRef, plan.teamDoc);
     // The pointer moves only for an account with no active team in this program; an existing user document keeps all its other fields (merge).
     if (pointerFree) {
-      if (applicant) txn.set(userRef, plan.userPatch, { merge: true });
-      else txn.set(userRef, plan.userNew);
+      if (applicant) txn.set(userRef, { ...plan.userPatch, ...rosterStamp() }, { merge: true });
+      else txn.set(userRef, { ...plan.userNew, ...rosterStamp() });
     }
     if (created) {
       try {

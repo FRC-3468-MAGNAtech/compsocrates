@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import type { CsRecord, CsUserDoc } from "@/data/cs/types";
 import { buildBaseUserDoc, ownerUidOfTeam } from "@/data/cs/join-requests";
 import { toEpochMs } from "@/data/cs/util";
@@ -48,8 +49,8 @@ async function bootstrapTeamOwner(db: Firestore, teamId: string, caller: { uid: 
     if (!choice.ownerUid) return false;
     txn.update(teamRef, { verifiedOwnerId: choice.ownerUid });
     const chosen = users.find((u) => u.uid === choice.ownerUid);
-    if (chosen && !chosen.isOwner) txn.update(db.collection("users").doc(choice.ownerUid), { isOwner: true, isTeamAdmin: true });
-    for (const uid of choice.demoteUids) txn.update(db.collection("users").doc(uid), { isOwner: false });
+    if (chosen && !chosen.isOwner) txn.update(db.collection("users").doc(choice.ownerUid), { isOwner: true, isTeamAdmin: true, ...rosterStamp() });
+    for (const uid of choice.demoteUids) txn.update(db.collection("users").doc(uid), { isOwner: false, ...rosterStamp() });
     return true;
   });
 }
@@ -94,6 +95,7 @@ export async function syncRolesForCaller(db: Firestore, input: SyncRolesInput): 
       teamId: team.id,
       isTeamAdmin: true,
       isPlatformOwner: true,
+      ...rosterStamp(),
     });
     await input.setClaims({ platformOwner: true, admin: true });
     await bootstrapTeamOwner(db, team.id, { uid, isPlatformOwner: true });
@@ -120,7 +122,7 @@ export async function syncRolesForCaller(db: Firestore, input: SyncRolesInput): 
     if (isOwnerNow && !currentIsAdmin) patch.isTeamAdmin = true;
   }
   const firestoreChanged = Object.keys(patch).length > 0;
-  if (firestoreChanged) await userRef.set(patch, { merge: true });
+  if (firestoreChanged) await userRef.set({ ...patch, ...rosterStamp() }, { merge: true });
 
   // `owner` is the pre-P20 claim: it must go, so a stale token can't keep acting as an owner anywhere.
   const claimsChanged = Boolean(input.claims.platformOwner) !== platformOwner || Boolean(input.claims.admin) !== nextIsAdmin || input.claims.owner !== undefined;

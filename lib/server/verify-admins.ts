@@ -1,5 +1,6 @@
 import "server-only";
 import type { DocumentData, Firestore } from "firebase-admin/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { PROGRAMS } from "@/config/programs";
 import { programPath } from "@/lib/firebase/paths";
 import { rosterRowFromUser, teamLabelOfDoc, teamSnapshotOfDoc, teamOwnerUid, userIsAdmin, userIsOwner } from "@/lib/memberships/flows";
@@ -184,7 +185,7 @@ export async function verifyAdmins(db: Firestore, owner: Actor, input: VerifyInp
           }
           const isOwner = userIsOwner(program, r.user) || r.uid === ownerUid;
           if (r.mem) {
-            writes.push(() => txn.update(ref, { origin: "verified", verifiedBy: owner.uid, verifiedAt: nowMs, isAdmin: true, isOwner, updatedAt: nowMs, ...(label ? { teamLabel: label } : {}), ...(snapshot ?? {}) }));
+            writes.push(() => txn.update(ref, { origin: "verified", verifiedBy: owner.uid, verifiedAt: nowMs, isAdmin: true, isOwner, updatedAt: nowMs, ...rosterStamp(nowMs),...(label ? { teamLabel: label } : {}), ...(snapshot ?? {}) }));
           } else {
             const built = buildMembershipFromUser(program, r.uid, r.user, typeof r.user?.createdAt === "number" ? r.user.createdAt : nowMs);
             if (!built.ok) {
@@ -202,7 +203,7 @@ export async function verifyAdmins(db: Firestore, owner: Actor, input: VerifyInp
             already.push(r.uid);
             continue;
           }
-          writes.push(() => txn.update(ref, { origin: "verified", verifiedBy: owner.uid, verifiedAt: nowMs, updatedAt: nowMs, ...(label ? { teamLabel: label } : {}), ...(snapshot ?? {}) }));
+          writes.push(() => txn.update(ref, { origin: "verified", verifiedBy: owner.uid, verifiedAt: nowMs, updatedAt: nowMs, ...rosterStamp(nowMs),...(label ? { teamLabel: label } : {}), ...(snapshot ?? {}) }));
           verified.push(r.uid);
           continue;
         }

@@ -116,6 +116,7 @@ describe("processJoinRequest", () => {
       isTeamAdmin: false,
       encryptedUserData: "blob",
       bio: "hi",
+      rosterChangedAt: NOW + 10, // T-280: the roster snapshot's change stamp
     });
     expect(fake.read(`teamJoinRequests/${id}`)).toMatchObject({ status: "approved", processedAt: NOW + 10, processedBy: "admin-1", profileSyncPending: false, profileSyncedAt: NOW + 10 });
   });

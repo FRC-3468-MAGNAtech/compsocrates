@@ -48,6 +48,7 @@ import { countActive, isQuotaError, parseProgram } from "@/lib/server/membership
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 import { getMembershipsEnabled } from "@/lib/server/team-settings";
 import { assertCanFileRequest, recordJoinRequest } from "@/lib/server/join-pointers";
+import { rosterStamp } from "@/lib/roster-stamp";
 
 /**
  * Memberships build 2, server side: join lookup, join request, approve and deny, leave, remove, role edit. ONE implementation for every program: the program
@@ -258,7 +259,7 @@ export async function requestJoin(db: Firestore, caller: Actor, input: RequestJo
 
       if (!userSnap.exists && f.newUser.createOnRequest) {
         const base = newUserDoc(c, { uid: caller.uid, email, name, teamId: "", role: PROGRAMS[c.program].membership.defaultJoinRole, fieldTeamIds: null, nowMs });
-        txn.set(uRef, base);
+        txn.set(uRef, { ...base, ...rosterStamp(nowMs) });
       }
       const doc: Record<string, unknown> = { [r.userId]: caller.uid, [r.name]: name, status: "pending", createdAt: timeValue(c, nowMs), [r.role]: requestedRole };
       if (r.alsoRole) doc[r.alsoRole] = requestedRole;
@@ -268,6 +269,7 @@ export async function requestJoin(db: Firestore, caller: Actor, input: RequestJo
       }
       if (r.teamId) doc[r.teamId] = team.id;
       const ref = reqRef ?? col(c, r.collection).doc();
+      // stamps rosterChangedAt: not needed, a join request is not a user or membership document
       txn.set(ref, doc);
       return ok({ alreadyPending: false, requestId: ref.id, status: "pending", teamId: team.id });
     });
@@ -346,7 +348,7 @@ export async function decideJoin(db: Firestore, actor: Actor, input: DecideInput
       let snapshotDoc: MembershipDoc;
       if (restored) {
         const patch = restoredMembershipPatch({ program: c.program, name, teamLabel: label, snapshot, role, fieldTeamIds, nowMs });
-        txn.update(mRef, patch);
+        txn.update(mRef, { ...patch, ...rosterStamp(nowMs) });
         snapshotDoc = { ...(targetMem as MembershipDoc), ...(patch as Partial<MembershipDoc>) } as MembershipDoc;
       } else {
         snapshotDoc = buildVerifiedMembership({ program: c.program, uid: targetUid, teamId, name, teamLabel: label, snapshot, role, fieldTeamIds, nowMs });
@@ -361,9 +363,9 @@ export async function decideJoin(db: Firestore, actor: Actor, input: DecideInput
         if (targetSnap.exists) {
           const extras: Record<string, unknown> = {};
           for (const [k, v] of Object.entries(f.leaveExtras)) extras[k] = Array.isArray(v) ? [] : v;
-          txn.update(userRef(c, targetUid), { teamId, ...restorePatch(c.program, roleSnapshotOf(snapshotDoc as unknown as Record<string, unknown>), FieldValue.delete()), ...extras });
+          txn.update(userRef(c, targetUid), { teamId, ...restorePatch(c.program, roleSnapshotOf(snapshotDoc as unknown as Record<string, unknown>), FieldValue.delete()), ...extras, ...rosterStamp(nowMs) });
         } else {
-          txn.set(userRef(c, targetUid), newUserDoc(c, { uid: targetUid, email: str(req[r.email ?? ""]), name, teamId, role, fieldTeamIds, nowMs }));
+          txn.set(userRef(c, targetUid), { ...newUserDoc(c, { uid: targetUid, email: str(req[r.email ?? ""]), name, teamId, role, fieldTeamIds, nowMs }), ...rosterStamp(nowMs) });
         }
       }
       txn.update(reqRef, decision("approved", { decidedRole: role }));
@@ -436,7 +438,7 @@ async function endMembership(c: Ctx, actor: Actor, input: { teamId: string; targ
     const name = (onPointer ? nameSnapshot(c.program, user) : "") || mem?.name || "";
     const ended = endedMembershipPatch({ endedBy, snapshot, name, nowMs });
     if (memSnap.exists) {
-      txn.update(mRef, ended);
+      txn.update(mRef, { ...ended, ...rosterStamp(nowMs) });
     } else {
       const created = typeof user?.createdAt === "number" ? user.createdAt : nowMs;
       const built = buildMembershipFromUser(c.program, targetUid, { ...user, teamId }, created);
@@ -444,8 +446,8 @@ async function endMembership(c: Ctx, actor: Actor, input: { teamId: string; targ
       txn.create(mRef, { ...built.doc, ...ended });
     }
     if (onPointer) {
-      if (next) txn.update(uRef, { teamId: next.teamId, ...restorePatch(c.program, roleSnapshotOf(next as unknown as Record<string, unknown>), FieldValue.delete()) });
-      else txn.update(uRef, clearedUserPatch(c.program, FieldValue.delete()));
+      if (next) txn.update(uRef, { teamId: next.teamId, ...restorePatch(c.program, roleSnapshotOf(next as unknown as Record<string, unknown>), FieldValue.delete()), ...rosterStamp(nowMs) });
+      else txn.update(uRef, { ...clearedUserPatch(c.program, FieldValue.delete()), ...rosterStamp(nowMs) });
     }
     txn.set(
       col(c, "auditLog").doc(),
@@ -532,9 +534,9 @@ export async function editMemberAccess(db: Firestore, actor: Actor, input: Acces
 
       const before = { primaryRole: onPointer ? rosterRoleOf(c, user) : mem?.role ?? null, isAdmin: targetRow.isAdmin };
       if (onPointer) {
-        txn.update(userRef(c, targetUid), accessUserPatch(c.program, user, changes));
+        txn.update(userRef(c, targetUid), { ...accessUserPatch(c.program, user, changes), ...rosterStamp(nowMs) });
       } else {
-        txn.update(mRef, { ...accessMembershipPatch(c.program, roleSnapshotOf(memSnap.data()), changes), updatedAt: nowMs });
+        txn.update(mRef, { ...accessMembershipPatch(c.program, roleSnapshotOf(memSnap.data()), changes), updatedAt: nowMs, ...rosterStamp(nowMs) });
       }
       txn.set(
         col(c, "auditLog").doc(),
@@ -573,8 +575,9 @@ export function writeVerifiedMembership(txn: Transaction, program: ProgramId, st
     txn.create(state.ref, doc);
     return;
   }
-  const patch: Record<string, unknown> = { origin: "verified", isAdmin: input.isAdmin, isOwner: input.isOwner, name: input.name.slice(0, 120), updatedAt: input.nowMs, status: "active", leftAt: null, endedBy: null, ...(input.teamLabel ? { teamLabel: input.teamLabel.slice(0, 120) } : {}), ...(input.snapshot ?? {}) };
+  const patch: Record<string, unknown> = { origin: "verified", isAdmin: input.isAdmin, isOwner: input.isOwner, name: input.name.slice(0, 120), updatedAt: input.nowMs, ...rosterStamp(input.nowMs), status: "active", leftAt: null, endedBy: null, ...(input.teamLabel ? { teamLabel: input.teamLabel.slice(0, 120) } : {}), ...(input.snapshot ?? {}) };
   if (state.existing.status === "past") patch.rejoinedAt = input.nowMs;
+  // stamps rosterChangedAt: the patch above carries rosterStamp(input.nowMs)
   txn.update(state.ref, patch);
 }
 
@@ -602,12 +605,12 @@ export async function readOwnerTransferState(db: Firestore, txn: Transaction, pr
 export function writeOwnerTransfer(txn: Transaction, program: ProgramId, state: OwnerTransferState, input: { teamId: string; newUid: string; newUser: DocumentData | undefined; teamLabel?: string; snapshot?: TeamSnapshot | null; nowMs: number }): void {
   const { newOwner, oldOwner } = state;
   if (newOwner.existing) {
-    txn.update(newOwner.ref, { origin: "verified", isAdmin: true, isOwner: true, status: "active", leftAt: null, endedBy: null, updatedAt: input.nowMs, ...(input.teamLabel ? { teamLabel: input.teamLabel } : {}), ...(input.snapshot ?? {}), ...(newOwner.existing.status === "past" ? { rejoinedAt: input.nowMs } : {}) });
+    txn.update(newOwner.ref, { origin: "verified", isAdmin: true, isOwner: true, status: "active", leftAt: null, endedBy: null, updatedAt: input.nowMs, ...rosterStamp(input.nowMs),...(input.teamLabel ? { teamLabel: input.teamLabel } : {}), ...(input.snapshot ?? {}), ...(newOwner.existing.status === "past" ? { rejoinedAt: input.nowMs } : {}) });
   } else {
     const built = buildMembershipFromUser(program, input.newUid, { ...input.newUser, teamId: input.teamId }, input.nowMs);
     if (built.ok) txn.create(newOwner.ref, { ...built.doc, origin: "verified", isAdmin: true, isOwner: true, ...(input.teamLabel ? { teamLabel: input.teamLabel } : {}), ...(input.snapshot ?? {}) });
   }
-  if (oldOwner?.existing && oldOwner.existing.status === "active") txn.update(oldOwner.ref, { isOwner: false, updatedAt: input.nowMs });
+  if (oldOwner?.existing && oldOwner.existing.status === "active") txn.update(oldOwner.ref, { isOwner: false, updatedAt: input.nowMs, ...rosterStamp(input.nowMs) });
 }
 
 /** Reads for team creation or application approval: the account's active count (for the limit) and the new membership's (absent) document. Call before any write. */

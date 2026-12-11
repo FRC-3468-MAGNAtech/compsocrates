@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue, Timestamp, type DocumentData, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminFirestore } from "@/lib/firebase/admin";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { verifyBearerToken } from "@/lib/server/require-user";
 import { isPlatformOwnerToken } from "@/lib/server/owner-admin";
 import { teamAuditDoc, platformAuditDoc } from "@/lib/server/audit";
@@ -223,8 +224,8 @@ async function respond(ctx: Ctx, decoded: Decoded, user: DocumentData, teamRef: 
 
     // The owner is the program's owner field; `isOwner` is only the additive mirror, and ownership implies admin.
     txn.update(teamRef, { [ctx.ownerField]: decoded.uid, pendingTransfer: FieldValue.delete() });
-    txn.update(ctx.col("users").doc(decoded.uid), { [ctx.ownerFlag]: true, [ctx.adminField]: true });
-    if (oldOwnerSnap.exists && currentOwner !== decoded.uid) txn.update(oldOwnerRef, { [ctx.ownerFlag]: false }); // stays an admin
+    txn.update(ctx.col("users").doc(decoded.uid), { [ctx.ownerFlag]: true, [ctx.adminField]: true, ...rosterStamp() });
+    if (oldOwnerSnap.exists && currentOwner !== decoded.uid) txn.update(oldOwnerRef, { [ctx.ownerFlag]: false, ...rosterStamp() }); // stays an admin
     if (owners) writeOwnerTransfer(txn, program, owners, { teamId: teamRef.id, newUid: decoded.uid, newUser: user, teamLabel: teamLabelOfDoc(team), snapshot: teamSnapshotOfDoc(program, team), nowMs });
     txn.set(
       ctx.col("auditLog").doc(),
@@ -289,8 +290,8 @@ async function forceTransfer(ctx: Ctx, decoded: Decoded, body: Record<string, un
     const owners = membershipsOn ? await readOwnerTransferState(db, txn, program, teamId, toUid, oldOwnerUid) : null;
 
     txn.update(teamRef, { [ctx.ownerField]: toUid, pendingTransfer: FieldValue.delete() }); // a pending request from the old owner is void
-    txn.update(targetRef, { [ctx.ownerFlag]: true, [ctx.adminField]: true });
-    if (oldSnap?.exists && oldOwnerUid) txn.update(ctx.col("users").doc(oldOwnerUid), { [ctx.ownerFlag]: false });
+    txn.update(targetRef, { [ctx.ownerFlag]: true, [ctx.adminField]: true, ...rosterStamp() });
+    if (oldSnap?.exists && oldOwnerUid) txn.update(ctx.col("users").doc(oldOwnerUid), { [ctx.ownerFlag]: false, ...rosterStamp() });
     if (owners) writeOwnerTransfer(txn, program, owners, { teamId, newUid: toUid, newUser: targetSnap.data(), teamLabel: teamLabelOfDoc(team), snapshot: teamSnapshotOfDoc(program, team), nowMs: Date.now() });
     const newName = sanitizeLine(nameOf(targetSnap.data()), 80);
     txn.set(

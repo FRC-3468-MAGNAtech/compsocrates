@@ -21,6 +21,7 @@ import { programPath, sharedProfilesPath } from "../lib/firebase/paths";
 import { UsageError, readCredentials } from "../lib/firestore-export/args";
 import { assertConfirmedProject } from "../lib/membership-backfill/args";
 import { identityWrites, type IdentityState } from "../lib/profile/one-name";
+import { rosterStamp } from "../lib/roster-stamp";
 
 const BATCH = 400;
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -111,7 +112,7 @@ async function main(): Promise<number> {
   if (updates.length > o.maxWrites) throw new UsageError(`${updates.length} updates exceed --max-writes=${o.maxWrites}; nothing was written.`);
   for (let i = 0; i < updates.length; i += BATCH) {
     const batch = db.batch();
-    for (const u of updates.slice(i, i + BATCH)) batch.update(u.ref, u.data);
+    for (const u of updates.slice(i, i + BATCH)) batch.update(u.ref, { ...u.data, ...rosterStamp() });
     await batch.commit();
     console.log(`Wrote ${Math.min(i + BATCH, updates.length)} of ${updates.length}`);
   }

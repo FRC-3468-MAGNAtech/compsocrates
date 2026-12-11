@@ -539,15 +539,23 @@ describe("the meter: rebuilds count their documents, a hit reads none, and the r
     await call("roster", "a1", "program=frc", T0 + 1_000); // MISS
     await call("roster", "a1", "program=frc", T0 + 2_000); // HIT
     await call("roster", "a2", "program=frc", T0 + 3_000); // HIT
-    await call("roster", "a1", "program=frc", T0 + 130_000); // MISS (a new TTL period)
+    h.docs.set("users/a2", { ...h.docs.get("users/a2"), displayName: "Al Renamed", rosterChangedAt: T0 + 100_000 }); // a stamped edit: the next slot must rebuild
+    await call("roster", "a1", "program=frc", T0 + 130_000); // MISS (a new TTL period, the roster changed)
+    const usersBefore = pendingServerCountsForTests()["api~snapshot~roster"]?.users ?? 0;
+    const countsBefore = pendingServerCountsForTests()["api~snapshot~roster"]?.["(count queries)"] ?? 0;
+    await call("roster", "a1", "program=frc", T0 + 250_000); // a new TTL period with nothing changed: the build is reused (T-280)
+    // the reused slot read the caller's pointer and the newest stamped user (2 users documents) and one count: no member list
+    expect((pendingServerCountsForTests()["api~snapshot~roster"]?.users ?? 0) - usersBefore).toBe(2);
+    expect((pendingServerCountsForTests()["api~snapshot~roster"]?.["(count queries)"] ?? 0) - countsBefore).toBe(1);
     const c = pendingSnapshotCountsForTests().roster;
     // a new TTL period is a plain MISS now (T-085); a REBUILD is only a Refresh or a forced rebuild
-    expect(c).toMatchObject({ requests: 4, hits: 2, misses: 2, rows: 8 });
+    expect(c).toMatchObject({ requests: 5, hits: 2, misses: 2, unchanged: 1, rows: 10 });
     expect(c.rebuilds ?? 0).toBe(0);
     expect(c.bytes).toBeGreaterThan(400);
-    const docs = pendingServerCountsForTests()["api~snapshot~roster"];
-    // 4 pointer reads + 2 builds x 2 members
-    expect(Object.values(docs ?? {}).reduce((a, b) => a + b, 0)).toBe(8);
+    const docs = pendingServerCountsForTests()["api~snapshot~roster"] ?? {};
+    // one change-check per new slot (T-280): 3 counts; the first found no stamped user (an empty result, billed as 1 read)
+    expect(docs["(count queries)"]).toBe(3);
+    expect(docs["(empty result)"]).toBe(1);
     const throttled = await call("roster", "a1", "program=frc&refresh=1", T0 + 131_000);
     expect(throttled.headers.get("x-snapshot-cache")).toBe("THROTTLED");
     expect(pendingSnapshotCountsForTests().roster.throttled).toBe(1);
@@ -557,11 +565,11 @@ describe("the meter: rebuilds count their documents, a hit reads none, and the r
     settings({ readMeterEnabled: true }); // the owner turns it on; this instance has not loaded that yet
     resetServerMeterForTests();
     await flushServerMeter(h.db as never); // nothing pending: no write, but the once-a-minute flush clock starts now, so the counts stay pending to be checked
-    const first = await call("roster", "a1", "program=frc", T0 + 1_000); // MISS: pointer + 2 members
+    const first = await call("roster", "a1", "program=frc", T0 + 1_000); // MISS: pointer + 2 members + the change-check (T-280): a count and an empty newest-stamp result
     expect(first.status).toBe(200);
     const docs = pendingServerCountsForTests()["api~snapshot~roster"] ?? {};
     expect(docs["appSettings"] ?? 0).toBe(0); // the one read the meter cannot see: the load that tells it the meter is on
-    expect(Object.values(docs).reduce((a, b) => a + b, 0)).toBe(3);
+    expect(Object.values(docs).reduce((a, b) => a + b, 0)).toBe(5);
     expect(pendingSnapshotCountsForTests().roster).toMatchObject({ requests: 1, misses: 1, rows: 2 });
   });
   it("while the meter is OFF nothing is counted", async () => {
@@ -991,5 +999,108 @@ describe("T-281: the flags change-check", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("x-snapshot-unchanged")).toBeNull();
     expect(ids(r)).toHaveLength(4);
+  });
+});
+
+// T-280: the roster change-check. On a new time slot the roster part reads the team's user count and newest `rosterChangedAt` (and, with the memberships switch on,
+// the same for its memberships) and reuses the last build while nothing changed inside the 6-hour bucket.
+describe("T-280: the roster change-check", () => {
+  const SIX_HOURS = 21_600_000;
+  const SLOT = 120_000; // the roster's default TTL
+  let B = 0;
+  const uids = (r: Out) => (r.body.rows as { uid: string }[]).map((m) => m.uid).sort();
+  const nameOf = (r: Out, uid: string) => (r.body.rows as { uid: string; name: string }[]).find((m) => m.uid === uid)?.name;
+  const stamped = (path: string, patch: Record<string, unknown>, at: number) => h.docs.set(path, { ...h.docs.get(path), ...patch, rosterChangedAt: at });
+  beforeEach(() => {
+    B = Math.ceil(T0 / SIX_HOURS) * SIX_HOURS;
+    stamped("users/a1", {}, 1_765_000_000_000);
+    stamped("users/a2", {}, 1_765_000_000_001);
+  });
+
+  it("a new slot with nothing changed reuses the build: no member list read, marked unchanged", async () => {
+    const first = await call("roster", "a1", "program=frc", B);
+    expect(first.headers.get("x-snapshot-unchanged")).toBeNull();
+    const builds = h.state.buildQueries;
+    const next = await call("roster", "a2", "program=frc", B + SLOT);
+    expect(next.headers.get("x-snapshot-unchanged")).toBe("1");
+    expect(uids(next)).toEqual(uids(first));
+    expect(h.state.buildQueries).toBe(builds);
+  });
+
+  it("a stamped edit (a rename, a role change) rebuilds at the next slot and shows it", async () => {
+    await call("roster", "a1", "program=frc", B);
+    stamped("users/a2", { displayName: "Al Renamed" }, 1_765_000_000_100);
+    const r = await call("roster", "a1", "program=frc", B + SLOT);
+    expect(r.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(nameOf(r, "a2")).toBe("Al Renamed");
+  });
+
+  it("a join or a leave changes the team's count and rebuilds, even with no newer stamp", async () => {
+    await call("roster", "a1", "program=frc", B);
+    h.docs.set("users/a5", { teamId: "TA", displayName: "New A5" });
+    const joined = await call("roster", "a1", "program=frc", B + SLOT);
+    expect(joined.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(uids(joined)).toContain("a5");
+    h.docs.set("users/a5", { displayName: "New A5", teamId: "" });
+    h.docs.set("users/a2", { ...h.docs.get("users/a2"), teamId: "" });
+    const left = await call("roster", "a1", "program=frc", B + 2 * SLOT);
+    expect(left.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(uids(left)).toEqual(["a1"]);
+  });
+
+  it("another team's stamped edit does not rebuild this team's roster (the stamp is read per team)", async () => {
+    await call("roster", "a1", "program=frc", B);
+    stamped("users/b1", { displayName: "Bo Renamed" }, 1_765_000_000_500);
+    expect((await call("roster", "a1", "program=frc", B + SLOT)).headers.get("x-snapshot-unchanged")).toBe("1");
+  });
+
+  it("memberships ON: a membership edit, a membership ending and the switch itself each rebuild", async () => {
+    settings({ membershipsEnabled: true });
+    h.docs.set("memberships/a3_TA", { uid: "a3", teamId: "TA", name: "Member A3", status: "active", origin: "verified", role: "pit-scout", joinedAt: 5, rosterChangedAt: 1_765_000_000_000 });
+    h.docs.set("users/a3", { teamId: "TC", displayName: "A3 elsewhere" });
+    const first = await call("roster", "a1", "program=frc", B);
+    expect(uids(first)).toEqual(["a1", "a2", "a3"]);
+    expect((await call("roster", "a1", "program=frc", B + SLOT)).headers.get("x-snapshot-unchanged")).toBe("1");
+    stamped("memberships/a3_TA", { name: "Member A3 Renamed" }, 1_765_000_000_200);
+    const renamed = await call("roster", "a1", "program=frc", B + 2 * SLOT);
+    expect(renamed.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(nameOf(renamed, "a3")).toBe("Member A3 Renamed");
+    stamped("memberships/a3_TA", { status: "past" }, 1_765_000_000_300);
+    const ended = await call("roster", "a1", "program=frc", B + 3 * SLOT);
+    expect(uids(ended)).toEqual(["a1", "a2"]);
+    settings({ membershipsEnabled: false });
+    expect((await call("roster", "a1", "program=frc", B + 4 * SLOT)).headers.get("x-snapshot-unchanged")).toBeNull();
+  });
+
+  it("a write without the stamp (the main site, the console) shows at the next 6-hour bucket at the latest", async () => {
+    await call("roster", "a1", "program=frc", B);
+    h.docs.set("users/a2", { ...h.docs.get("users/a2"), displayName: "Unstamped" });
+    expect((await call("roster", "a1", "program=frc", B + SLOT)).headers.get("x-snapshot-unchanged")).toBe("1");
+    const later = await call("roster", "a1", "program=frc", B + SIX_HOURS);
+    expect(later.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(nameOf(later, "a2")).toBe("Unstamped");
+  });
+
+  it("without the composite index (Firestore refuses the stamp query) the roster builds in full, as before", async () => {
+    await call("roster", "a1", "program=frc", B);
+    h.state.failCheck = new Error("FAILED_PRECONDITION: The query requires an index");
+    const builds = h.state.buildQueries;
+    const r = await call("roster", "a1", "program=frc", B + SLOT);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(h.state.buildQueries).toBeGreaterThan(builds);
+    expect(uids(r)).toEqual(["a1", "a2"]);
+  });
+
+  it("FTC checks its own collections", async () => {
+    h.docs.set("programs/ftc/users/f1", { teamId: "FA", name: "Fay F", primaryRole: "match-scout", secondaryRoles: [], isAdmin: false, isOwner: false, rosterChangedAt: 1_765_000_000_000 });
+    h.docs.set("programs/ftc/users/f2", { teamId: "FA", name: "Fin F", primaryRole: "match-scout", secondaryRoles: [], isAdmin: false, isOwner: false, rosterChangedAt: 1_765_000_000_001 });
+    const first = await call("roster", "f1", "program=ftc", B);
+    expect(first.status).toBe(200);
+    expect((await call("roster", "f1", "program=ftc", B + SLOT)).headers.get("x-snapshot-unchanged")).toBe("1");
+    stamped("programs/ftc/users/f2", { name: "Fin Renamed" }, 1_765_000_000_100);
+    const r = await call("roster", "f1", "program=ftc", B + 2 * SLOT);
+    expect(r.headers.get("x-snapshot-unchanged")).toBeNull();
+    expect(nameOf(r, "f2")).toBe("Fin Renamed");
   });
 });

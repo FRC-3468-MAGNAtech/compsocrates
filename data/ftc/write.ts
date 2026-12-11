@@ -7,6 +7,7 @@
  * rules; a refusal is reported and rethrown like any other failure.
  */
 import { FieldPath, addDoc, deleteDoc, deleteField, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { db } from "@/lib/firebase/client";
 import { programCollection, programDoc, programPath } from "@/lib/firebase/paths";
 import { reportFirestoreError } from "@/lib/firestore-errors";
@@ -176,7 +177,7 @@ export function saveAccountTeams(actor: { teamId: string; uid: string; name: str
   return reported("Couldn't save the teams", `${programPath(PROGRAM, TEAMS)}/${actor.teamId}`, async () => {
     const batch = writeBatch(db);
     if (change.teams) batch.update(programDoc(db, PROGRAM, TEAMS, actor.teamId), ftcAccountTeamsFields(change.teams));
-    for (const a of change.assignments) batch.update(programDoc(db, PROGRAM, USERS, a.uid), { fieldTeamIds: a.assignedTeamIds });
+    for (const a of change.assignments) batch.update(programDoc(db, PROGRAM, USERS, a.uid), { fieldTeamIds: a.assignedTeamIds, ...rosterStamp() });
     batch.set(newAuditLogRef(PROGRAM), buildAuditEntry(actor.teamId, actor.uid, actor.name, change.action, change.target, change.before, change.after));
     await batch.commit();
   });
@@ -271,7 +272,7 @@ export function updateMemberAccess(
   const after: MemberAccess = { ...before, ...changes };
   return reported("Couldn't save the member's roles", `${programPath(PROGRAM, USERS)}/${member.uid}`, async () => {
     const batch = writeBatch(db);
-    batch.update(programDoc(db, PROGRAM, USERS, member.uid), stripUndefined({ ...changes }));
+    batch.update(programDoc(db, PROGRAM, USERS, member.uid), stripUndefined({ ...changes, ...rosterStamp() }));
     batch.set(newAuditLogRef(PROGRAM), buildAuditEntry(actor.teamId, actor.uid, actor.name, "edit-member-roles", { targetUid: member.uid, targetName: member.name }, before, after));
     await batch.commit();
   });
@@ -295,6 +296,7 @@ export function editPickList(ctx: { teamId: string; eventCode: string; uid: stri
       const before = sanitizePicks(snap.exists() ? snap.data().picked : []);
       const after = applyPickOp(before, op);
       if (samePicks(before, after)) return false;
+      // stamps rosterChangedAt: not needed, a pick list is not a user or membership document
       tx.set(ref, ftcPickListDoc(ctx, after, serverTimestamp));
       tx.set(newAuditLogRef(PROGRAM), buildAuditEntry(ctx.teamId, ctx.uid, ctx.name, "edit-pick-list", { eventCode: ctx.eventCode, op: op.type }, { picked: before }, { picked: after }));
       return true;
@@ -306,7 +308,7 @@ export function editPickList(ctx: { teamId: string; eventCode: string; uid: stri
 export function updateUserProfile(uid: string, patch: FtcProfilePatch): Promise<void> {
   const fields = ftcProfilePatch(patch);
   if (Object.keys(fields).length === 0) return Promise.resolve();
-  return reported("Couldn't save your profile", `${programPath(PROGRAM, USERS)}/${uid}`, () => updateDoc(programDoc(db, PROGRAM, USERS, uid), fields));
+  return reported("Couldn't save your profile", `${programPath(PROGRAM, USERS)}/${uid}`, () => updateDoc(programDoc(db, PROGRAM, USERS, uid), { ...fields, ...rosterStamp() }));
 }
 
 /**
@@ -319,7 +321,7 @@ export function updateUserFields(uid: string, fields: Record<string, unknown>): 
   const locked = Object.keys(fields).find((k) => LOCKED_USER_FIELDS.includes(k));
   if (locked) return Promise.reject(new Error(`"${locked}" can't be changed from here.`));
   if (Object.keys(fields).length === 0) return Promise.resolve();
-  return reported("Couldn't save your settings", `${programPath(PROGRAM, USERS)}/${uid}`, () => updateDoc(programDoc(db, PROGRAM, USERS, uid), fields));
+  return reported("Couldn't save your settings", `${programPath(PROGRAM, USERS)}/${uid}`, () => updateDoc(programDoc(db, PROGRAM, USERS, uid), { ...fields, ...rosterStamp() }));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

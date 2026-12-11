@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { FieldPath, FieldValue, Timestamp, type Firestore, type Query } from "firebase-admin/firestore";
 import type { Auth } from "firebase-admin/auth";
 import { OPAQUE_ID_PREFIX } from "@/lib/deletion/constants";
+import { isRosterDocPath, rosterStamp } from "@/lib/roster-stamp";
 import { platformAuditDoc } from "@/lib/server/audit";
 import { getMembershipsEnabled } from "@/lib/server/team-settings";
 import type { AuthPort, DeletionStore, Deps, StoreOp, StoredDoc } from "./ports";
@@ -31,11 +32,14 @@ export function adminStore(db: Firestore): DeletionStore {
       const batch = db.batch();
       for (const op of ops) {
         const ref = db.doc(op.path);
-        if (op.kind === "set") batch.set(ref, op.data);
+        // T-280: a rewrite of a user or membership document (a name or uid made anonymous) must reach the roster snapshot's change-check
+        const stamp = isRosterDocPath(op.path) ? rosterStamp() : {};
+        // stamps rosterChangedAt: `stamp` above, for user and membership paths
+        if (op.kind === "set") batch.set(ref, { ...op.data, ...stamp });
         else if (op.kind === "create") batch.create(ref, op.data);
         else if (op.kind === "delete") batch.delete(ref);
         else {
-          const data: Record<string, unknown> = { ...op.data };
+          const data: Record<string, unknown> = { ...op.data, ...stamp };
           for (const f of op.deleteFields ?? []) data[f] = FieldValue.delete();
           if (op.ifUnchangedSince) batch.update(ref, data, { lastUpdateTime: Timestamp.fromDate(new Date(op.ifUnchangedSince)) });
           else batch.update(ref, data);

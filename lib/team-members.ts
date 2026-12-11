@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { collection, doc, onSnapshot, query, where, writeBatch } from "@/lib/firebase/metered";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { buildAuditEntry, newAuditLogRef } from "@/lib/audit-log";
@@ -239,7 +240,7 @@ export async function updateMemberAccess(
 
   const batch = writeBatch(db);
   // D1/D10: CS field names (role, roles, secondaryRoles, isTeamAdmin), merge write, nothing else on the doc is touched.
-  batch.set(doc(db, "users", member.uid), profilePatchToCsUser(changes, { role: member.legacyRole }), { merge: true });
+  batch.set(doc(db, "users", member.uid), { ...profilePatchToCsUser(changes, { role: member.legacyRole }), ...rosterStamp() }, { merge: true });
   batch.set(
     newAuditLogRef(),
     buildAuditEntry(actor.teamId, actor.uid, actor.name, "edit-member-roles", { targetUid: member.uid, targetName: member.name }, before, after)
