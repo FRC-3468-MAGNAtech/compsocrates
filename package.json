@@ -19,6 +19,7 @@
     "backfill:memberships": "vite-node --config vitest.config.ts scripts/backfill-memberships.ts",
     "backfill:identity": "vite-node --config vitest.config.ts scripts/backfill-identity.ts",
     "profiles:merge": "vite-node --config vitest.config.ts scripts/merge-program-profiles.ts --",
+    "entries:stamp-legacy": "vite-node --config vitest.config.ts scripts/stamp-legacy-entries.ts --",
     "test:e2e": "playwright test",
     "test:rules": "firebase emulators:exec --only firestore,auth \"vitest run --config vitest.rules.config.ts\""
   },

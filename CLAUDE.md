@@ -36,7 +36,7 @@ FRC and FTC share ONE implementation per feature; a program supplies only data a
 
 ## Commands
 - `npm run dev`, `npm run dev:emu`, `npm run build` (runs the theme contrast guard first), `npm run lint`, `npm test` (Vitest), `npm run test:rules` (needs Java and the Firebase CLI), `npm run test:e2e` (Playwright).
-- Scripts under `scripts/` that touch data (`export:firestore`, `backfill:memberships`, `changelog:seed-v2`, migration) are owner-run only; none runs in the build or tests.
+- Scripts under `scripts/` that touch data (`export:firestore`, `backfill:memberships`, `changelog:seed-v2`, `entries:stamp-legacy`, migration) are owner-run only; none runs in the build or tests.
 - Next.js here is not the one you know: read `node_modules/next/dist/docs/` before writing Next code (AGENTS.md).
 
 ## Conventions

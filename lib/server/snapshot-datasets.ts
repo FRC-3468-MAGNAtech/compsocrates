@@ -136,7 +136,7 @@ const teamDocs = async (db: Firestore, program: ProgramId, name: string, teamId:
  * per 6 hours for the whole team instead of by every device. The roster is the same seam (users pointing at the team, then memberships while that switch is on); its
  * uids go into `scoutId in` and its names (a user's `displayName`, a membership's name) into `scoutName in`, 30 per query; a row stamped with any team is not kept.
  */
-async function legacyEntryRows(db: Firestore, program: ProgramId, collectionName: string, teamId: string): Promise<unknown[]> {
+export async function legacyEntryRows(db: Firestore, program: ProgramId, collectionName: string, teamId: string): Promise<unknown[]> {
   const roster = await readServerRoster(db, program, teamId);
   const uids: string[] = [];
   const names = new Set<string>();
