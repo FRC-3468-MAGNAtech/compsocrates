@@ -26,7 +26,7 @@ export default function RecapAwardsPage() {
           isAdmin ? (
             <GlassPanel data-testid="awards-admin-note" className="flex flex-wrap items-center justify-between gap-3 text-sm">
               <span className="text-[var(--muted-foreground)]">Awards and season ends are edited in the Admin Panel.</span>
-              <Link href="/admin?tab=recap" className="inline-flex min-h-11 items-center rounded-full px-5 text-sm font-medium glass-pill">
+              <Link href="/admin/recap" className="inline-flex min-h-11 items-center rounded-full px-5 text-sm font-medium glass-pill">
                 Open Admin Panel &gt; Recap
               </Link>
             </GlassPanel>

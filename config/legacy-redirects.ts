@@ -54,8 +54,6 @@ export const LEGACY_REDIRECTS: LegacyRedirect[] = [
 
   // People, admin, settings, release notes
   { from: "/profile/:userId", to: "/people/:userId" },
-  { from: "/admin/match-scout-ids", to: "/admin" },
-  { from: "/admin/practice-session-ids", to: "/admin" },
   { from: "/settings/api-keys", to: "/team-settings" },
   { from: "/version-releases", to: "/changelog" },
   { from: "/update-lot", to: "/changelog" },
@@ -80,6 +78,9 @@ export const KEPT_ROUTES: string[] = [
   "/people",
   "/account",
   "/admin",
+  // T-266: every Admin Panel tab is its own page again, so CS's two ID utilities are back at their own paths.
+  "/admin/match-scout-ids",
+  "/admin/practice-session-ids",
   "/changelog",
   "/judge-book",
   "/judge-book/:cardId",

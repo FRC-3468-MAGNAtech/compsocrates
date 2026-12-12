@@ -30,13 +30,13 @@ export function AdminStrip() {
         Admin
       </Badge>
 
-      <Link href="/admin" className="flex min-h-9 items-center gap-2 rounded-full pr-1 transition-colors hover:text-[var(--foreground)]" title="Admin Panel > Backups">
+      <Link href="/admin/backups" className="flex min-h-9 items-center gap-2 rounded-full pr-1 transition-colors hover:text-[var(--foreground)]" title="Admin Panel > Backups">
         <DatabaseBackup className="h-4 w-4 text-[var(--muted-foreground)]" />
         <span className="text-[var(--muted-foreground)]">Last backup</span>
         {backupLabel === null ? <Shimmer className="h-4 w-20" /> : <strong className={cn(lastMs === null && "text-amber-300")}>{backupLabel}</strong>}
       </Link>
 
-      <Link href="/admin" className="flex min-h-9 items-center gap-2 rounded-full pr-1 transition-colors hover:text-[var(--foreground)]" title="Admin Panel > Sessions">
+      <Link href="/admin/sessions" className="flex min-h-9 items-center gap-2 rounded-full pr-1 transition-colors hover:text-[var(--foreground)]" title="Admin Panel > Sessions">
         <Flag className="h-4 w-4 text-[var(--muted-foreground)]" />
         <span className="text-[var(--muted-foreground)]">Flagged practice sessions</span>
         {!d.sessionsLoaded ? <Shimmer className="h-4 w-6" /> : <strong className={cn("tabular-nums", flagged > 0 && "text-amber-300")}>{flagged}</strong>}

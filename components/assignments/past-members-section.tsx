@@ -23,8 +23,8 @@ import { usePermissions } from "@/lib/permissions";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { getRole, normalizeLegacyRole } from "@/lib/roles";
 
-/** The Admin Panel's Verify admins tab (`/admin?tab=verify-admins`, read by the admin page). */
-export const VERIFY_ADMINS_HREF = "/admin?tab=verify-admins";
+/** The Admin Panel's Verify admins page (T-266: each tab is its own page). */
+export const VERIFY_ADMINS_HREF = "/admin/verify-admins";
 
 const fmt = (ms: number | null) => (ms && ms > 0 ? new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "unknown");
 
