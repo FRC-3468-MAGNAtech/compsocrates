@@ -2,7 +2,7 @@
 
 # CompSocrates
 
-CompSocrates (CS): scouting app for two FIRST programs, FRC and FTC. Next.js 16.3 / React 19 / TypeScript (strict), Tailwind 4, Firebase. One site, one repo, one Firebase project, one account across both programs. Project documentation lives OUTSIDE this repo, in the private vault `../CompSocrates Docs` (a sibling of this folder): run the `session-start` skill at the start of a session and `session-end` at the end. The git root is this folder (`CompSocrates rebuild`).
+CompSocrates (CS): scouting app for two FIRST programs, FRC and FTC. Next.js 16.3 / React 19 / TypeScript (strict), Tailwind 4, Firebase. One site, one repo, one Firebase project, one account across both programs. Project documentation lives OUTSIDE this repo, in the private vault `../CompSocrates Docs` (a sibling of this folder): run the `cs-start` skill at the start of a session and `cs-end` at the end. The git root is this folder (`CompSocrates rebuild`).
 
 ## Branches (hard rules)
 - Work on `release-prep`. Commit and push there only; never to `main` or `master`; never force-push. Try `git push origin release-prep` once; if the remote is unreachable, leave commits local.
@@ -53,4 +53,4 @@ TypeScript strict, `@/*` alias, ESLint flat config, no Prettier. Tailwind tokens
 | `adminsSeeAllProfiles` | admins see all profiles (ON unless set false) |
 
 ## Skills
-`session-start` (branch, read Current Tasks and Latest Handoff, file the Brain Dump) and `session-end` (update tasks and notes, coverage check, write the handoff). The vault must be readable: add it with `/add-dir` or `additionalDirectories` if a session cannot see it.
+`cs-start` (branch, read Current Tasks and Latest Handoff, file the Brain Dump) and `cs-end` (update tasks and notes, coverage check, write the handoff). The vault must be readable: add it with `/add-dir` or `additionalDirectories` if a session cannot see it.
