@@ -29,6 +29,11 @@ import { CACHE_ENTRY_CAP_BYTES, FINGERPRINT_SAFETY_NET_SECONDS, chunkBySize, ref
  * So the slot entry now holds only WHAT the slot found (the manifest itself, or the fingerprint), and the fingerprint entry is looked up by `getPart` at the top
  * level. Writes inside a callback (the chunks of a build) are fine. The test stub (test-stubs/fake-next-cache.ts) follows the same rule.
  *
+ * ONE FUNCTION WRITES AND READS A CHUNK (fixed 2026-12-12). Next keys an entry by the callback's SOURCE TEXT as well as the key parts
+ * (`${cb.toString()}-${keyParts}`). The chunks were written by one function and read by another, so no other instance ever found a chunk: it rebuilt (REBUILD
+ * with no Refresh), and that rebuild's tag expiry also removed the change-check's entries. Both sides now call `cachedChunk`, whose callback is `chunkSource`;
+ * the stub keys by the source text too.
+ *
  * HONEST LIMITS: whether the persisted cache is shared between instances depends on the host (checked on a preview with the `x-snapshot-cache` header). When a rebuild
  * fails the route serves the last copy THIS instance built or served (marked stale), because the expiry has already removed the shared one. A chunk over the cache cap
  * is never cached silently: it is reported (`oversize`) and held in this instance's memory for the TTL instead.
@@ -90,11 +95,27 @@ function once<T>(key: string, run: () => Promise<T>): Promise<T> {
   return task;
 }
 const failures = new Map<string, { at: number; error: unknown }>();
+/** The chunks of a build while they are being written (any size; `memory` keeps only small ones). */
+const staged = new Map<string, unknown[][]>();
+
+/**
+ * THE one callback of every chunk entry, for writing and reading alike (Next keys an entry by its callback's source text, see the header). It answers from this
+ * instance only: a build being written, or one it holds in memory. Anywhere else the entry is missing from the shared cache, so it throws `ChunkMissing`.
+ */
+async function chunkSource(key: string, buildId: string, index: number): Promise<unknown[]> {
+  const held = memory.get(key);
+  const rows = staged.get(`${key}|${buildId}`)?.[index] ?? (held && held.manifest.buildId === buildId ? held.chunks[index] : undefined);
+  if (!rows) throw new ChunkMissing(`chunk ${index} of ${buildId} is gone`);
+  return rows;
+}
+const cachedChunk = (key: string, tag: string, buildId: string, index: number): Promise<unknown[]> =>
+  unstable_cache(chunkSource, ["snapshot", "v1", "chunk"], { tags: [tag], revalidate: LONG_LIFETIME_SECONDS })(key, buildId, index);
 
 export function resetSnapshotCacheForTests(): void {
   memory.clear();
   inflight.clear();
   failures.clear();
+  staged.clear();
 }
 
 const keyOf = (spec: Pick<PartSpec, "program" | "dataset" | "name" | "scope">) => `${spec.program}:${spec.dataset}:${spec.name}:${spec.scope}`;
@@ -110,17 +131,14 @@ async function buildAndStore(spec: PartSpec, key: string, tag: string, now: numb
   const total = bytes.reduce((a, b) => a + b, 0);
   if (total <= MEMORY_COPY_MAX_BYTES || oversize) memory.set(key, { manifest, chunks, at: now });
   if (!oversize) {
-    // Put each chunk into the shared cache under its own key (the build id and the index).
-    await Promise.all(
-      chunks.map((_, i) =>
-        unstable_cache(
-          // Runs only on a cache miss, which for a chunk of the build just made is always: the closure holds the rows (no per-instance memory needed for big datasets).
-          async () => chunks[i],
-          ["snapshot", "v1", key, "chunk", buildId, String(i)],
-          { tags: [tag], revalidate: LONG_LIFETIME_SECONDS }
-        )()
-      )
-    );
+    // Put each chunk into the shared cache under its own key (the build id and the index), through the same function every reader uses.
+    const id = `${key}|${buildId}`;
+    staged.set(id, chunks);
+    try {
+      await Promise.all(chunks.map((_, i) => cachedChunk(key, tag, buildId, i)));
+    } finally {
+      staged.delete(id);
+    }
   }
   return manifest;
 }
@@ -251,16 +269,7 @@ function resultFrom(manifest: Manifest, held: unknown[][] | null, status: CacheS
     // This instance built it (or the cap forbade caching): serve from memory without asking the cache.
     const mine = memory.get(key);
     if (mine && mine.manifest.buildId === manifest.buildId && (manifest.oversize || mine.chunks[index])) return mine.chunks[index] ?? [];
-    return unstable_cache(
-      async () => {
-        const again = memory.get(key);
-        const rowsOfChunk = again && again.manifest.buildId === manifest.buildId ? again.chunks[index] : undefined;
-        if (!rowsOfChunk) throw new ChunkMissing(`chunk ${index} of ${manifest.buildId} is gone`);
-        return rowsOfChunk;
-      },
-      ["snapshot", "v1", key, "chunk", manifest.buildId, String(index)],
-      { tags: [tag], revalidate: LONG_LIFETIME_SECONDS }
-    )();
+    return cachedChunk(key, tag, manifest.buildId, index);
   };
   return { manifest, status, stale, refreshWaitMs: wait, oversize: manifest.oversize, unchanged, chunk };
 }

@@ -34,7 +34,9 @@ const nesting = new AsyncLocalStorage<true>();
 
 export function unstable_cache<A extends unknown[], R>(fn: (...args: A) => Promise<R>, keyParts: string[] = [], options: { tags?: string[]; revalidate?: number | false } = {}) {
   return async (...args: A): Promise<R> => {
-    const key = JSON.stringify([keyParts, args]);
+    // Next keys an entry by the callback's SOURCE TEXT too (`${cb.toString()}-${keyParts}`, unstable-cache.js): two different functions with the same key parts
+    // never share an entry (the snapshot chunks were written by one function and read by another, so no other instance ever found them).
+    const key = JSON.stringify([fn.toString(), keyParts, args]);
     const nested = nesting.getStore() === true;
     const hit = nested ? undefined : store.get(key);
     if (hit && !hit.tags.some((t) => (revalidatedAt.get(t) ?? 0) > hit.at)) {
