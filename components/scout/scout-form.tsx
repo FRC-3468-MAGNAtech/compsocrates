@@ -23,7 +23,7 @@ import { PhotoField } from "@/components/forms/photo-field";
 import { PlanDiffIcon } from "@/components/forms/plan-diff-icon";
 import { TeamSelect, type TeamOption } from "@/components/forms/team-select";
 import type { PhotoTarget } from "@/components/forms/photo-upload";
-import { SectionNav, type ScoutSection } from "@/components/scout/section-nav";
+import { SectionNav, groupAnchorId, type ScoutSection } from "@/components/scout/section-nav";
 import { MatchPickerDialog, type AssignedMatch, type MatchMark } from "@/components/scout/match-picker-dialog";
 import { TeamPickerDialog } from "@/components/scout/team-picker-dialog";
 import { ConfirmDialog } from "@/components/scout/confirm-dialog";
@@ -339,26 +339,36 @@ function RenderedFieldControl({ form, field, value, locked, error, onChange, sto
   }
 }
 
-type Block = { kind: "field"; field: FormField } | { kind: "tiles"; fields: FormField[] } | { kind: "half"; fields: FormField[] };
+type Block = { kind: "field"; field: FormField } | { kind: "tiles"; fields: FormField[] } | { kind: "half"; fields: FormField[] } | { kind: "toggles"; fields: FormField[] };
 
-/** Groups a section's fields for layout, order-preserving: consecutive checkboxes into one tile row, consecutive "half width" fields (scout name, team picker) into a two-column grid, everything else on its own. */
+/**
+ * Groups a section's fields for layout, order-preserving: consecutive checkboxes into one tile row, consecutive "half width" fields (scout name, team picker)
+ * into a two-column grid, consecutive on/off toggles into columns (T-290: as many as the width fits, one on a phone), everything else on its own.
+ */
 function layoutBlocks(fields: FormField[]): Block[] {
   const blocks: Block[] = [];
   let tiles: FormField[] = [];
   let half: FormField[] = [];
+  let toggles: FormField[] = [];
   const flush = () => {
     if (tiles.length) blocks.push({ kind: "tiles", fields: tiles });
     if (half.length) blocks.push({ kind: "half", fields: half });
+    if (toggles.length === 1) blocks.push({ kind: "field", field: toggles[0] });
+    else if (toggles.length > 1) blocks.push({ kind: "toggles", fields: toggles });
     tiles = [];
     half = [];
+    toggles = [];
   };
   for (const f of fields) {
     if (f.type === "checkbox") {
-      if (half.length) flush();
+      if (half.length || toggles.length) flush();
       tiles.push(f);
     } else if (f.type === "scoutName" || f.type === "teamPicker" || f.ui?.width === "half") {
-      if (tiles.length) flush();
+      if (tiles.length || toggles.length) flush();
       half.push(f);
+    } else if (f.type === "toggle") {
+      if (tiles.length || half.length) flush();
+      toggles.push(f);
     } else {
       flush();
       blocks.push({ kind: "field", field: f });
@@ -661,20 +671,37 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     return out;
   }, [schema, visible, hideMatchPicker, popout, commentsField]);
 
+  // The section in view: the last one whose top has scrolled past a line just under the sticky section bar (T-290: an IntersectionObserver band missed a tall
+  // section such as Teleoperated, and the group jump row follows this). Read on scroll, at most once a frame.
   useEffect(() => {
     if (layout !== "page") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const intersecting = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (intersecting[0]) setActiveSectionId(intersecting[0].target.id);
-      },
-      { rootMargin: "-120px 0px -55% 0px", threshold: [0, 0.25, 0.5, 0.75, 1] }
-    );
-    renderedSections.forEach(({ section }) => {
-      const el = document.getElementById(section.id);
-      if (el) observer.observe(el);
-    });
-    return () => observer.disconnect();
+    const LINE = 140;
+    let frame = 0;
+    const pick = () => {
+      frame = 0;
+      let current: string | null = null;
+      for (const { section } of renderedSections) {
+        const el = document.getElementById(section.id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= LINE) current = section.id;
+        else break;
+      }
+      // at the bottom of the page the last section is the one in view, even when it is too short to reach the line
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2 && window.scrollY > 0;
+      if (atBottom) current = renderedSections[renderedSections.length - 1]?.section.id ?? current;
+      setActiveSectionId(current ?? renderedSections[0]?.section.id ?? null);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(pick);
+    };
+    pick();
+    document.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [layout, renderedSections]);
 
   const setFieldValue = (key: string, value: FormValue) => {
@@ -752,6 +779,12 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   };
 
   const sections: ScoutSection[] = renderedSections.map(({ section }) => ({ id: section.id, label: section.title }));
+  // T-290: the groups of the section in view that have fields to show, for the jump row under the section bar
+  const activeGroups: ScoutSection[] = (() => {
+    const active = renderedSections.find(({ section }) => section.id === activeSectionId);
+    if (!active) return [];
+    return (active.section.groups ?? []).filter((g) => active.fields.some((f) => f.groupId === g.id)).map((g) => ({ id: g.id, label: g.title }));
+  })();
   const compact = layout === "side-panel";
 
   const renderMatchPicker = (field: FormField) => (
@@ -925,6 +958,13 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   const renderBlocks = (fields: FormField[]): ReactNode[] =>
     layoutBlocks(fields).map((block, i) => {
       if (block.kind === "field") return renderField(block.field);
+      if (block.kind === "toggles") {
+        return (
+          <div key={`toggles-${i}`} data-testid="toggle-columns" className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
+            {block.fields.map(renderField)}
+          </div>
+        );
+      }
       if (block.kind === "half") {
         // the team picker is always a half-width field, so the role note only ever follows a half row
         return (
@@ -969,7 +1009,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
         </GlassPanel>
       )}
 
-      {!compact && <SectionNav sections={sections} activeId={activeSectionId} />}
+      {!compact && <SectionNav sections={sections} activeId={activeSectionId} groups={activeGroups} />}
 
       {renderedSections.map(({ section, fields }) => {
         const groups = section.groups ?? [];
@@ -983,7 +1023,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
               {showFlagNote && <p className="text-xs text-[var(--muted-foreground)]">{FLAG_SECTION_NOTE}</p>}
               {renderBlocks(ungrouped)}
               {grouped.map(({ group, fields: groupFields }) => (
-                <div key={group.id} className="flex flex-col gap-3">
+                <div key={group.id} id={groupAnchorId(section.id, group.id)} className="flex scroll-mt-32 flex-col gap-3">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{group.title}</h3>
                   {renderBlocks(groupFields)}
                 </div>
