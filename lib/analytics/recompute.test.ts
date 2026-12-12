@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
   getMatchesForEvent: vi.fn(),
   getEventEntries: vi.fn(),
   updateEntry: vi.fn(async () => {}),
+  getHandScores: vi.fn(async (): Promise<unknown[]> => []),
 }));
+vi.mock("@/lib/official-scores", () => ({ getHandScores: mocks.getHandScores }));
 
 vi.mock("@/lib/events/actions", () => ({ getMatchesForEvent: mocks.getMatchesForEvent }));
 vi.mock("@/lib/scout-entries", async (importOriginal) => ({
@@ -22,7 +24,8 @@ vi.mock("@/lib/scout-entries", async (importOriginal) => ({
 const form = { id: "biobuzz", version: 1, scoringEnabled: true, sections: [] };
 vi.mock("@/lib/forms/resolver", () => ({ builtinFormResolver: () => form }));
 
-import { computeEventRescorePlan, recomputeAfterSave, recomputeForEvent } from "./recompute";
+import { computeEventRescorePlan, recalculateMatch, recomputeAfterSave, recomputeForEvent } from "./recompute";
+import type { HandScore } from "./official-scores";
 
 const entry = (id: string, teamNumber: number, total: number): ScoutEntry =>
   ({
@@ -38,6 +41,8 @@ beforeEach(() => {
   mocks.updateEntry.mockResolvedValue(undefined);
   mocks.getMatchesForEvent.mockImplementation(async (_code: string, type: string) => ({ ok: true, data: type === "Qualification" ? [match] : [] }));
   mocks.getEventEntries.mockResolvedValue([entry("e1", 100, 30), entry("e2", 200, 20)]);
+  mocks.getHandScores.mockReset();
+  mocks.getHandScores.mockResolvedValue([]);
 });
 
 describe("who recomputes", () => {
@@ -134,5 +139,56 @@ describe("recomputeQuietly", () => {
       throw new Error("reporter");
     };
     expect(await recomputeQuietly(async () => { throw new Error("x"); }, { wait: async () => {}, onFailure, retries: 1 })).toBe(false);
+  });
+});
+
+describe("hand-entered official scores (T-339 / T-341 to T-344)", () => {
+  const hand = (over: Partial<HandScore> = {}): HandScore => ({
+    matchType: "Qualification", matchNumber: 1, redTeams: [100, 200], blueTeams: [300, 400], redScore: 50, blueScore: 10, redPenaltyPoints: null, bluePenaltyPoints: null, excluded: false, enteredBy: "admin", enteredAt: "2026-12-12T00:00:00.000Z", ...over,
+  });
+  const noApiScore = () => mocks.getMatchesForEvent.mockImplementation(async () => ({ ok: false, error: "unreachable" }));
+  const args = ["t1", "EVT", 2025, (() => form) as never, "frc"] as const;
+
+  it("a match the API cannot give gets accuracy from the hand-entered score, exactly as from an API score", async () => {
+    const fromApi = await computeEventRescorePlan(...args);
+    noApiScore();
+    mocks.getHandScores.mockResolvedValue([hand()]);
+    const fromHand = await computeEventRescorePlan(...args);
+    expect(fromHand.map((p) => p.after)).toEqual(fromApi.map((p) => p.after));
+    expect(fromHand[0].after.status).toBe("complete");
+    expect(mocks.getHandScores).toHaveBeenCalledWith("t1", "EVT", "frc");
+  });
+
+  it("the API's score wins over a hand-entered one", async () => {
+    mocks.getHandScores.mockResolvedValue([hand({ redScore: 999 })]);
+    const plan = await computeEventRescorePlan(...args);
+    expect(plan[0].after.officialScore).toBe(50);
+  });
+
+  it("an excluded score is not used, and a failed read of the scores changes nothing", async () => {
+    noApiScore();
+    mocks.getHandScores.mockResolvedValue([hand({ excluded: true })]);
+    expect((await computeEventRescorePlan(...args))[0].after.value).toBeNull();
+    mocks.getHandScores.mockRejectedValue(new Error("permission-denied"));
+    expect((await computeEventRescorePlan(...args))[0].after.value).toBeNull();
+  });
+
+  it("scores the caller passes are used without another read", async () => {
+    noApiScore();
+    await computeEventRescorePlan(...args, [hand()]);
+    expect(mocks.getHandScores).not.toHaveBeenCalled();
+  });
+
+  it("recalculateMatch writes only that match's changed entries, including a cleared accuracy on a program that otherwise keeps it", async () => {
+    noApiScore();
+    mocks.getEventEntries.mockResolvedValue([
+      { ...entry("e1", 100, 30), accuracy: { status: "complete", value: 0.9, scoutedTotal: 50, penaltyPoints: 0, officialScore: 50 } },
+      { ...entry("e2", 200, 20), accuracy: { status: "complete", value: 0.9, scoutedTotal: 50, penaltyPoints: 0, officialScore: 50 } },
+      { ...entry("e3", 100, 5), matchNumber: 2 },
+    ]);
+    const result = await recalculateMatch({ teamId: "t1", eventCode: "EVT", season: 2025, matchType: "Qualification", matchNumber: 1, resolveForm: (() => form) as never, program: "ftc", handScores: [] });
+    expect(result).toEqual({ written: 2, entries: 2 });
+    const written = mocks.updateEntry.mock.calls.map((c) => (c as unknown[])[0]);
+    expect(written).toEqual(["e1", "e2"]);
   });
 });

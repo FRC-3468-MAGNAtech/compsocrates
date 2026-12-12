@@ -502,6 +502,19 @@ describe("the team's people: roles and attendance", () => {
     await assertFails(setDoc(doc(as(PIT), P("eventAttendance"), ftcAttendanceDocId(T1, "EV2")), ftcAttendanceDoc(T1, "EV2", [PIT], serverTimestamp)));
     await assertFails(getDocs(query(collection(as(PIT), P("eventAttendance")), where("teamId", "==", T2))));
   });
+
+  it("T-339: an admin writes the team's hand-entered official scores; teammates read them (a missing document too); others cannot", async () => {
+    const id = `${T1}_ev1`;
+    const body = (over: Record<string, unknown> = {}) => ({ teamId: T1, eventCode: "ev1", scores: [{ matchType: "Qualification", matchNumber: 1, redScore: 40, blueScore: 30, enteredBy: ADMIN }], ...over });
+    await assertSucceeds(setDoc(doc(as(ADMIN), P("officialScores"), id), body()));
+    await assertSucceeds(getDoc(doc(as(SCOUT), P("officialScores"), id)));
+    await assertSucceeds(getDoc(doc(as(SCOUT), P("officialScores"), `${T1}_missing`)));
+    await assertFails(getDoc(doc(as(SCOUT), P("officialScores"), `${T2}_ev1`)));
+    await assertFails(setDoc(doc(as(SCOUT), P("officialScores"), id), body()));
+    await assertFails(setDoc(doc(as(ADMIN), P("officialScores"), `${T2}_ev1`), body({ teamId: T2 })));
+    await assertFails(setDoc(doc(as(ADMIN), P("officialScores"), id), body({ extra: 1 })));
+    await assertFails(deleteDoc(doc(as(ADMIN), P("officialScores"), id)));
+  });
 });
 
 describe("the shared pick list", () => {

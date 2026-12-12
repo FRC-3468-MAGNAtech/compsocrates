@@ -1408,6 +1408,31 @@ describe("eventAttendance/{teamId}_{eventCode}", () => {
   });
 });
 
+describe("officialScores/{teamId}_{eventKey} (T-339 hand-entered official scores)", () => {
+  const ID = `${TEAM1}_2026arli`;
+  const body = (over: Record<string, unknown> = {}) => ({ teamId: TEAM1, eventCode: "2026arli", scores: [{ matchType: "Qualification", matchNumber: 1, redScore: 40, blueScore: 30, enteredBy: ADMIN }], ...over });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, "officialScores", ID), body());
+    });
+  });
+
+  it("is read by the team (a missing one too), written only by the team's admins, never listed or deleted", async () => {
+    await assertSucceeds(getDoc(doc(as(SCOUT), "officialScores", ID)));
+    await assertSucceeds(getDoc(doc(as(SCOUT), "officialScores", `${TEAM1}_missing`)));
+    await assertFails(getDoc(doc(as(OTHER_SCOUT), "officialScores", ID)));
+    await assertFails(getDocs(query(collection(as(SCOUT), "officialScores"), where("teamId", "==", TEAM1))));
+    await assertSucceeds(setDoc(doc(as(ADMIN), "officialScores", ID), body({ scores: [] })));
+    await assertFails(setDoc(doc(as(LEAD), "officialScores", ID), body()));
+    await assertFails(setDoc(doc(as(SCOUT), "officialScores", ID), body()));
+    await assertFails(setDoc(doc(as(OTHER_ADMIN), "officialScores", ID), body()));
+    await assertFails(setDoc(doc(as(ADMIN), "officialScores", ID), body({ teamId: "otherTeam" })));
+    await assertFails(setDoc(doc(as(ADMIN), "officialScores", ID), body({ extra: true })));
+    await assertFails(deleteDoc(doc(as(ADMIN), "officialScores", ID)));
+  });
+});
+
 describe("assignments/{teamId}_{eventCode}[_pit|_teamStrategy] (app schedule doc)", () => {
   const sched = (over: Record<string, unknown> = {}) => ({ teamId: TEAM1, eventCode: "2026arli", current: { slots: [] }, previous: null, ...over });
 

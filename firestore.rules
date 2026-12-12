@@ -750,6 +750,18 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // T-339 (ADDITIVE, deploy by hand): officialScores/{teamId}_{eventKey}: official match scores a team admin entered by hand (Admin Panel > Rescore), used for
+    // accuracy when the API has no score. `{ teamId, eventCode, scores: [...] }`. Every teammate reads it (the accuracy recompute after a save); the team's admins
+    // write it, only for their own team (the id starts with the team id and `teamId` stays that team). Never deleted (removing every score leaves an empty list).
+    match /officialScores/{id} {
+      allow get: if idInMyTeam(id);
+      allow list: if false;
+      allow create, update: if isAdmin() && idInMyTeam(id) && sameTeam(request.resource.data.teamId)
+        && request.resource.data.keys().hasOnly(['teamId', 'eventCode', 'scores'])
+        && request.resource.data.eventCode is string && request.resource.data.scores is list && request.resource.data.scores.size() <= 500;
+      allow delete: if false;
+    }
+
     // auditLog/{id}: write-once record of admin actions. Admins of the team read; any teammate creates an entry as
     // themselves, but a non-admin only for `edit-pick-list` (pick-list editors) or `edit-form-entry` (editing your own
     // entry). Never updated or deleted by anyone.
@@ -1930,6 +1942,17 @@ service cloud.firestore {
         allow read: if ftc_sameTeam(resource.data.teamId);
         // P26: gated by the Assignments page's access (admins always; by default Lead Scouts; an admin can grant or deny others).
         allow create, update: if ftc_pageAccessAllowed('assignments', ['lead-scout']) && ftc_sameTeam(request.resource.data.teamId);
+        allow delete: if false;
+      }
+
+      // T-339 (ADDITIVE, deploy by hand): officialScores/{teamId}_{eventKey}: official match scores a team admin entered by hand (Admin Panel > Rescore), the
+      // same shape and access as the root rule: teammates read (by id, so a missing document reads as empty), the team's admins write their own team's. Never deleted.
+      match /officialScores/{id} {
+        allow get: if ftc_hasTeam() && id.matches('^' + ftc_myProfile().teamId + '_.+$');
+        allow list: if false;
+        allow create, update: if ftc_isAdmin() && ftc_sameTeam(request.resource.data.teamId) && id.matches('^' + request.resource.data.teamId + '_.+$')
+          && request.resource.data.keys().hasOnly(['teamId', 'eventCode', 'scores'])
+          && request.resource.data.eventCode is string && request.resource.data.scores is list && request.resource.data.scores.size() <= 500;
         allow delete: if false;
       }
 

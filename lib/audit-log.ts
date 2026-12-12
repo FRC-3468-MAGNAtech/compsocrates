@@ -24,6 +24,10 @@ export type AuditAction =
   | "rescore-event"
   | "rescore-sessions"
   | "refresh-official-scores"
+  // T-339 / T-342 / T-343: official scores entered by hand (Admin Panel > Rescore)
+  | "enter-official-score"
+  | "exclude-official-score"
+  | "remove-official-score"
   | "export-backup"
   | "edit-member-roles"
   // Memberships build 2: join decisions, leaving and removal

@@ -31,8 +31,9 @@ import {
 } from "@/lib/admin/rescore-sessions";
 import type { EventMatch } from "@/lib/events/types";
 import { withEventYear } from "@/lib/events/names";
+import { HandScoresPanel } from "@/components/admin/hand-scores-panel";
 
-type Category = "event" | "sessions";
+type Category = "event" | "sessions" | "hand";
 
 export function RescorePanel() {
   const { user, profile } = useAuth();
@@ -45,12 +46,15 @@ export function RescorePanel() {
         <TabsList>
           <TabsTrigger value="event">Real Event Entries</TabsTrigger>
           <TabsTrigger value="sessions">Practice / Live / Lobby Sessions</TabsTrigger>
+          <TabsTrigger value="hand">Hand-Entered Scores</TabsTrigger>
         </TabsList>
       </Tabs>
 
       {teamId && user && profile && (
         category === "event" ? (
           <EventRescore teamId={teamId} actorUid={user.uid} actorName={profile.name} />
+        ) : category === "hand" ? (
+          <HandScoresPanel teamId={teamId} actorUid={user.uid} actorName={profile.name} />
         ) : (
           <SessionRescore teamId={teamId} actorUid={user.uid} actorName={profile.name} />
         )
