@@ -155,7 +155,8 @@ export function LeaderboardTable({
                 </div>
               </TD>
               <TD>
-                <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", role.className)}>{role.label}</span>
+                {/* T-298: one line, so a two-word role never wraps and splits its pill on a phone. */}
+                <span className={cn("inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", role.className)}>{role.label}</span>
               </TD>
               <TD>
                 {row.accuracy === null ? (

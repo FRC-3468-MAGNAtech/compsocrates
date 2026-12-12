@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { AnalyticsLink } from "@/components/analytics/analytics-link";
 import { cn } from "@/lib/utils";
 import { fitColumnWidth } from "@/lib/analytics/table-text";
+import { PHONE_QUERY, useMediaQuery } from "@/lib/use-media-query";
 
 export type TeamTableSort = { key: string; direction: "asc" | "desc" };
 
@@ -53,7 +54,12 @@ export function TeamTable<T>({
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   // T-053: every column is at least as wide as its header label needs (widths feed the sticky offsets, so they are fitted once, here).
-  const columns = useMemo(() => baseColumns.map((c) => ({ ...c, width: fitColumnWidth(c.width, c.label, !!c.sortValue) })), [baseColumns]);
+  // T-297: on a phone no column is pinned (the screen is too narrow for them to stay put).
+  const phone = useMediaQuery(PHONE_QUERY);
+  const columns = useMemo(
+    () => baseColumns.map((c) => ({ ...c, sticky: c.sticky && !phone, width: fitColumnWidth(c.width, c.label, !!c.sortValue) })),
+    [baseColumns, phone]
+  );
 
   const sorted = useMemo(() => {
     const col = columns.find((c) => c.key === sort.key);
