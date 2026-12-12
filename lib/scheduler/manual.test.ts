@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { manualMatchProblem, manualMatchSlots, manualRowsFor, slotCounts, withManualMatch, type ManualRow } from "@/lib/scheduler/manual";
+import { manualMatchProblem, manualMatchSlots, manualRowsFor, slotCounts, withManualMatch, withRowEdits, type ManualRow } from "@/lib/scheduler/manual";
 import type { ScheduleSlot, SlotId } from "@/lib/scheduler/types";
 
 // T-333 / T-334 / T-336: a whole match's assignments set by hand (team, scout and role per position), for a schedule that cannot be reached or is partly known.
@@ -72,5 +72,32 @@ describe("slotCounts", () => {
     expect(slotCounts([slot(1, "red1", 1, "a"), slot(2, "red1", 1, "a"), slot(1, "red2", 2, "b"), slot(1, "red3", 3, null)])).toEqual({ counts: { a: 2, b: 1 }, fair: true });
     expect(slotCounts([slot(1, "red1", 1, "a"), slot(2, "red1", 1, "a"), slot(3, "red1", 1, "a"), slot(1, "red2", 2, "b")]).fair).toBe(false);
     expect(slotCounts([])).toEqual({ counts: {}, fair: true });
+  });
+});
+
+describe("withRowEdits (T-346: changing the match number keeps what was typed)", () => {
+  const typed = { red1: { teamNumber: 111, scoutUid: "a" }, blue2: { role: "hive" } };
+
+  it("keeps the typed fields when the match changes from no number to a number the schedule lacks", () => {
+    const before = withRowEdits(manualRowsFor([], "Qualification", null, null, TWO), typed);
+    const after = withRowEdits(manualRowsFor([], "Qualification", 7, null, TWO), typed);
+    expect(after).toEqual(before);
+    expect(after[0]).toEqual(row("red1", 111, "a"));
+    expect(after[3]).toEqual(row("blue2", null, null, "hive"));
+  });
+
+  it("fills only the untouched fields from a scheduled match", () => {
+    const rows = withRowEdits(manualRowsFor([], "Qualification", 7, { red: [1, 2], blue: [3, 4] }, TWO), typed);
+    expect(rows.map((r) => r.teamNumber)).toEqual([111, 2, 3, 4]);
+  });
+
+  it("an explicit null (a field cleared on purpose) stays cleared", () => {
+    const rows = withRowEdits(manualRowsFor([], "Qualification", 7, { red: [1, 2], blue: [3, 4] }, TWO), { red2: { teamNumber: null } });
+    expect(rows[1].teamNumber).toBeNull();
+  });
+
+  it("no edits: the match's own rows", () => {
+    const base = manualRowsFor([slot(7, "red1", 9, "z")], "Qualification", 7, null, TWO);
+    expect(withRowEdits(base, {})).toEqual(base);
   });
 });
