@@ -102,7 +102,7 @@ export async function computeEventRescorePlan(
       ? computeAllianceAccuracy(allianceTeams, officialAllianceScore, penaltyPoints, [
           entry,
           ...sameMatchEntries.filter((o) => !o.excluded),
-        ])
+        ], form)
       : notApplicableAccuracy;
 
     const ctx: FlagContext = {

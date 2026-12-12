@@ -1,4 +1,4 @@
-import { computeAllianceAccuracy } from "@/lib/analytics/accuracy";
+import { allianceRobotScores, computeAllianceAccuracy } from "@/lib/analytics/accuracy";
 import type { AnalyticsEntry } from "@/lib/analytics/entries";
 import { formatMatch, matchSortValue } from "@/lib/analytics/game-schema";
 import { schemaFieldMeta } from "@/lib/analytics/team-stats";
@@ -226,7 +226,7 @@ function buildAlliance(
   const scoutedCount = slots.filter((s) => s.entry).length;
 
   // The shared engine (via the Match Analytics wrapper) — never a second formula.
-  const result = computeAllianceAccuracy(official.teams, official.score, official.penaltyPoints, allianceEntries);
+  const result = computeAllianceAccuracy(official.teams, official.score, official.penaltyPoints, allianceEntries, schema);
   const accuracy = result.status === "complete" && result.value !== null ? result.value * 100 : null;
 
   const officialScore = official.score === null ? null : { score: official.score, penaltyPoints: official.penaltyPoints ?? 0 };
@@ -258,7 +258,8 @@ function buildAlliance(
     scoutedCount,
     visibility,
     objectives: shown && schema ? allianceObjectives(slots.flatMap((s) => (s.entry ? [s.entry] : [])), schema) : [],
-    scoutedTotal: shown ? slots.reduce((sum, s) => sum + (s.entry?.score.total ?? 0), 0) : null,
+    // T-354: alliance objectives once, as in the accuracy
+    scoutedTotal: shown ? allianceRobotScores(slots.flatMap((s) => (s.entry ? [s.entry] : [])), schema).reduce((sum, t) => sum + t, 0) : null,
     accuracy,
     official: officialScore,
     hiddenReason,
