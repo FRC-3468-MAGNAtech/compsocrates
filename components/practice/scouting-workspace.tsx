@@ -167,6 +167,9 @@ export function ScoutingWorkspace({ video, videoNote, form, actions, notice, com
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(document.documentElement);
+    // The body too: with the page locked (`data-workspace`) the root element keeps the window's size, so a change above the workspace (the phone
+    // top bar collapsing, T-315) only shows in the body's size.
+    ro.observe(document.body);
     window.addEventListener("resize", measure);
     // `overflow: hidden` stops the wheel and touch but not scrollIntoView or focus: anything that nudges the page is put back.
     const keepTop = () => {

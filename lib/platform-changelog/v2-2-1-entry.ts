@@ -15,7 +15,8 @@ const BOTH = PROGRAM_IDS;
 const item = (category: V2Item["category"], text: string, proof: string): V2Item => ({ category, programs: BOTH, text, proof });
 
 export const V2_2_1_ITEMS: readonly V2Item[] = [
-  // --- IMPROVED (2) ---
+  // --- IMPROVED (3) ---
+  item("improved", `Top Bar: On a phone, the top bar folds away into a small tab, so pages like Practice Scouting get more room. Tap the tab to bring it back`, "lib/topbar-collapse.ts"), // T-315
   item("improved", `Practice Scouting: On a phone, the match, alliance and robot fit on one line above the video. The rest, and Change Match, are behind an info button`, "components/practice/session-screen.tsx"), // T-313
   item("improved", `Practice Scouting: On a phone, the bar between the video and the form and the Cancel / Next Robot bar take up less room`, "components/practice/scouting-workspace.tsx"), // T-313
 

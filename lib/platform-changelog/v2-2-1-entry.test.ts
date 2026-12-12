@@ -25,7 +25,7 @@ describe("the v2.2.1 entry and its editor template", () => {
 
   it("has the items per section", () => {
     const count = (c: string) => V2_2_1_ITEMS.filter((i) => i.category === c).length;
-    expect({ new: count("new"), improved: count("improved"), fixed: count("fixed"), removed: count("removed") }).toEqual({ new: 0, improved: 2, fixed: 2, removed: 0 });
+    expect({ new: count("new"), improved: count("improved"), fixed: count("fixed"), removed: count("removed") }).toEqual({ new: 0, improved: 3, fixed: 2, removed: 0 });
   });
 
   it("is plain, short, user-facing text", () => {
