@@ -23,6 +23,12 @@ import { CACHE_ENTRY_CAP_BYTES, FINGERPRINT_SAFETY_NET_SECONDS, chunkBySize, ref
  * also removes the fingerprint entries, so the slot after a Refresh builds once more (never reuses a build older than the Refresh). A fingerprint that cannot be
  * read (an index Firestore refuses, say) falls back to a plain build: the check may save reads, it may never stop the library from being served.
  *
+ * NO CACHE READ INSIDE A CACHE CALLBACK (fixed 2026-12-11). Next never READS the cache for an `unstable_cache` called inside another one's callback (it runs the
+ * callback and only writes; next/dist/server/web/spec-extension/unstable-cache.js: "when we are nested inside of other unstable_cache's we should bypass cache").
+ * The first T-278 build looked the fingerprint entry up from inside the slot's callback, so on Vercel it never found it and every new slot rebuilt (checklist Q1).
+ * So the slot entry now holds only WHAT the slot found (the manifest itself, or the fingerprint), and the fingerprint entry is looked up by `getPart` at the top
+ * level. Writes inside a callback (the chunks of a build) are fine. The test stub (test-stubs/fake-next-cache.ts) follows the same rule.
+ *
  * HONEST LIMITS: whether the persisted cache is shared between instances depends on the host (checked on a preview with the `x-snapshot-cache` header). When a rebuild
  * fails the route serves the last copy THIS instance built or served (marked stale), because the expiry has already removed the shared one. A chunk over the cache cap
  * is never cached silently: it is reported (`oversize`) and held in this instance's memory for the TTL instead.
@@ -69,8 +75,20 @@ export class ChunkMissing extends Error {}
 
 /** Chunks built by THIS instance and not yet (or never) readable from the shared cache: the bridge that puts a chunk into the cache, and the stale/oversize fallback. */
 const memory = new Map<string, { manifest: Manifest; chunks: unknown[][]; at: number }>();
-type Resolved = { manifest: Manifest; unchanged: boolean };
-const inflight = new Map<string, Promise<Resolved>>();
+/**
+ * What a time slot found, as its cache entry holds it: the manifest itself (a part with no change-check, a Refresh or forced rebuild, a check that could not be
+ * read), or the fingerprint the change-check read at the slot's start (`at`); the manifest for it is then looked up OUTSIDE the slot's callback (see the header).
+ */
+type SlotValue = { kind: "manifest"; manifest: Manifest } | { kind: "fingerprint"; fingerprint: string; at: number };
+/** One build or check per key at a time in this instance: requests that arrive together share it. */
+const inflight = new Map<string, Promise<unknown>>();
+function once<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const running = inflight.get(key) as Promise<T> | undefined;
+  if (running) return running;
+  const task = run().finally(() => inflight.delete(key));
+  inflight.set(key, task);
+  return task;
+}
 const failures = new Map<string, { at: number; error: unknown }>();
 
 export function resetSnapshotCacheForTests(): void {
@@ -108,30 +126,37 @@ async function buildAndStore(spec: PartSpec, key: string, tag: string, now: numb
 }
 
 /**
- * The manifest of a new time slot (T-278): with a fingerprint, the build stored for (part, fingerprint, 6-hour bucket) when there is one, else a new build stored
- * there too; without one, or when `skipCheck` (Refresh, forced rebuild), a new build.
+ * What a new time slot holds (runs INSIDE the slot's cache callback, so it must not read the cache): with a change-check, the fingerprint read now; without one,
+ * or when `skipCheck` (Refresh, forced rebuild), or when the check cannot be read, a new build.
  */
-async function resolveManifest(spec: PartSpec, key: string, tag: string, now: number, skipCheck: boolean): Promise<Resolved> {
-  if (!spec.fingerprint || skipCheck) return { manifest: await buildAndStore(spec, key, tag, now), unchanged: false };
-  let fingerprint: string;
+async function resolveSlot(spec: PartSpec, key: string, tag: string, now: number, skipCheck: boolean): Promise<SlotValue> {
+  if (!spec.fingerprint || skipCheck) return { kind: "manifest", manifest: await buildAndStore(spec, key, tag, now) };
   try {
-    fingerprint = await spec.fingerprint();
+    return { kind: "fingerprint", fingerprint: await spec.fingerprint(), at: now };
   } catch (err) {
     console.warn("snapshot change-check failed, rebuilding:", err instanceof Error ? err.message : "unknown error");
-    return { manifest: await buildAndStore(spec, key, tag, now), unchanged: false };
+    return { kind: "manifest", manifest: await buildAndStore(spec, key, tag, now) };
   }
-  const bucket = Math.floor(now / (FINGERPRINT_SAFETY_NET_SECONDS * 1000));
+}
+
+/**
+ * The build stored for (part, fingerprint, 6-hour bucket of the slot's start), or a new build stored there (T-278). Called at the TOP level of `getPart`, never
+ * inside another cache callback, so the cache is really read. `fresh`: this call built it.
+ */
+async function byFingerprint(spec: PartSpec, key: string, tag: string, fingerprint: string, slotAt: number, now: number): Promise<{ manifest: Manifest; fresh: boolean }> {
+  const hash = createHash("sha256").update(fingerprint).digest("hex").slice(0, 32);
+  const bucket = Math.floor(slotAt / (FINGERPRINT_SAFETY_NET_SECONDS * 1000));
   let fresh = false;
-  const stored = await unstable_cache(
+  const manifest = await unstable_cache(
     async (): Promise<Manifest> => {
       fresh = true;
-      return buildAndStore(spec, key, tag, now);
+      return once(`${key}|fingerprint|${hash}|${bucket}`, () => buildAndStore(spec, key, tag, now));
     },
-    ["snapshot", "v1", key, "fingerprint", createHash("sha256").update(fingerprint).digest("hex").slice(0, 32), String(bucket)],
+    ["snapshot", "v1", key, "fingerprint", hash, String(bucket)],
     // A bucket is never read again once it has passed; within it the entry is at most 6 hours old, so it never goes stale while it can be asked for.
     { tags: [tag], revalidate: FINGERPRINT_SAFETY_NET_SECONDS * 2 }
   )();
-  return fresh ? { manifest: stored, unchanged: false } : { manifest: { ...stored, builtAt: now }, unchanged: true };
+  return { manifest, fresh };
 }
 
 /**
@@ -150,22 +175,32 @@ export async function getPart(spec: PartSpec): Promise<PartResult> {
   let unchanged = false;
   // A forced rebuild, and the second call after a Refresh, never trust the fingerprint: the person asked for a new read.
   let skipCheck = spec.force === true;
-  const manifestCache = unstable_cache(
-    async (): Promise<Manifest> => {
-      built = true;
-      let task = inflight.get(key);
-      if (!task) {
-        task = resolveManifest(spec, key, tag, now, skipCheck).finally(() => inflight.delete(key));
-        inflight.set(key, task);
-      }
-      const resolved = await task;
-      unchanged = resolved.unchanged;
-      return resolved.manifest;
+  let slotBuilt = false;
+  const slotCache = unstable_cache(
+    async (): Promise<SlotValue> => {
+      slotBuilt = true;
+      return once(`${key}|slot|${ttlSeconds}|${slot}|${skipCheck ? "skip" : "check"}`, () => resolveSlot(spec, key, tag, now, skipCheck));
     },
-    ["snapshot", "v1", key, "manifest", String(ttlSeconds), String(slot)],
-    // A slot is never read again once it has passed, so its manifest need not outlive two periods.
+    // v2: the entry holds a SlotValue (v1 held the manifest itself).
+    ["snapshot", "v2", key, "slot", String(ttlSeconds), String(slot)],
+    // A slot is never read again once it has passed, so its entry need not outlive two periods.
     { tags: [tag], revalidate: Math.max(ttlSeconds * 2, 60) }
   );
+  // The slot's manifest. A fingerprint is turned into its build HERE, outside the slot's callback, where the cache is really read (see the header).
+  const manifestCache = async (): Promise<Manifest> => {
+    slotBuilt = false;
+    const value = await slotCache();
+    if (value.kind === "manifest") {
+      built = slotBuilt;
+      unchanged = false;
+      return value.manifest;
+    }
+    const found = await byFingerprint(spec, key, tag, value.fingerprint, value.at, now);
+    built = slotBuilt || found.fresh;
+    // A new slot that found its build: reused, no documents read. Its age is the slot's start, when the copy was confirmed current.
+    unchanged = slotBuilt && !found.fresh;
+    return found.fresh ? found.manifest : { ...found.manifest, builtAt: Math.max(found.manifest.builtAt, value.at) };
+  };
 
   const serveStale = (error: unknown): PartResult => {
     const held = memory.get(key);

@@ -1,5 +1,7 @@
 // A stand-in for `next/cache` in node tests: `unstable_cache` keeps JSON-serialized results by (key parts + arguments) and honors tags, `revalidateTag` marks every entry carrying
 // the tag stale. It is only a model of the persisted data cache (shared by every "instance" in a test); the real one is Next's. Test-only.
+import { AsyncLocalStorage } from "node:async_hooks";
+
 type Entry = { value: string; tags: string[]; at: number };
 const store = new Map<string, Entry>();
 const revalidatedAt = new Map<string, number>();
@@ -23,16 +25,24 @@ export function dropCacheEntries(match: (key: string) => boolean): number {
   return n;
 }
 
+/**
+ * Next's rule for an `unstable_cache` called INSIDE another one's callback (next/dist/server/web/spec-extension/unstable-cache.js, "when we are nested inside of
+ * other unstable_cache's we should bypass cache similar to fetches"): the nested call never READS the cache (its callback always runs), but its result is still
+ * WRITTEN. Modelled here so a test sees what the real cache does (the T-278 change-check looked its build up from inside the slot's cache and never found it).
+ */
+const nesting = new AsyncLocalStorage<true>();
+
 export function unstable_cache<A extends unknown[], R>(fn: (...args: A) => Promise<R>, keyParts: string[] = [], options: { tags?: string[]; revalidate?: number | false } = {}) {
   return async (...args: A): Promise<R> => {
     const key = JSON.stringify([keyParts, args]);
-    const hit = store.get(key);
+    const nested = nesting.getStore() === true;
+    const hit = nested ? undefined : store.get(key);
     if (hit && !hit.tags.some((t) => (revalidatedAt.get(t) ?? 0) > hit.at)) {
       cacheCalls.hits += 1;
       return JSON.parse(hit.value) as R;
     }
     cacheCalls.misses += 1;
-    const value = await fn(...args);
+    const value = await nesting.run(true, () => fn(...args));
     store.set(key, { value: JSON.stringify(value), tags: options.tags ?? [], at: (clock += 1) });
     return JSON.parse(JSON.stringify(value)) as R;
   };
