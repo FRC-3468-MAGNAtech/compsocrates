@@ -13,6 +13,7 @@ import { OUR_TEAM_ROW_CLASS, OurTeamTag } from "@/components/analytics/team-bits
 import { useIsOurTeam } from "@/lib/our-team";
 import { columnCanGrow, fitColumnWidth } from "@/lib/analytics/table-text";
 import { SessionIdCell } from "@/components/analytics/session-id-cell";
+import { EventName } from "@/components/events/event-name";
 
 export type SortState = { key: string; direction: "asc" | "desc" };
 
@@ -350,13 +351,23 @@ function Cell({
     case "scriptStatus":
       return <span className="text-[var(--muted-foreground)]">{SCRIPT_STATUS_LABEL[entry.accuracy?.status ?? "not-applicable"]}</span>;
     case "team":
-      // Our team gets the shared "Us" tag.
+      // Our team gets the shared "Us" tag. T-271: the number and the tag each stay on one line (the column grows instead of squeezing them).
       return (
-        <span className="flex items-center gap-2">
-          {String(col.getValue(entry) ?? "")}
-          {isOurs && <OurTeamTag />}
+        <span className="flex items-center gap-2 whitespace-nowrap" data-testid="team-cell">
+          <span className="shrink-0">{String(col.getValue(entry) ?? "")}</span>
+          {isOurs && <OurTeamTag className="shrink-0 whitespace-nowrap" />}
         </span>
       );
+    case "event": {
+      // T-267: the event's name, not its code.
+      const code = String(col.getValue(entry) ?? "");
+      if (!code) return <span className="text-[var(--muted-foreground)]">—</span>;
+      return (
+        <span className="block min-w-0 truncate" title={code}>
+          <EventName eventKey={code} />
+        </span>
+      );
+    }
     case "text":
       return <span className="min-w-0">{String(col.getValue(entry) ?? "")}</span>;
     case "id":

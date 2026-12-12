@@ -90,7 +90,7 @@ export function entriesOfUnit(page: Pick<FormAnalyticsPage, "unit">, entries: re
 
 // --- the raw table's columns ---------------------------------------------------------------------------------
 
-const EVENT_COLUMN: AnalyticsColumn = { key: "event", phase: "Information", category: "Information", label: "Event", type: "text", sortable: true, width: 110, getValue: (e) => e.eventCode };
+const EVENT_COLUMN: AnalyticsColumn = { key: "event", phase: "Information", category: "Information", label: "Event", type: "event", sortable: true, width: 200, getValue: (e) => e.eventCode };
 const ALLIANCE_COLUMN: AnalyticsColumn = { key: "alliance", phase: "Information", category: "Information", label: "Alliance", type: "text", sortable: true, width: 100, getValue: (e) => (e.alliance === "red" ? "Red" : e.alliance === "blue" ? "Blue" : "") };
 
 /**
