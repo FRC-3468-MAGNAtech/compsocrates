@@ -60,6 +60,32 @@ describe("T-236 syncIdentity", () => {
   });
 });
 
+describe("T-259 the profile picture reaches every program", () => {
+  const star = { type: "preset", value: "star" };
+  const bot = { type: "preset", value: "bot" };
+  it("the shared profile's picture is put on both programs' user documents", async () => {
+    fake.seed(profile("p1"), { displayName: "A", teamId: "T1", avatar: star });
+    fake.seed(rootUser("p1"), { displayName: "A", avatar: star });
+    fake.seed(otherUser("p1"), { name: "A", email: "a@example.com", avatar: bot });
+    const r = await syncIdentity(fake.asFirestore(), { uid: "p1", email: "a@example.com" });
+    expect(r.fields).toEqual([`${OTHER}.avatar`]);
+    expect(fake.read(otherUser("p1"))?.avatar).toEqual(star);
+    expect(fake.read(rootUser("p1"))?.avatar).toEqual(star);
+  });
+  it("a user document with no picture yet gets the profile's; no profile picture or no document writes nothing", async () => {
+    fake.seed(profile("p2"), { displayName: "B", teamId: "T1", avatar: star });
+    fake.seed(otherUser("p2"), { name: "B", email: "b@example.com" });
+    await syncIdentity(fake.asFirestore(), { uid: "p2", email: "b@example.com" });
+    expect(fake.read(otherUser("p2"))?.avatar).toEqual(star);
+    expect(fake.read(rootUser("p2"))).toBeUndefined();
+    fake.seed(profile("p3"), { displayName: "C", teamId: "T1" });
+    fake.seed(rootUser("p3"), { displayName: "C", avatar: bot });
+    fake.seed(otherUser("p3"), { name: "C", email: "c@example.com" });
+    const r = await syncIdentity(fake.asFirestore(), { uid: "p3", email: "c@example.com" });
+    expect(r).toEqual({ changed: false, fields: [] });
+  });
+});
+
 describe("T-236 identitySyncFlow", () => {
   const actor: Actor = { uid: "u6", name: "A", email: "six@example.com", isPlatformOwner: false };
 
