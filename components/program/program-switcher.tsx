@@ -1,9 +1,7 @@
 "use client";
 
 import NextLink from "next/link";
-import { LayoutGrid } from "lucide-react";
 import { PROGRAMS, PROGRAM_IDS } from "@/config/programs";
-import { CHOOSE_PROGRAM_HREF } from "@/components/program/home-redirect";
 import { useProgram } from "@/lib/program/context";
 import { usePathname } from "@/lib/program/navigation";
 import { programSwitchHref } from "@/lib/program/switch";
@@ -12,7 +10,7 @@ import { cn } from "@/lib/utils";
 /**
  * The program selector: one pill per program, the active one filled. Each pill keeps the current page in its program (T-197; the Dashboard
  * when the page has no counterpart there, see `programSwitchHref`), so this is the one place that switches program on purpose. There is no
- * separate "All programs" button here any more; the top bar's `ProgramChip` still links to the selector on the home page.
+ * separate "All programs" button here any more, and (T-299) no program chip in the phone top bar either.
  */
 export function ProgramSwitcher({ className }: { className?: string }) {
   const active = useProgram();
@@ -37,22 +35,6 @@ export function ProgramSwitcher({ className }: { className?: string }) {
         </NextLink>
       ))}
     </div>
-  );
-}
-
-/** A compact chip for the mobile top bar: the active program's name, linking back to the selector. */
-export function ProgramChip({ className }: { className?: string }) {
-  const active = useProgram();
-  return (
-    <NextLink
-      href={CHOOSE_PROGRAM_HREF}
-      title="Switch program"
-      aria-label={`${PROGRAMS[active].brand.fullName}: switch program`}
-      className={cn("glass-pill flex h-11 items-center gap-1.5 px-3 text-xs font-semibold", className)}
-    >
-      {PROGRAMS[active].brand.label}
-      <LayoutGrid className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-    </NextLink>
   );
 }
 

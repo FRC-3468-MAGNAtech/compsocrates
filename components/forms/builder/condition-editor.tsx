@@ -51,7 +51,7 @@ export function ConditionEditor({ field }: { field: FormField }) {
   // A condition can wait on a simple answer only: not a system picker, a photo/sequence/grid, or anything inside a per-team repeating group (its values are per slot).
   const candidates = useMemo(() => {
     const inRepeat = new Set(form.sections.flatMap((s) => s.fields.filter((f) => repeatGroupOf(s, f)).map((f) => f.id)));
-    return allFormFields(form).filter((f) => f.id !== field.id && !isSystemField(f) && f.type !== "image" && f.type !== "sequence" && f.type !== "matrix" && f.type !== "timerList" && f.type !== "notice" && !inRepeat.has(f.id));
+    return allFormFields(form).filter((f) => f.id !== field.id && !isSystemField(f) && f.type !== "image" && f.type !== "sequence" && f.type !== "matrix" && f.type !== "timerList" && f.type !== "tallyList" && f.type !== "fieldMap" && f.type !== "notice" && !inRepeat.has(f.id));
   }, [form, field.id]);
   const when = field.visibleWhen;
   const target = when ? allFormFields(form).find((f) => f.key === when.fieldKey) : undefined;

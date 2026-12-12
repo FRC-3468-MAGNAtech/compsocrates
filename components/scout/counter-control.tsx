@@ -35,15 +35,16 @@ export function CounterControl({
   icon?: ReactNode;
 }) {
   return (
-    <div className={cn("glass-card flex items-center justify-between gap-3", size === "sm" ? "p-2" : size === "lg" ? "p-6" : "p-4", disabled && "opacity-60")}>
-      <div className="min-w-0">
+    // T-308: in a narrow column (the practice form panel, a phone) the buttons wrap under a long label instead of squeezing it to a word per line
+    <div className={cn("glass-card flex flex-wrap items-center justify-between gap-3", size === "sm" ? "p-2" : size === "lg" ? "p-6" : "p-4", disabled && "opacity-60")}>
+      <div className="min-w-0 flex-auto">
         <div className={cn("flex items-center gap-2 font-semibold", size === "lg" ? "text-base" : "text-sm")}>
           {icon}
           {label}
         </div>
         {(pointsPer || helpText) && <div className="text-xs text-[var(--muted-foreground)]">{pointsPer ? `${pointsPer} pts each` : helpText}</div>}
       </div>
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="ml-auto flex shrink-0 items-center gap-3">
         <motion.button
           type="button"
           aria-label={`Decrease ${label}`}

@@ -14,6 +14,7 @@ import { useIsOurTeam } from "@/lib/our-team";
 import { columnCanGrow, fitColumnWidth } from "@/lib/analytics/table-text";
 import { SessionIdCell } from "@/components/analytics/session-id-cell";
 import { EventName } from "@/components/events/event-name";
+import { PHONE_QUERY, useMediaQuery } from "@/lib/use-media-query";
 
 export type SortState = { key: string; direction: "asc" | "desc" };
 
@@ -76,7 +77,12 @@ export function AnalyticsDataTable({
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   // T-053: every column is at least as wide as its header label needs (widths feed the sticky offsets, so they are fitted once, here).
-  const columns = useMemo(() => schema.columns.map((c) => ({ ...c, width: fitColumnWidth(c.width, c.label, !!c.sortable) })), [schema.columns]);
+  // T-297: on a phone no column is pinned (the screen is too narrow for them to stay put).
+  const phone = useMediaQuery(PHONE_QUERY);
+  const columns = useMemo(
+    () => schema.columns.map((c) => ({ ...c, sticky: c.sticky && !phone, width: fitColumnWidth(c.width, c.label, !!c.sortable) })),
+    [schema.columns, phone]
+  );
   const isOurs = useIsOurTeam();
 
   const { leftOffsets, totalWidth } = useMemo(() => {

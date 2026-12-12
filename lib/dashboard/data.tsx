@@ -7,6 +7,7 @@ import { pickDefaultActiveEvent } from "@/lib/active-events";
 import { selectAnalyticsEntries, type AnalyticsEntry } from "@/lib/analytics/entries";
 import { DEFAULT_FILTERS } from "@/lib/analytics/filters";
 import type { OfficialMatch } from "@/lib/analytics/match-breakdown";
+import { partnersFromMatches } from "@/lib/analytics/alliance-share";
 import { buildAllTeamStats, rankTeams, type RankedTeam, type TeamStats } from "@/lib/analytics/team-stats";
 import { useEventMatches, useEventRankingsStatus, useEventTeams } from "@/lib/analytics/use-event-data";
 import { useAssignments, type AssignmentsDoc } from "@/lib/assignments";
@@ -176,7 +177,9 @@ export function DashboardProvider({ role, children }: { role: RoleId; children: 
     [allEntries, eventCode, gameFormIds]
   );
   const { schema } = useSchemaForEntries(usedEntries, DEFAULT_FILTERS.gameId);
-  const teamStats = useMemo(() => buildAllTeamStats(usedEntries, schema, teamNames), [usedEntries, schema, teamNames]);
+  // T-290: the event schedule tells each live entry which alliance it was on (a robot's share of its alliance's split objectives)
+  const partnersOf = useMemo(() => partnersFromMatches(matchesQ.matches), [matchesQ.matches]);
+  const teamStats = useMemo(() => buildAllTeamStats(usedEntries, schema, teamNames, partnersOf), [usedEntries, schema, teamNames, partnersOf]);
   const ranked = useMemo(() => rankTeams(teamStats, "avgTotal"), [teamStats]);
   const ourStats = useMemo(() => teamStats.find((t) => t.teamNumber === ourNumber) ?? null, [teamStats, ourNumber]);
   const ourScoutedRank = useMemo(() => ranked.find((r) => r.stats.teamNumber === ourNumber)?.rank ?? null, [ranked, ourNumber]);

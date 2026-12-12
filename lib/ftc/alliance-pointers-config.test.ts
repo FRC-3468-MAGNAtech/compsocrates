@@ -21,6 +21,9 @@ describe("BIOBUZZ flower pointers config", () => {
       toggleKey: "flowerBottomNectarCount",
       ownedKey: "flowerOwnedCount",
       detailKeys: { owner: "flowerOwner", count: "flowerPollen", toggle: "flowerBottom" },
+      // T-303 / T-307: a full flower holds 7 (manual Figure 10-5), and the end-of-match record shows in Endgame
+      fillMax: 7,
+      endSection: "endgame",
     });
   });
 
@@ -31,7 +34,7 @@ describe("BIOBUZZ flower pointers config", () => {
     expect(bottom?.groupId).toBe("flower");
     expect(bottom?.max).toBe(4);
     expect(bottom?.scoring).toEqual({ mode: "perTally", value: 5 });
-    // the old on/off toggle is gone from the form (an old entry is read as a count of 1: data/ftc/legacy-values.ts)
+    // the old on/off toggle is gone from the form, and an old entry's value for it is ignored (T-290)
     expect(fields.some((f) => f.key === "flowerBottomNectar")).toBe(false);
   });
 

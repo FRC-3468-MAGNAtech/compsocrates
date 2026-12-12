@@ -9,7 +9,7 @@ import type { DragData } from "@/components/forms/builder/dnd";
 import { DEFAULT_FORM_ID, GAME_FORMS } from "@/lib/forms/builtin";
 import { addField, addSystemField, defaultField, defaultTeamPicker, FIELD_TYPE_LABEL, missingSystemFields, findField, insertFromForm, isSystemField, type SourceRef } from "@/lib/forms/edit";
 import { describeScoring } from "@/lib/forms/diff";
-import { USER_FIELD_TYPES, type FormSection, type UserFieldType } from "@/lib/forms/types";
+import { PALETTE_FIELD_TYPES, type FormSection, type UserFieldType } from "@/lib/forms/types";
 import { cn } from "@/lib/utils";
 
 // P22: the palette: the nine component types (click to add to the selected category, or drag onto the canvas), and "Insert from <current game>": clone any
@@ -30,6 +30,8 @@ const TYPE_HINT: Record<UserFieldType, string> = {
   sequence: "Ordered steps",
   matrix: "Grid of checkboxes",
   timerList: "Stopwatch that records cycles",
+  tallyList: "Taps that each hold an estimate",
+  fieldMap: "Overhead field map (from a game config)",
   notice: "Read-only line of text",
 };
 
@@ -104,7 +106,7 @@ export function Palette() {
         <p className="text-[11px] text-[var(--muted-foreground)]">
           Click + to add to {targetTitle ? <strong className="text-[var(--foreground)]">{targetTitle}</strong> : "a category"}, or drag onto the canvas.
         </p>
-        {USER_FIELD_TYPES.map((t) => (
+        {PALETTE_FIELD_TYPES.map((t) => (
           <PaletteItem key={t} type={t} />
         ))}
       </section>

@@ -26,7 +26,8 @@ export function Switch({
         onCheckedChange?.(v);
       }}
       className={cn(
-        "group relative h-7 w-12 shrink-0 rounded-full border border-[var(--glass-border)] outline-none transition-[background-color,border-color] duration-300 data-[state=checked]:border-transparent",
+        // T-296: touch-compact keeps the 28px track (the touch rule would stretch a <button> to 44px); its ::after gives the larger hit area.
+        "touch-compact group relative h-7 w-12 shrink-0 rounded-full border border-[var(--glass-border)] outline-none transition-[background-color,border-color] duration-300 data-[state=checked]:border-transparent",
         className
       )}
       style={{ background: "var(--glass-bg-strong)" }}

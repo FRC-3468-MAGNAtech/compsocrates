@@ -22,9 +22,11 @@ const TYPE_OF_KIND: Record<GameField["kind"], FieldType> = {
   number: "number",
   text: "text",
   textarea: "textarea",
+  tallyList: "tallyList",
+  fieldMap: "fieldMap",
 };
 
-const AGGREGATE_OF_KIND = { counter: "avg", toggle: "rate", select: "last", number: "avg", text: "last", textarea: "list" } as const;
+const AGGREGATE_OF_KIND = { counter: "avg", toggle: "rate", select: "last", number: "avg", text: "last", textarea: "list", tallyList: "avg", fieldMap: "avg" } as const;
 
 /** The scoring rule shown on a field's tile (display only; the plugin does the real scoring). */
 function displayScoring(points: GameFieldPoints | undefined): FormField["scoring"] {
@@ -67,6 +69,9 @@ function toFormField(def: PointTableGameDefinition<string>, f: GameField): FormF
     ...(f.kind === "number" && f.key === def.penaltyPath && def.strings.penaltyHelp ? { helpText: def.strings.penaltyHelp } : {}),
     ...(f.kind === "counter" ? { min: 0, step: 1, ...(f.max !== undefined ? { max: f.max } : {}) } : {}),
     ...(f.kind === "number" ? { min: 0, decimals: 0 } : {}),
+    ...(f.kind === "tallyList" ? { min: f.min ?? 0, max: f.max ?? 4, ...(f.itemLabel ? { itemLabel: f.itemLabel } : {}), ...(f.overrideKey ? { overrideKey: f.overrideKey } : {}) } : {}),
+    ...(f.shareBy ? { shareBy: f.shareBy } : {}),
+    ...(f.kind === "fieldMap" ? { mapItems: (f.mapItems ?? []).map((p) => ({ ...p })), ...(f.mapLandmarks ? { mapLandmarks: f.mapLandmarks.map((l) => ({ ...l })) } : {}), ...(f.itemLabel ? { itemLabel: f.itemLabel } : {}) } : {}),
     ...(f.kind === "textarea" ? { placeholder: f.placeholder ?? def.strings.notesPlaceholder } : f.placeholder ? { placeholder: f.placeholder } : {}),
     ...(options ? { options } : {}),
     scoring: displayScoring(f.points),

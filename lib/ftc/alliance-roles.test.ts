@@ -4,7 +4,7 @@ import { entriesToCsv, exportableColumns, parseCsv, parseImportCsv } from "@/lib
 import { evaluateAutoFlagRuleIds, type FlagContext } from "@/lib/analytics/flags";
 import type { AnalyticsEntry } from "@/lib/analytics/entries";
 import { buildGameSchema, csvHeaderFor } from "@/lib/analytics/game-schema";
-import { allianceObjectives } from "@/lib/analytics/match-breakdown";
+import { allianceObjectives, buildMatchBreakdowns, summarizeEntry } from "@/lib/analytics/match-breakdown";
 import { buildKeyStats } from "@/lib/analytics/team-card";
 import { buildTeamStats } from "@/lib/analytics/team-stats";
 import { buildFtcGameForm } from "@/lib/ftc/games";
@@ -16,6 +16,7 @@ import {
   ALLIANCE_ROLE_KEY,
   allianceRoleFor,
   allianceRoleIds,
+  allianceRoleNote,
   allianceRoleObjectives,
   applyAllianceRole,
   assignAllianceRole,
@@ -27,9 +28,9 @@ import {
 
 const form = buildFtcGameForm(FTC_GAME_DEFINITIONS.BIOBUZZ);
 const ROLES = ["hive", "garden"];
-// T-066 (2026-12-05): the Hive scout records Flower too; the Garden scout records Garden only.
-const HIVE_KEYS = ["autoTipHive", "teleTipHive", "flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar"];
-const GARDEN_KEYS = ["gardenPollenNectar"];
+// T-290 (2026-12-11): the tip scout records the hive tips; the second scout records the end-of-match state (each flower, the garden count).
+const HIVE_KEYS = ["autoTipHive", "teleTipHive", "hiveCellPollenNectar"];
+const GARDEN_KEYS = ["flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar", "gardenPollenNectar"];
 
 /** Values of a BIOBUZZ entry as the scout form stores them: defaults, the scout's counts, then the role applied (the other role's fields absent). */
 function scouted(role: string | null, counts: Record<string, number | boolean> = {}): FormValues {
@@ -110,9 +111,13 @@ describe("role assignment", () => {
 });
 
 describe("the Pre-Match role note names the objectives (T-062)", () => {
-  it("the Hive scout records Hive and Flower; the other scout records Garden", () => {
-    expect(allianceRoleObjectives(form, "hive")).toEqual({ mine: ["Hive", "Flower"], others: ["Garden"] });
-    expect(allianceRoleObjectives(form, "garden")).toEqual({ mine: ["Garden"], others: ["Hive", "Flower"] });
+  it("the tip scout records Hive; the other scout records Flower and Garden", () => {
+    expect(allianceRoleObjectives(form, "hive")).toEqual({ mine: ["Hive"], others: ["Flower", "Garden"] });
+    expect(allianceRoleObjectives(form, "garden")).toEqual({ mine: ["Flower", "Garden"], others: ["Hive"] });
+  });
+  it("T-290: both scouts also record their own robot there, so the note names the alliance job by the role's label", () => {
+    expect(allianceRoleNote(form, "hive")).toEqual({ mine: "Hive tips and Hive cell at the end", others: "Flowers and Garden at the end", ownRobot: true });
+    expect(allianceRoleNote(form, "garden")).toEqual({ mine: "Flowers and Garden at the end", others: "Hive tips and Hive cell at the end", ownRobot: true });
   });
   it("joins a list the way the note reads it", () => {
     expect(joinObjectives([])).toBe("");
@@ -149,12 +154,12 @@ describe("storing absent, not zero", () => {
 
 describe("scoring with absent values", () => {
   it("counts only the recorded role's points, and the two robots of an alliance add up to each objective once", () => {
-    const hiveRobot = scouted("hive", { autoLeave: true, autoTipHive: 1, teleTipHive: 2, flowerPollenNectar: 3, flowerBottomNectarCount: 1 });
-    const gardenRobot = scouted("garden", { autoLeave: true, gardenPollenNectar: 10, flowerPollenNectar: 3, flowerBottomNectarCount: 1 }); // the Flower values are hidden by the Garden role
+    const hiveRobot = scouted("hive", { autoLeave: true, autoTipHive: 1, teleTipHive: 2, flowerPollenNectar: 3, flowerBottomNectarCount: 1 }); // the Flower values are hidden by the tip role
+    const gardenRobot = scouted("garden", { autoLeave: true, gardenPollenNectar: 10, flowerPollenNectar: 3, flowerBottomNectarCount: 1 });
     const hive = calculateScore(form, hiveRobot);
     const garden = calculateScore(form, gardenRobot);
-    expect(hive.total).toBe(3 + 20 + 40 + 6 + 5); // leave + auto hive + tele hive + flower
-    expect(garden.total).toBe(3 + 10);
+    expect(hive.total).toBe(3 + 20 + 40); // leave + auto hive + tele hive
+    expect(garden.total).toBe(3 + 10 + 6 + 5); // leave + garden + flower
     expect(hive.total + garden.total).toBe(87); // practice accuracy compares this sum with the official alliance score
   });
 
@@ -203,11 +208,11 @@ describe("team stats over recorded entries", () => {
 
 describe("alliance-level objectives in the match breakdown", () => {
   it("sums both robots and counts each objective once", () => {
-    const hiveRobot = entry(100, scouted("hive", { autoTipHive: 1, teleTipHive: 2, flowerPollenNectar: 3 }));
-    const gardenRobot = entry(200, scouted("garden", { gardenPollenNectar: 10 }));
+    const hiveRobot = entry(100, scouted("hive", { autoTipHive: 1, teleTipHive: 2 }));
+    const gardenRobot = entry(200, scouted("garden", { gardenPollenNectar: 10, flowerPollenNectar: 3 }));
     expect(allianceObjectives([hiveRobot, gardenRobot], form)).toEqual([
-      { role: "hive", label: "Hive", points: 66, recorded: true },
-      { role: "garden", label: "Garden", points: 10, recorded: true },
+      { role: "hive", label: "Hive tips and Hive cell at the end", points: 60, recorded: true },
+      { role: "garden", label: "Flowers and Garden at the end", points: 16, recorded: true },
     ]);
     expect(allianceObjectives([hiveRobot], form)[1]).toMatchObject({ points: 0, recorded: false });
   });
@@ -216,6 +221,40 @@ describe("alliance-level objectives in the match breakdown", () => {
     const a = entry(100, { ...defaultValues(form), teleTipHive: 2 } as FormValues);
     const b = entry(200, { ...defaultValues(form), teleTipHive: 2 } as FormValues);
     expect(allianceObjectives([a, b], form)[0].points).toBe(40);
+  });
+});
+
+describe("each robot's share of the tips in the match breakdown (T-290)", () => {
+  const match = (n: number) => ({ eventCode: "EVT1", matchType: "Qualification" as const, matchNumber: n, played: true, red: { teams: [100, 200], score: null, penaltyPoints: null }, blue: { teams: [300, 400], score: null, penaltyPoints: null } });
+  const at = (n: number) => ({ matchNumber: n });
+
+  it("splits the alliance's tips by the balls each robot launched", () => {
+    const tip = entry(100, scouted("hive", { teleTipHive: 2, teleVolleys: [4, 4, 4] } as never), at(1));
+    const second = entry(200, scouted("garden", { teleVolleys: [4] } as never), at(1));
+    const [row] = buildMatchBreakdowns({ matches: [match(1)], entries: [tip, second], accuracyThreshold: null, practice: false, schema: form });
+    const shares = Object.fromEntries(row.red.teams.map((t) => [t.teamNumber, t.shares.find((s) => s.key === "teleTipHive")]));
+    expect(shares[100]).toMatchObject({ value: 1.5, of: 2, label: "Tip Hive (Teleoperated)" });
+    expect(shares[200]).toMatchObject({ value: 0.5, of: 2 });
+  });
+
+  it("uses the page's balls-per-tip rate when the partner was not scouted", () => {
+    const full = [entry(100, scouted("hive", { teleTipHive: 2, teleVolleys: [4, 4, 4] } as never), at(1)), entry(200, scouted("garden", { teleVolleys: [4] } as never), at(1))]; // 16 balls, 2 tips
+    const alone = entry(300, scouted("hive", { teleTipHive: 3, teleVolleys: [4, 4] } as never), at(2));
+    const m2 = { ...match(2), red: { teams: [300, 500], score: null, penaltyPoints: null } };
+    const rows = buildMatchBreakdowns({ matches: [match(1), m2], entries: [...full, alone], accuracyThreshold: null, practice: false, schema: form });
+    expect(rows[1].red.teams.find((t) => t.teamNumber === 300)?.shares.find((s) => s.key === "teleTipHive")?.value).toBe(1); // 8 balls at 8 a tip
+    expect(rows[1].red.teams.find((t) => t.teamNumber === 500)?.shares).toEqual([]);
+  });
+
+  it("the row badges keep tips and counted balls apart: the element sums scoring counters, each robot count has its own badge", () => {
+    const e = entry(100, scouted("hive", { teleTipHive: 2, teleVolleys: [4, 3], teleHiveBalls: 9, gardenPushes: [2], gardenCleared: 1, flowerPlaced: [1, 0, 2, 0] } as never), at(1));
+    const counts = Object.fromEntries(summarizeEntry(e, form).counts.map((c) => [c.label, c.count]));
+    expect(counts.Hive).toBe(2);
+    expect(counts["Volleys into the Hive (teleop)"]).toBe(9); // the typed count replaces the volleys' 7
+    expect(counts["Pushes into the Garden"]).toBe(2);
+    expect(counts["Cleared from the opponent's Garden"]).toBe(1);
+    expect(counts.Flowers).toBe(3);
+    expect(counts["Balls into the Hive (if you counted them)"]).toBeUndefined();
   });
 });
 

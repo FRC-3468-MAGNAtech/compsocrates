@@ -50,7 +50,18 @@ for (const p of PEOPLE) {
 for (let n = 0; n < 20; n += 1) {
   const who = PEOPLE[2 + (n % 3)];
   const base = BIOBUZZ_ENTRY_DOCS[n % BIOBUZZ_ENTRY_DOCS.length].doc;
-  await db.doc(`programs/ftc/scoutEntries/dev-ftc-${n}`).set(plain({ ...base, teamId: FTC_TEAM, uid: who.uid, scoutName: who.name, matchNumber: n + 1 }));
+  // T-290: what each robot did by itself (volleys, pushes, flower placements), so the per-robot stats have numbers on the emulator
+  const robot = {
+    autoVolleys: [4, 4].slice(0, n % 3),
+    teleVolleys: Array.from({ length: 2 + (n % 5) }, (_, i) => (i % 3 === 0 ? 3 : 4)),
+    gardenPushes: Array.from({ length: n % 4 }, () => 2 + (n % 3)),
+    gardenCleared: n % 3 === 0 ? 2 : 0,
+    flowerPlaced: [n % 2, (n + 1) % 3, 0, n % 4 === 0 ? 2 : 0],
+  };
+  // the samples are in the original shape; the app no longer reads the old on/off Bottom Nectar (T-290), so seed the count instead
+  const { flowerBottomNectar: oldBottom, ...current } = (base.values ?? {}) as Record<string, unknown>;
+  const values = base.values ? { ...current, ...(typeof oldBottom === "boolean" ? { flowerBottomNectarCount: oldBottom ? 1 : 0 } : {}), ...robot } : base.values;
+  await db.doc(`programs/ftc/scoutEntries/dev-ftc-${n}`).set(plain({ ...base, ...(values ? { values } : {}), teamId: FTC_TEAM, uid: who.uid, scoutName: who.name, matchNumber: n + 1 }));
 }
 
 console.log(`dev:emu seed: ${PEOPLE.length} accounts, 1 team and 20 entries in each program (FRC team ${FRC_TEAM}, FTC team ${FTC_TEAM}). Password for every account: password1234.`);

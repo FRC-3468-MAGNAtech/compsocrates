@@ -11,7 +11,7 @@
  * KEY CONVENTION (shared with the adapter in `data/cs/`): a CS doc field at path `phase.field` is the form value key `phase_field`;
  * a top-level CS field keeps its name. A field spells out both (`key` and `path`) so nothing is guessed.
  */
-import type { AlliancePointers, StatRole } from "@/lib/forms/types";
+import type { AlliancePointers, MapLandmark, MapPoint, StatRole } from "@/lib/forms/types";
 import type { RadarSource } from "@/config/games/radar";
 import type { GameVerification, RescoutFieldSpec } from "@/config/games/shared";
 
@@ -45,7 +45,9 @@ export type GameFieldPoints =
 /** The three point groups CS's auto-flag rules reason about (`scoutingFlags.ts`): a field with `flagGroup` counts, at its points, toward that group. */
 export type GameFlagGroup = "autoRobot" | "teleopRobot" | "teleopHuman";
 
-export type GameFieldKind = "counter" | "toggle" | "select" | "number" | "text" | "textarea";
+/** `tallyList` (T-290): taps that each hold an estimate from `min` to `max` (a volley's balls); stored as a list of numbers and never scored by itself. */
+/** `fieldMap` (T-290): an overhead map with numbered items (`mapItems`); stores one count per item and is never scored by itself. */
+export type GameFieldKind = "counter" | "toggle" | "select" | "number" | "text" | "textarea" | "tallyList" | "fieldMap";
 
 export type GameField = {
   /** Form value key (`auto_gridBottom`, `autoCoralL1`). */
@@ -69,8 +71,18 @@ export type GameField = {
   flagGroup?: GameFlagGroup;
   /** Auto-flag: a counter or number above this is "unrealistic scoring" (carried onto the generated form field, which the flag rules read). */
   unrealisticAbove?: number;
-  /** `counter` only: the form cannot raise the tally above this (a count of game elements that cannot exceed a fixed number). */
+  /** `counter`: the form cannot raise the tally above this (a count of game elements that cannot exceed a fixed number). `tallyList`: the highest one tap holds (a new tap starts here). */
   max?: number;
+  /** `tallyList` only: the lowest one tap holds (default 0). `tallyList` / `fieldMap`: what one tap or item is called ("Volley", "Flower"). */
+  min?: number;
+  itemLabel?: string;
+  /** `fieldMap` only: the numbered items and the shapes drawn for orientation, as fractions of the field seen from the audience. */
+  mapItems?: readonly MapPoint[];
+  /** `tallyList` only: the key of a counter whose value, when above 0, replaces the taps' total (the scout counted exactly). */
+  overrideKey?: string;
+  /** An alliance objective split between the robots by what each put in: the key of that field (see `FormField.shareBy`). */
+  shareBy?: string;
+  mapLandmarks?: readonly MapLandmark[];
   /** `textarea`/`text` that mirrors to the entry's summary comment (CS `notes`). */
   statRoles?: readonly StatRole[];
   /** `counter` only: also offer recording it per item, each item owned by an alliance (a game's "pointers" mode; see `lib/forms/alliance-pointers.ts`). Scoring is unchanged. */

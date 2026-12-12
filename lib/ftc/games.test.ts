@@ -26,6 +26,11 @@ const OLD_BOTTOM = "flowerBottomNectar";
 const NEW_KEYS = ["flowerOwnedCount", "flowerBottomNectarCount"];
 /** The generated form field keys for the original keys: the old toggle becomes the owned count and the Bottom Nectar count. */
 const generatedKeys = (keys: string[]): string[] => keys.flatMap((k) => (k === OLD_BOTTOM ? NEW_KEYS : [k]));
+// T-290: the per-robot fields (what THIS robot did) and the foul tags, added beside the original ones
+const T290_KEYS = ["autoVolleys", "autoHiveBalls", "teleVolleys", "teleHiveBalls", "gardenPushes", "gardenPushedBalls", "gardenCleared", "flowerPlaced", "foulG407", "foulG410", "foulG417", "foulG418", "foulG409"];
+// T-311 (owner approved, 2026-12-12): the hive cell count at the end of the match, the one scored field added since the original form
+const T311_KEYS = ["hiveCellPollenNectar"];
+const withoutT290 = (keys: string[]): string[] => keys.filter((k) => !T290_KEYS.includes(k) && !T311_KEYS.includes(k));
 const fromOracle = (values: oracle.FormValues): oracle.FormValues => {
   const { [OLD_BOTTOM]: old, ...rest } = values;
   return old === undefined ? rest : { ...rest, flowerBottomNectarCount: old ? 1 : 0 };
@@ -53,6 +58,17 @@ function randomValues(rand: () => number): oracle.FormValues {
   return v;
 }
 
+describe("T-290: the old on/off Bottom Nectar is no longer read", () => {
+  it("an entry that holds only the old key scores no Bottom Nectar, and the key is left as it was stored", () => {
+    const doc = BIOBUZZ_ENTRY_DOCS.find(({ doc }) => (doc.values as Record<string, unknown> | undefined)?.[OLD_BOTTOM] === true)!.doc;
+    const entry = ftcDocToScoutEntry("e", doc);
+    expect(entry.values?.flowerBottomNectarCount).toBeUndefined();
+    expect(entry.values?.[OLD_BOTTOM]).toBe(true);
+    const withCount = calculateScore(form, fromOracle(entry.values as oracle.FormValues) as FormValues).total;
+    expect(calculateScore(form, entry.values as FormValues).total).toBe(withCount - 5);
+  });
+});
+
 describe("BIOBUZZ golden: stored entries score as they were stored", () => {
   for (const { name, doc } of BIOBUZZ_ENTRY_DOCS) {
     describe(name, () => {
@@ -70,12 +86,16 @@ describe("BIOBUZZ golden: stored entries score as they were stored", () => {
         expect(entry.score).toEqual(stored);
       });
 
+      // T-290: the app no longer reads the old on/off Bottom Nectar as a count (owner: "delete the old fields"), so these fixtures, written in the original
+      // shape, are converted here; the check is that the scoring rules are unchanged
+      const current = fromOracle((entry.values ?? {}) as oracle.FormValues) as FormValues;
+
       it("the generated game plugin reproduces it", () => {
-        expect(phases(plugin.scoreValues(entry.values ?? {}))).toEqual(stored);
+        expect(phases(plugin.scoreValues(current))).toEqual(stored);
       });
 
       it("the generated match form reproduces it (the fields' own rules)", () => {
-        expect(phases(calculateScore(form, entry.values as FormValues))).toEqual(stored);
+        expect(phases(calculateScore(form, current))).toEqual(stored);
       });
     });
   }
@@ -113,8 +133,27 @@ describe("BIOBUZZ config matches the original form", () => {
   const def = FTC_GAME_DEFINITIONS.BIOBUZZ;
   const phaseOfSection = new Map<string, string>(def.sections.map((s) => [s.id, s.phase]));
 
-  it("has exactly the original fields, in the original order", () => {
-    expect(def.fields.map((f) => f.key)).toEqual(generatedKeys(oracleFields.map((f) => f.key)));
+  it("keeps the original fields in the original order, and adds the T-290 per-robot fields", () => {
+    expect(withoutT290(def.fields.map((f) => f.key))).toEqual(generatedKeys(oracleFields.map((f) => f.key)));
+    expect(def.fields.map((f) => f.key).filter((k) => T290_KEYS.includes(k))).toEqual(T290_KEYS);
+  });
+
+  it("T-311: the hive cell count at the end scores 2 each in Teleop (manual TU13 Table 10-2), recorded by the tip scout", () => {
+    const cell = def.fields.find((f) => f.key === "hiveCellPollenNectar");
+    expect(cell?.points).toEqual({ mode: "perTally", value: 2 });
+    expect(phaseOfSection.get(cell?.section ?? "")).toBe("teleop");
+    expect(cell?.category).toBe("Hive");
+    expect(BIOBUZZ_CONFIG.allianceRoles?.find((r) => r.id === "hive")?.fieldKeys).toContain("hiveCellPollenNectar");
+  });
+
+  it("T-290: the per-robot fields score nothing by themselves (the alliance's recorded fields carry the points)", () => {
+    for (const key of T290_KEYS) expect(def.fields.find((f) => f.key === key)?.points, key).toBeUndefined();
+    const byKey = new Map(def.fields.map((f) => [f.key, f]));
+    expect(byKey.get("autoVolleys")).toMatchObject({ kind: "tallyList", itemLabel: "Volley", min: 0, max: 4, overrideKey: "autoHiveBalls" });
+    expect(byKey.get("gardenPushes")).toMatchObject({ kind: "tallyList", itemLabel: "Push", min: 1, max: 4, overrideKey: "gardenPushedBalls" });
+    expect(byKey.get("flowerPlaced")?.mapItems).toHaveLength(4);
+    expect(byKey.get("autoTipHive")?.shareBy).toBe("autoVolleys");
+    expect(byKey.get("teleTipHive")?.shareBy).toBe("teleVolleys");
   });
 
   it("every scored field has the original points, rule and phase", () => {
@@ -146,10 +185,10 @@ describe("BIOBUZZ config matches the original form", () => {
   });
 
   it("carries the original unrealistic-scoring limits and primary scoring fields", () => {
-    expect(BIOBUZZ_UNREALISTIC).toEqual({ autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40 });
+    expect(BIOBUZZ_UNREALISTIC).toEqual({ autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40, hiveCellPollenNectar: 20 });
     const limits = Object.fromEntries(def.fields.filter((f) => f.unrealisticAbove !== undefined).map((f) => [f.key, f.unrealisticAbove]));
     // T-043: the two flower counts cannot exceed the four flowers on the field
-    expect(limits).toEqual({ ...BIOBUZZ_UNREALISTIC, flowerOwnedCount: 4, flowerBottomNectarCount: 4 });
+    expect(limits).toEqual({ ...BIOBUZZ_UNREALISTIC, flowerOwnedCount: 4, flowerBottomNectarCount: 4, autoHiveBalls: 40, teleHiveBalls: 40, gardenPushedBalls: 40, gardenCleared: 40 });
     expect(def.fields.filter((f) => f.statRoles?.includes("primaryScoring")).map((f) => f.key)).toEqual(["autoTipHive", "teleTipHive"]);
     expect(def.fields.find((f) => f.key === "comments")?.statRoles).toEqual(["comments"]);
   });
@@ -166,7 +205,7 @@ describe("BIOBUZZ generated form", () => {
     expect(checkForm(form).filter((i) => i.severity === "error")).toEqual([]);
     expect(form).toMatchObject({ id: "biobuzz", name: "BIOBUZZ", formType: "match-scout", version: 1, status: "published", scoringEnabled: true, origin: "built-in" });
     // the alliance role select is the one added key (the original had none); every original key keeps its place
-    expect(valueFields(form).map((f) => f.key).filter((k) => k !== "allianceRole")).toEqual(generatedKeys(oracleFields.map((f) => f.key)));
+    expect(withoutT290(valueFields(form).map((f) => f.key).filter((k) => k !== "allianceRole"))).toEqual(generatedKeys(oracleFields.map((f) => f.key)));
   });
 
   it("scores by its fields' own rules (no custom scorer) and has the sticky notes panel on", () => {
@@ -190,10 +229,10 @@ describe("BIOBUZZ generated form", () => {
     expect(byKey.get("teleTipHive")?.statRoles).toEqual(["primaryScoring"]);
   });
 
-  it("puts teleop's fields in the Hive, Flower and Garden groups", () => {
+  it("puts teleop's fields in the Hive, Garden and Flower groups, side by side (T-290)", () => {
     const teleop = form.sections.find((s) => s.id === "teleop");
-    expect(teleop?.groups?.map((g) => g.id)).toEqual(["hive", "flower", "garden"]);
-    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower", gardenPollenNectar: "garden" });
+    expect(teleop?.groups?.map((g) => g.id)).toEqual(["hive", "garden", "flower"]);
+    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", teleVolleys: "hive", teleHiveBalls: "hive", gardenPushes: "garden", gardenPushedBalls: "garden", gardenCleared: "garden", flowerPlaced: "flower", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower", gardenPollenNectar: "garden", hiveCellPollenNectar: "hive" });
   });
 });
 

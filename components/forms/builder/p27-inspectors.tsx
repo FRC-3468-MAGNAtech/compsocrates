@@ -60,6 +60,19 @@ export function TimerSettings({ field, patch }: { field: FormField; patch: Patch
   );
 }
 
+/** T-290: a tally list's range per tap, how many taps it holds and what one tap is called. */
+export function TallySettings({ field, patch }: { field: FormField; patch: Patch }) {
+  return (
+    <Group title="Tally list">
+      <TextRow label="One tap is called" value={field.itemLabel ?? ""} maxLength={FORM_LIMITS.label} placeholder="Tap" onChange={(v) => patch({ itemLabel: v.trim() ? v : undefined }, `tally:${field.id}`)} hint={'The button reads "+ <name>", e.g. "+ Volley".'} />
+      <NumberRow label="Lowest per tap" value={field.min ?? 0} min={0} step={1} onChange={(v) => patch({ min: v === undefined ? undefined : Math.max(0, Math.round(v)) })} />
+      <NumberRow label="Highest per tap" value={field.max ?? 4} min={1} step={1} onChange={(v) => patch({ max: v === undefined ? undefined : Math.max(1, Math.round(v)) })} hint="A new tap starts here; the scout lowers it when fewer went in." />
+      <NumberRow label="Most taps" value={field.maxCycles ?? 100} min={1} max={FORM_LIMITS.timerCycles} step={1} onChange={(v) => patch({ maxCycles: v === undefined ? undefined : Math.round(v) })} hint={`1 to ${FORM_LIMITS.timerCycles}.`} />
+      <p className="text-xs text-[var(--muted-foreground)]">Analytics gets the tap count and the total of all taps.</p>
+    </Group>
+  );
+}
+
 export function ImageSettings({ field, patch }: { field: FormField; patch: Patch }) {
   return (
     <Group title="Photos">

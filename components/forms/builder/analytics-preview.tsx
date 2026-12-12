@@ -21,6 +21,8 @@ export function defaultAggregate(f: Pick<FormField, "type">): AggregateKind {
     case "number":
     case "rating":
     case "timerList":
+    case "tallyList":
+    case "fieldMap":
       return "avg";
     case "text":
     case "textarea":

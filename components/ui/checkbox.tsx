@@ -13,7 +13,8 @@ export function Checkbox({
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--glass-border)] bg-white/5 outline-none transition-colors duration-200 data-[state=checked]:border-transparent",
+        // T-296: touch-compact keeps the 24px square on a phone (the touch rule stretched this <button> into a 24x44 oval); its ::after is the hit area.
+        "touch-compact flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--glass-border)] bg-white/5 outline-none transition-colors duration-200 data-[state=checked]:border-transparent",
         className
       )}
       style={{

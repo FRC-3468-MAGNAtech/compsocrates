@@ -15,12 +15,15 @@ import { CheckboxTile } from "@/components/scout/checkbox-tile";
 import { ACCENT_TOKENS, FieldIcon } from "@/components/scout/field-icons";
 import { FieldLabel, FieldTip, MatrixField, NumberField, RadioTiles, RatingStars, SelectField, SliderField } from "@/components/scout/field-inputs";
 import { SequenceField } from "@/components/scout/sequence-field";
+import { FieldMap, FieldMapEndRecord, SeatPicker, type FieldMapEndState } from "@/components/scout/field-map";
+import { TallyList } from "@/components/scout/tally-list";
+import { fieldMapOf, readSeat, withMapCount, writeSeat, type Seat } from "@/lib/forms/field-map";
 import { TimerList } from "@/components/scout/timer-list";
 import { PhotoField } from "@/components/forms/photo-field";
 import { PlanDiffIcon } from "@/components/forms/plan-diff-icon";
 import { TeamSelect, type TeamOption } from "@/components/forms/team-select";
 import type { PhotoTarget } from "@/components/forms/photo-upload";
-import { SectionNav, type ScoutSection } from "@/components/scout/section-nav";
+import { SectionNav, groupAnchorId, type ScoutSection } from "@/components/scout/section-nav";
 import { MatchPickerDialog, type AssignedMatch, type MatchMark } from "@/components/scout/match-picker-dialog";
 import { TeamPickerDialog } from "@/components/scout/team-picker-dialog";
 import { ConfirmDialog } from "@/components/scout/confirm-dialog";
@@ -41,7 +44,7 @@ import { fieldWithRole } from "@/lib/forms/meta";
 import { visibleFieldKeys } from "@/lib/forms/visibility";
 import { AlliancePointersPanel } from "@/components/scout/alliance-pointers-panel";
 import { allianceOfTeam, pointerField, readPointersPreference, withPointerDetail, withPointerTotal, writePointersPreference } from "@/lib/forms/alliance-pointers";
-import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleLabel, allianceRoleObjectives, applyAllianceRole, hasAllianceRoles, joinObjectives } from "@/lib/forms/alliance-role";
+import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleNote, applyAllianceRole, hasAllianceRoles } from "@/lib/forms/alliance-role";
 import { isSystemField, type FormValue, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import type { EventInfo } from "@/lib/events/types";
@@ -277,6 +280,25 @@ function RenderedFieldControl({ form, field, value, locked, error, onChange, sto
           {error && <p role="alert" className="mt-1 text-xs font-medium text-red-300">{error}</p>}
         </div>
       );
+    case "tallyList":
+      // like the TimerList, the TallyList carries its own label
+      return (
+        <div data-field-key={k}>
+          <TallyList
+            label={field.label}
+            helpText={field.helpText}
+            icon={icon}
+            value={Array.isArray(value) ? (value as unknown[]).filter((n): n is number => typeof n === "number") : []}
+            min={field.min}
+            max={field.max}
+            maxCycles={field.maxCycles}
+            itemLabel={field.itemLabel}
+            disabled={locked}
+            onChange={(v) => onChange(k, v)}
+          />
+          {error && <p role="alert" className="mt-1 text-xs font-medium text-red-300">{error}</p>}
+        </div>
+      );
     case "notice":
       return (
         <div data-field-key={k} role="note" className="glass-card flex items-start gap-3 px-4 py-3 text-sm">
@@ -317,26 +339,36 @@ function RenderedFieldControl({ form, field, value, locked, error, onChange, sto
   }
 }
 
-type Block = { kind: "field"; field: FormField } | { kind: "tiles"; fields: FormField[] } | { kind: "half"; fields: FormField[] };
+type Block = { kind: "field"; field: FormField } | { kind: "tiles"; fields: FormField[] } | { kind: "half"; fields: FormField[] } | { kind: "toggles"; fields: FormField[] };
 
-/** Groups a section's fields for layout, order-preserving: consecutive checkboxes into one tile row, consecutive "half width" fields (scout name, team picker) into a two-column grid, everything else on its own. */
+/**
+ * Groups a section's fields for layout, order-preserving: consecutive checkboxes into one tile row, consecutive "half width" fields (scout name, team picker)
+ * into a two-column grid, consecutive on/off toggles into columns (T-290: as many as the width fits, one on a phone), everything else on its own.
+ */
 function layoutBlocks(fields: FormField[]): Block[] {
   const blocks: Block[] = [];
   let tiles: FormField[] = [];
   let half: FormField[] = [];
+  let toggles: FormField[] = [];
   const flush = () => {
     if (tiles.length) blocks.push({ kind: "tiles", fields: tiles });
     if (half.length) blocks.push({ kind: "half", fields: half });
+    if (toggles.length === 1) blocks.push({ kind: "field", field: toggles[0] });
+    else if (toggles.length > 1) blocks.push({ kind: "toggles", fields: toggles });
     tiles = [];
     half = [];
+    toggles = [];
   };
   for (const f of fields) {
     if (f.type === "checkbox") {
-      if (half.length) flush();
+      if (half.length || toggles.length) flush();
       tiles.push(f);
     } else if (f.type === "scoutName" || f.type === "teamPicker" || f.ui?.width === "half") {
-      if (tiles.length) flush();
+      if (tiles.length || toggles.length) flush();
       half.push(f);
+    } else if (f.type === "toggle") {
+      if (tiles.length || half.length) flush();
+      toggles.push(f);
     } else {
       flush();
       blocks.push({ kind: "field", field: f });
@@ -420,7 +452,20 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     setPointersPref(next);
     writePointersPreference(browserDraftStorage(), next);
   };
-  const pointersOn = pointersPref && scoutedAlliance !== null;
+  // T-290: a form with a field map records the items there, always per item (no switch): the map panel carries the owners, contents and toggles
+  const mapField = useMemo(() => fieldMapOf(schema), [schema]);
+  const mapHandlesPointers = mapField !== null && pointersField !== null;
+  const [seat, setSeat] = useState<Seat>("audience");
+  useEffect(() => {
+    if (!mapField) return;
+    // Deliberate: reads a device preference (localStorage) after mount so server and client render the same first frame.
+    setSeat(readSeat(browserDraftStorage()));
+  }, [mapField]);
+  const changeSeat = (next: Seat) => {
+    setSeat(next);
+    writeSeat(browserDraftStorage(), next);
+  };
+  const pointersOn = (mapHandlesPointers || pointersPref) && scoutedAlliance !== null;
   useEffect(() => {
     if (pointersField) setValues((v) => withPointerTotal(v, pointersField, scoutedAlliance, pointersOn));
   }, [pointersField, scoutedAlliance, pointersOn, rawValues]);
@@ -626,20 +671,37 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     return out;
   }, [schema, visible, hideMatchPicker, popout, commentsField]);
 
+  // The section in view: the last one whose top has scrolled past a line just under the sticky section bar (T-290: an IntersectionObserver band missed a tall
+  // section such as Teleoperated, and the group jump row follows this). Read on scroll, at most once a frame.
   useEffect(() => {
     if (layout !== "page") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const intersecting = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (intersecting[0]) setActiveSectionId(intersecting[0].target.id);
-      },
-      { rootMargin: "-120px 0px -55% 0px", threshold: [0, 0.25, 0.5, 0.75, 1] }
-    );
-    renderedSections.forEach(({ section }) => {
-      const el = document.getElementById(section.id);
-      if (el) observer.observe(el);
-    });
-    return () => observer.disconnect();
+    const LINE = 140;
+    let frame = 0;
+    const pick = () => {
+      frame = 0;
+      let current: string | null = null;
+      for (const { section } of renderedSections) {
+        const el = document.getElementById(section.id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= LINE) current = section.id;
+        else break;
+      }
+      // at the bottom of the page the last section is the one in view, even when it is too short to reach the line
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2 && window.scrollY > 0;
+      if (atBottom) current = renderedSections[renderedSections.length - 1]?.section.id ?? current;
+      setActiveSectionId(current ?? renderedSections[0]?.section.id ?? null);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(pick);
+    };
+    pick();
+    document.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [layout, renderedSections]);
 
   const setFieldValue = (key: string, value: FormValue) => {
@@ -717,6 +779,12 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   };
 
   const sections: ScoutSection[] = renderedSections.map(({ section }) => ({ id: section.id, label: section.title }));
+  // T-290: the groups of the section in view that have fields to show, for the jump row under the section bar
+  const activeGroups: ScoutSection[] = (() => {
+    const active = renderedSections.find(({ section }) => section.id === activeSectionId);
+    if (!active) return [];
+    return (active.section.groups ?? []).filter((g) => active.fields.some((f) => f.groupId === g.id)).map((g) => ({ id: g.id, label: g.title }));
+  })();
   const compact = layout === "side-panel";
 
   const renderMatchPicker = (field: FormField) => (
@@ -759,12 +827,13 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   // T-063: the role note is not part of the Team Number field (that sits in one half-width column of the Scout Name / Team Number row): it is shown under the
   // whole row, across the full width of the form (see `renderBlocks`).
   // T-062: names what this scout records and what the other scout records (for example "Hive and Flower", then "Garden"); falls back to the role label and "the rest".
-  const roleObjectives = role ? allianceRoleObjectives(schema, role) : null;
-  const roleNote = role ? (
+  // T-290: when both scouts also record their own robot on those objectives, it names the alliance job by the role's label instead (see `allianceRoleNote`).
+  const note = role ? allianceRoleNote(schema, role) : null;
+  const roleNote = note ? (
     <p role="status" data-testid="alliance-role" className="text-sm font-semibold">
-      You are scouting: {roleObjectives && roleObjectives.mine.length > 0 ? joinObjectives(roleObjectives.mine) : allianceRoleLabel(schema, role)}
+      {note.ownRobot ? "Your alliance job" : "You are scouting"}: {note.mine}
       <span className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">
-        {roleObjectives && roleObjectives.others.length > 0 ? `The other scout on your alliance records ${joinObjectives(roleObjectives.others)}.` : "The other scout on your alliance records the rest."}
+        The other scout on your alliance records {note.others}.{note.ownRobot ? " Everything else is about your own robot." : ""}
       </span>
     </p>
   ) : null;
@@ -825,11 +894,62 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     );
   };
 
+  // T-290: the alliance's end-of-match record of each map item, for the scout whose role records it (its total field is visible to this scout)
+  const endState: FieldMapEndState | null =
+    mapHandlesPointers && pointersField?.alliancePointers && visible.has(pointersField.key)
+      ? {
+          fieldKey: pointersField.key,
+          config: pointersField.alliancePointers,
+          values,
+          scouted: scoutedAlliance,
+          pointsPer: tilePoints(schema, pointersField),
+          toggleLabel: pointerToggle?.label,
+          togglePoints: pointerToggle ? tilePoints(schema, pointerToggle) : undefined,
+          onChange: setFieldValue,
+        }
+      : null;
+  // T-307: a game config may show that record in a later section (such as Endgame); without one this form has, it stays in the map panel
+  const endSectionId = endState?.config.endSection && renderedSections.some((s) => s.section.id === endState.config.endSection) ? endState.config.endSection : null;
+  const endRecordPanel = (sectionId: string) =>
+    endState && mapField && endSectionId === sectionId ? (
+      <FieldMapEndRecord
+        key="end-record"
+        label={`${mapField.itemLabel ?? "Item"}s at the end`}
+        itemLabel={mapField.itemLabel}
+        items={mapField.mapItems ?? []}
+        landmarks={mapField.mapLandmarks}
+        seat={seat}
+        endState={endState}
+        disabled={isLocked(endState.fieldKey)}
+        tapToPick={compact}
+      />
+    ) : null;
+
   const renderField = (field: FormField) => {
     if (isSystemField(field)) return renderSystemField(field);
     // the Bottom Nectar count and the owned count follow the per-flower owners and toggles while pointers mode is on, so their own tiles are hidden then
     if (pointersOn && pointerToggle && field.key === pointerToggle.key) return null;
     if (pointersOn && pointersField?.alliancePointers?.ownedKey === field.key) return null;
+    // T-290: with a field map, the per-item record lives in the map panel, so the item total and its two derived tallies have no tiles of their own
+    if (mapHandlesPointers && (field.key === pointersField?.key || field.key === pointersField?.alliancePointers?.ownedKey || field.key === pointersField?.alliancePointers?.toggleKey)) return null;
+    if (field.type === "fieldMap") {
+      return (
+        <div key={field.id} data-field-key={field.key}>
+          <FieldMap
+            label={field.label}
+            itemLabel={field.itemLabel}
+            items={field.mapItems ?? []}
+            landmarks={field.mapLandmarks}
+            seat={seat}
+            placed={Array.isArray(values[field.key]) ? (values[field.key] as number[]) : []}
+            onPlaced={(item, count) => setFieldValue(field.key, withMapCount(values, field, item, count)[field.key])}
+            disabled={isLocked(field.key)}
+            tapToPick={compact}
+            endState={endSectionId ? null : endState}
+          />
+        </div>
+      );
+    }
     const plain = <RenderedField key={field.id} form={schema} field={field} value={values[field.key]} locked={isLocked(field.key)} error={fieldErrors[field.key]} onChange={setFieldValue} />;
     if (!field.alliancePointers || field.key !== pointersField?.key) return plain;
     return (
@@ -855,12 +975,20 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   const renderBlocks = (fields: FormField[]): ReactNode[] =>
     layoutBlocks(fields).map((block, i) => {
       if (block.kind === "field") return renderField(block.field);
+      if (block.kind === "toggles") {
+        return (
+          <div key={`toggles-${i}`} data-testid="toggle-columns" className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-3">
+            {block.fields.map(renderField)}
+          </div>
+        );
+      }
       if (block.kind === "half") {
         // the team picker is always a half-width field, so the role note only ever follows a half row
         return (
           <div key={`half-${i}`} className="flex flex-col gap-2">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{block.fields.map(renderField)}</div>
             {roleNote && block.fields.some(isTeamField) && roleNote}
+            {mapField && block.fields.some(isTeamField) && <SeatPicker seat={seat} onChange={changeSeat} preview={{ items: mapField.mapItems ?? [], landmarks: mapField.mapLandmarks }} />}
           </div>
         );
       }
@@ -898,7 +1026,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
         </GlassPanel>
       )}
 
-      {!compact && <SectionNav sections={sections} activeId={activeSectionId} />}
+      {!compact && <SectionNav sections={sections} activeId={activeSectionId} groups={activeGroups} />}
 
       {renderedSections.map(({ section, fields }) => {
         const groups = section.groups ?? [];
@@ -908,11 +1036,12 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
         return (
           <section key={section.id} id={section.id} className="scroll-mt-20">
             <GlassPanel className="flex flex-col gap-4" style={section.accent && section.accent !== "default" ? { borderLeft: `4px solid ${ACCENT_TOKENS[section.accent]}` } : undefined}>
-              <h2 className={compact ? "glass-strong sticky top-0 z-10 -mx-2 -mt-2 rounded-xl px-3 py-2 text-base font-bold" : "text-lg font-bold"}>{section.title}</h2>
+              <h2 className={compact ? "glass-strong sticky top-0 z-10 -mx-2 -mt-2 rounded-xl bg-[var(--surface-solid)]! px-3 py-2 text-base font-bold" : "text-lg font-bold"}>{section.title}</h2>
               {showFlagNote && <p className="text-xs text-[var(--muted-foreground)]">{FLAG_SECTION_NOTE}</p>}
               {renderBlocks(ungrouped)}
+              {endRecordPanel(section.id)}
               {grouped.map(({ group, fields: groupFields }) => (
-                <div key={group.id} className="flex flex-col gap-3">
+                <div key={group.id} id={groupAnchorId(section.id, group.id)} className="flex scroll-mt-32 flex-col gap-3">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{group.title}</h3>
                   {renderBlocks(groupFields)}
                 </div>

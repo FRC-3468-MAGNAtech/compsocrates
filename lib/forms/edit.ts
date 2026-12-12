@@ -141,6 +141,8 @@ export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
   sequence: "Step sequence",
   matrix: "Checkbox grid",
   timerList: "Cycle timers",
+  tallyList: "Tally list",
+  fieldMap: "Field map",
   notice: "Info line",
   matchPicker: "Match picker",
   teamPicker: "Team picker",
@@ -176,6 +178,8 @@ export function defaultField(form: Form, type: UserFieldType, label?: string, ra
       };
     case "timerList":
       return { ...base, max: 3600, maxCycles: 100, analytics: { include: true, aggregate: "avg" } };
+    case "tallyList":
+      return { ...base, min: 0, max: 4, maxCycles: 100, itemLabel: "Tap", analytics: { include: true, aggregate: "avg" } };
     case "notice":
       return { ...base, analytics: { include: false } };
     case "matrix":
@@ -608,9 +612,9 @@ export function changeFieldType(form: Form, fieldId: string, type: UserFieldType
     if (type === "number") Object.assign(next, { decimals: 0 });
     if (type === "rating") Object.assign(next, { scale: 5 });
     // P27: a slider, photos, a sequence and a grid start from their own defaults (nothing carries over from the old type)
-    if (type === "slider" || type === "image" || type === "sequence" || type === "matrix" || type === "timerList") {
-      const { min, max, step, ticks, endLabels, stepLabels, maxCycles, maxCount, capture, steps, rows, cols, disabledCells } = fresh;
-      Object.assign(next, JSON.parse(JSON.stringify({ min, max, step, ticks, endLabels, stepLabels, maxCycles, maxCount, capture, steps, rows, cols, disabledCells })));
+    if (type === "slider" || type === "image" || type === "sequence" || type === "matrix" || type === "timerList" || type === "tallyList" || type === "fieldMap") {
+      const { min, max, step, ticks, endLabels, stepLabels, maxCycles, itemLabel, mapItems, mapLandmarks, maxCount, capture, steps, rows, cols, disabledCells } = fresh;
+      Object.assign(next, JSON.parse(JSON.stringify({ min, max, step, ticks, endLabels, stepLabels, maxCycles, itemLabel, mapItems, mapLandmarks, maxCount, capture, steps, rows, cols, disabledCells })));
     }
     if (CHOICE_TYPES.has(type)) next.options = f.options && f.options.length >= 2 ? f.options : fresh.options;
     if (NUMERIC_TYPES.has(type) && f.unrealisticAbove !== undefined && NUMERIC_TYPES.has(f.type)) next.unrealisticAbove = f.unrealisticAbove;

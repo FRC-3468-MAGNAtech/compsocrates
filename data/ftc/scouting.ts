@@ -12,7 +12,6 @@
 import type { MatchType } from "@/lib/events/types";
 import type { FormValues, StickyNote } from "@/lib/forms/types";
 import type { AccuracyResult, AccuracyStatus, AutoFlag, ManualFlag, ManualFlagReason, SaveEntryInput, ScoreBreakdown, ScoutEntry, ScoutEntryMode, ScoutEntrySource } from "@/lib/scout-entries";
-import { fillLegacyBottomNectar } from "@/data/ftc/legacy-values";
 import { finiteNumber, isoFromMs, isRecord, nonEmptyString, numberOr, str, stripUndefined, toEpochMs } from "@/data/ftc/util";
 
 /** `programs/ftc/scoutEntries/{id}` as stored (the Firestore body, keys and values untouched). */
@@ -84,8 +83,8 @@ export function readStickyNotes(value: unknown): StickyNote[] {
 
 /** The entry's values keyed by form field: the stored `values`, else (schema v1) the typed `fields` plus `comments`, else undefined. */
 export function readEntryValues(doc: FtcScoutEntryDoc): FormValues | undefined {
-  if (isRecord(doc.values)) return fillLegacyBottomNectar(doc.values as FormValues);
-  if (isRecord(doc.fields)) return fillLegacyBottomNectar({ ...doc.fields, ...(typeof doc.comments === "string" ? { comments: doc.comments } : {}) } as FormValues);
+  if (isRecord(doc.values)) return doc.values as FormValues;
+  if (isRecord(doc.fields)) return { ...doc.fields, ...(typeof doc.comments === "string" ? { comments: doc.comments } : {}) } as FormValues;
   return undefined;
 }
 

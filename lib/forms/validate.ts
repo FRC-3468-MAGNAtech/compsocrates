@@ -113,13 +113,21 @@ const fieldSchema = z
     statRoles: z.array(z.enum(STAT_ROLES)).max(STAT_ROLES.length).optional(),
     unrealisticAbove: finite.optional(),
     allianceRole: z.string().regex(KEY).optional(),
-    alliancePointers: z.object({ items: z.number().int().min(1).max(8), itemLabel: text(FORM_LIMITS.label), label: text(FORM_LIMITS.label), toggleKey: z.string().regex(KEY).optional(), ownedKey: z.string().regex(KEY).optional(), detailKeys: z.object({ owner: z.string().regex(KEY), count: z.string().regex(KEY), toggle: z.string().regex(KEY) }).strict().optional() }).strict().optional(),
+    alliancePointers: z.object({ items: z.number().int().min(1).max(8), itemLabel: text(FORM_LIMITS.label), label: text(FORM_LIMITS.label), toggleKey: z.string().regex(KEY).optional(), ownedKey: z.string().regex(KEY).optional(), detailKeys: z.object({ owner: z.string().regex(KEY), count: z.string().regex(KEY), toggle: z.string().regex(KEY) }).strict().optional(), fillMax: z.number().int().min(1).max(20).optional(), endSection: z.string().min(1).max(40).optional() }).strict().optional(),
     optionalAnswer: z.boolean().optional(),
     tip: text(FORM_LIMITS.tip).optional(),
     endLabels: z.object({ min: text(40).optional(), max: text(40).optional() }).strict().optional(),
     ticks: z.boolean().optional(),
     stepLabels: z.array(text(FORM_LIMITS.stepLabel)).max(FORM_LIMITS.sliderSteps + 1).optional(),
     maxCycles: z.number().int().min(1).max(FORM_LIMITS.timerCycles).optional(),
+    itemLabel: text(FORM_LIMITS.label).optional(),
+    overrideKey: z.string().regex(KEY).optional(),
+    shareBy: z.string().regex(KEY).optional(),
+    mapItems: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict()).max(12).optional(),
+    mapLandmarks: z
+      .array(z.object({ x: z.number().min(-1).max(2), y: z.number().min(-1).max(2), w: z.number().min(0).max(3), h: z.number().min(0).max(3), tone: z.enum(["red", "blue", "neutral"]), label: text(40).optional() }).strict())
+      .max(12)
+      .optional(),
     maxCount: z.number().int().min(1).max(FORM_LIMITS.imagesPerField).optional(),
     capture: z.boolean().optional(),
     steps: z
@@ -370,6 +378,17 @@ export function checkForm(form: Form): FormIssue[] {
     if (f.type === "timerList") {
       if (f.max !== undefined && !(f.max > 0)) err("timer-max", `"${f.label}": the longest cycle must be above 0 seconds.`, ctx);
       if (f.scoring && f.scoring.mode !== "none") err("scoring-mode", `"${f.label}": cycle timers can't score points by themselves.`, ctx);
+    }
+    if (f.type === "tallyList") {
+      const min = f.min ?? 0;
+      const max = f.max ?? 4;
+      if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || !(min < max)) err("tally-range", `"${f.label}": each tap's lowest and highest values must be whole numbers, the lowest 0 or more and below the highest.`, ctx);
+      else if (max - min > FORM_LIMITS.sliderSteps) err("tally-range", `"${f.label}": a tap can range over at most ${FORM_LIMITS.sliderSteps} values.`, ctx);
+      if (f.scoring && f.scoring.mode !== "none") err("scoring-mode", `"${f.label}": tally lists can't score points by themselves.`, ctx);
+    }
+    if (f.type === "fieldMap") {
+      if ((f.mapItems?.length ?? 0) === 0) err("map-items", `"${f.label}" needs at least one numbered item on the map.`, ctx);
+      if (f.scoring && f.scoring.mode !== "none") err("scoring-mode", `"${f.label}": a field map can't score points by itself.`, ctx);
     }
     if (f.type === "notice") {
       if (f.required) err("notice-required", `"${f.label}" is an info line: it holds no answer, so it can't be required.`, ctx);

@@ -268,6 +268,9 @@ function AllianceCard({
   );
 }
 
+/** A share to one decimal, without a trailing ".0" (1.5, 2). */
+const formatShare = (v: number): string => String(Math.round(v * 10) / 10);
+
 function TeamRow({ slot, hidden, scaleMax, schema }: { slot: TeamSlot; hidden: boolean; scaleMax: number; schema: ScoutFormSchema }) {
   const entry = slot.entry;
   const summary = entry ? summarizeEntry(entry, schema) : null;
@@ -303,6 +306,17 @@ function TeamRow({ slot, hidden, scaleMax, schema }: { slot: TeamSlot; hidden: b
                 <Badge key={t} variant="outline" className="text-[11px]">
                   {t}
                 </Badge>
+              ))}
+            </div>
+          )}
+          {slot.shares.length > 0 && (
+            <div className="flex flex-col gap-0.5 text-xs tabular-nums" data-testid="robot-shares">
+              {slot.shares.map((s) => (
+                <span key={s.key}>
+                  <span className="text-[var(--muted-foreground)]">{s.label}, this robot&apos;s share: </span>
+                  <strong>{formatShare(s.value)}</strong>
+                  <span className="text-[var(--muted-foreground)]"> of the alliance&apos;s {s.of}</span>
+                </span>
               ))}
             </div>
           )}

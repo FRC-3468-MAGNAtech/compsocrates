@@ -2,7 +2,7 @@ import type { ScoutEntry } from "@/lib/scout-entries";
 import type { MatchType } from "@/lib/events/types";
 import { DEFAULT_FORM_ID, GAME_FORMS } from "@/lib/forms/builtin";
 import { entryValues } from "@/lib/forms/entry-values";
-import { coerceTimerList, matrixCells, resolveAlias, timerStats } from "@/lib/forms/values";
+import { coerceTallyList, coerceTimerList, matrixCells, resolveAlias, tallyStats, tallyTotal, timerStats } from "@/lib/forms/values";
 import { repeatGroupOf, slotKey } from "@/lib/forms/repeat";
 import { countSteps, parseSequenceSummary, summarizeSequence } from "@/lib/forms/sequence";
 import { joinNotes } from "@/lib/forms/values";
@@ -108,6 +108,8 @@ function fieldColumnType(f: FormField): ColumnType | null {
     case "teamPicker":
     case "sequence":
     case "timerList":
+    case "tallyList":
+    case "fieldMap":
       return "text";
     case "image":
       return "photos";
@@ -134,7 +136,7 @@ function fieldColumn(form: Form, section: FormSection, field: FormField, type: C
     if (field.type === "select" || field.type === "radio") return field.options?.find((o) => o.value === v)?.label ?? String(v);
     if (field.type === "sequence") return Array.isArray(v) ? summarizeSequence(field.steps ?? [], v as string[]) : "";
     // cycle timers: the recorded seconds joined with " | " ("12.5 | 8.25"), which CSV import reads back
-    if (field.type === "timerList") return Array.isArray(v) ? (v as unknown[]).join(" | ") : "";
+    if (field.type === "timerList" || field.type === "tallyList" || field.type === "fieldMap") return Array.isArray(v) ? (v as unknown[]).join(" | ") : "";
     if (field.type === "image") return Array.isArray(v) ? (v as ImageValue[]).map((p) => p.url).join(" | ") : "";
     return typeof v === "string" ? v : String(v);
   };
@@ -147,6 +149,10 @@ function fieldColumn(form: Form, section: FormSection, field: FormField, type: C
       : field.type === "timerList"
         ? (cell, values) => {
             values[key] = coerceTimerList(field, cell.split("|").map((s) => s.trim()));
+          }
+        : field.type === "tallyList"
+        ? (cell, values) => {
+            values[key] = coerceTallyList(field, cell.split("|").map((s) => s.trim()));
           }
         : field.type === "image"
         ? (cell, values) => {
@@ -236,6 +242,19 @@ function columnsForField(form: Form, section: FormSection, field: FormField, val
       derived("count", "cycles", (s) => s.count);
       derived("total", "total s", (s) => s.total);
       derived("avg", "avg s", (s) => s.avg);
+    }
+    if (field.type === "tallyList") {
+      // T-290: the tap count ("volleys") and their sum ("balls"), each its own sortable number column
+      const list = (e: ScoutEntry): number[] | null => {
+        const v = valuesOf(e)[vk];
+        return Array.isArray(v) ? coerceTallyList(field, v) : null;
+      };
+      const items = (field.itemLabel?.trim() || "tap").toLowerCase();
+      const derived = (suffix2: string, text: string, pick: (s: ReturnType<typeof tallyStats>) => number) =>
+        out.push({ key: `${vk}__${suffix2}`, phase: section.title, category, label: `${label} (${text})${suffix}`, type: "count", sortable: true, width: 110, derived: true, getValue: (e) => { const l = list(e); return l === null ? null : pick(tallyStats(l)); } });
+      derived("count", `${items}s`, (s) => s.count);
+      // the total follows the tally list's override when the scout typed one (above 0), as every other reader does
+      out.push({ key: `${vk}__total`, phase: section.title, category, label: `${label} (total)${suffix}`, type: "count", sortable: true, width: 110, derived: true, getValue: (e) => (list(e) === null ? null : tallyTotal(valuesOf(e), { ...field, key: vk })) });
     }
     if (field.type === "sequence") {
       for (const step of field.steps ?? []) {
