@@ -180,11 +180,19 @@ export function LiveSessionScreen({
         }
         actions={
           <>
-            <Button variant="ghost" className="gap-1.5 text-red-300" onClick={() => setCancelConfirmOpen(true)}>
-              <X className="h-4 w-4" /> Cancel
+            {/* T-313: on a phone Cancel is the ✕ alone (its name stays "Cancel") and the main button says "Submit". */}
+            <Button variant="ghost" className="gap-1.5 text-red-300 @max-[519px]:w-11 @max-[519px]:px-0!" onClick={() => setCancelConfirmOpen(true)}>
+              <X className="h-4 w-4" /> <span className="@max-[519px]:sr-only">Cancel</span>
             </Button>
             <Button size="lg" className="gap-2" onClick={handleSubmit} disabled={submitting}>
-              <Send className="h-4 w-4" /> {submitting ? "Submitting…" : "Submit Scouting"}
+              <Send className="h-4 w-4" />{" "}
+              {submitting ? (
+                "Submitting…"
+              ) : (
+                <span>
+                  Submit<span className="@max-[519px]:hidden"> Scouting</span>
+                </span>
+              )}
             </Button>
           </>
         }

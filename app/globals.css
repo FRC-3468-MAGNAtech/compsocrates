@@ -42,6 +42,10 @@
   :root:has([data-topbar]) {
     --sticky-top: calc(max(0.75rem, env(safe-area-inset-top)) + 4.25rem + 0.5rem);
   }
+  /* T-315: the top bar collapsed to its 1.75rem pill. */
+  :root:has([data-topbar][data-collapsed]) {
+    --sticky-top: calc(max(0.75rem, env(safe-area-inset-top)) + 1.75rem + 0.5rem);
+  }
 }
 
 /* One gradient, from the active theme's fitted stops (--theme-stops): buttons, active tabs/pills, progress bars. */
