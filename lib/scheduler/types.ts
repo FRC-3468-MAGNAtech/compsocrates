@@ -1,11 +1,8 @@
-import { allianceSlots, type AllianceColor } from "@/config/alliance";
+import type { AllianceColor } from "@/config/alliance";
 import type { MatchType } from "@/lib/events/types";
 
-/** "red1" ... "blue4". Older stored docs only ever hold index 1 and 2; FRC adds 3. */
+/** "red1" ... "blue4". Older stored docs only ever hold index 1 and 2; FRC adds 3. A program's own positions come from `allianceSlots(program allianceSize)`. */
 export type SlotId = `${AllianceColor}${1 | 2 | 3 | 4}`;
-
-/** The configured event's slots (`ALLIANCE_SIZE` per alliance), red first. */
-export const SLOT_IDS: SlotId[] = allianceSlots() as SlotId[];
 
 /**
  * One match's teams, generic across match sources (event schedule, practice

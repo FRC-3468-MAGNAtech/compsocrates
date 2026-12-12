@@ -37,6 +37,7 @@ import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { scopedKey } from "@/lib/program/paths";
 import { DIFFICULTY_LABELS, type Difficulty } from "@/lib/difficulty";
 import { eventMatchesToInputs, libraryMatchesToInputs } from "@/lib/scheduler/sources";
+import { withAssignedInputs } from "@/lib/scheduler/known-matches";
 import type { MatchInput, ScheduleResult, SlotId } from "@/lib/scheduler/types";
 import { useEventName } from "@/lib/events/use-event-names";
 import { PastMembersSection } from "@/components/assignments/past-members-section";
@@ -90,6 +91,7 @@ export default function AssignmentsPage() {
   const { members, loaded: membersLoaded } = useTeamMembers(teamId, { live: true });
   const { attendance, loaded: attendanceLoaded } = useEventAttendance(teamId, eventCode);
   const { assignments, loaded: assignmentsLoaded } = useAssignments(teamId, eventCode);
+  const publishedSlots = assignments?.current?.slots;
 
   const [attendingUids, setAttendingUids] = useState<string[] | null>(null);
   const attendanceUids = attendance?.uids;
@@ -118,8 +120,9 @@ export default function AssignmentsPage() {
   const candidateMatches: MatchInput[] = useMemo(() => {
     if (matchSource === "practice") return libraryMatchesToInputs(libraryMatches, libraryDifficulty);
     const official = [...(qualQuery.data ?? []), ...(playoffQuery.data ?? []), ...(practiceTypeQuery.data ?? [])];
-    return eventMatchesToInputs(official);
-  }, [matchSource, libraryMatches, libraryDifficulty, qualQuery.data, playoffQuery.data, practiceTypeQuery.data]);
+    // T-340: the schedule also has the matches assigned by hand (their known teams), so a Randomize keeps them and the dialog opens them with their teams
+    return withAssignedInputs(eventMatchesToInputs(official), publishedSlots ?? []);
+  }, [matchSource, libraryMatches, libraryDifficulty, qualQuery.data, playoffQuery.data, practiceTypeQuery.data, publishedSlots]);
 
   const attendingMembers = useMemo(() => members.filter((m) => effectiveAttendingUids.includes(m.uid)), [members, effectiveAttendingUids]);
 
