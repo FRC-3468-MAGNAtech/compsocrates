@@ -133,3 +133,20 @@ describe("gradient intensity", () => {
     expect(INTENSITY_STRENGTH.subtle).toBeGreaterThan(0);
   });
 });
+
+describe("T-263 / T-264 flag pictures for the theme cards", () => {
+  it("Pansexual is three crisp horizontal stripes in the flag's own colors", async () => {
+    const { flagPicture } = await import("./theme-gradient");
+    expect(flagPicture(["#ff218c", "#ffd800", "#21b1ff"], "banded")).toBe(
+      "linear-gradient(to bottom, #ff218c 0% 33.33%, #ffd800 33.33% 66.67%, #21b1ff 66.67% 100%)"
+    );
+  });
+  it("Intersex is a purple ring on a yellow field, with hard edges", async () => {
+    const { flagPicture } = await import("./theme-gradient");
+    expect(flagPicture(["#ffd800", "#7902aa"], "radial")).toBe("radial-gradient(circle at 50% 14px, #ffd800 0 6px, #7902aa 6px 11px, #ffd800 11px)");
+  });
+  it("a smooth flag has no picture", async () => {
+    const { flagPicture } = await import("./theme-gradient");
+    expect(flagPicture(["#e40303", "#750787"])).toBeUndefined();
+  });
+});

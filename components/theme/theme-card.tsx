@@ -10,8 +10,9 @@ import { spring } from "@/lib/motion";
 export function ThemeCard({ theme, mode, active, onSelect, preview = false }: { theme: ThemeDefinition; mode: ColorMode; active: boolean; onSelect?: () => void; preview?: boolean }) {
   const t = tokensFor(theme, mode);
   const glow = (hex: string) => rgbTriple(parseHex(hex));
-  const page =
-    t.pageStops.length === 1
+  const page = theme.flagPicture
+    ? theme.flagPicture
+    : t.pageStops.length === 1
       ? `radial-gradient(circle at 15% 15%, ${t.blobs[0]}, transparent 62%), radial-gradient(circle at 90% 85%, ${t.blobs[2]}, transparent 60%), ${t.background}`
       : pageBackground(t);
   const gradient = `linear-gradient(135deg, ${t.gradient.join(",")})`;

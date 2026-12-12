@@ -106,6 +106,26 @@ export function paintGradient(stops: string[], style: GradientStyle = "smooth", 
   return smooth(stops, o);
 }
 
+/**
+ * T-263 / T-264: the flag itself, in its true colors with crisp edges, for the theme card. Only flags that ARE their stripes or ring (banded, radial);
+ * a smooth flag has no picture (the card shows the painted page). Banded: horizontal stripes top to bottom. Radial: the ring sits centered in the strip above the
+ * preview's glass panel.
+ */
+export function flagPicture(stops: string[], style: GradientStyle = "smooth"): string | undefined {
+  if (stops.length < 2) return undefined;
+  const c = stops.map(norm);
+  if (style === "radial") {
+    const field = c[0];
+    const ring = c[c.length - 1];
+    return `radial-gradient(circle at 50% 14px, ${field} 0 6px, ${ring} 6px 11px, ${field} 11px)`;
+  }
+  if (style === "banded") {
+    const w = 100 / c.length;
+    return `linear-gradient(to bottom, ${c.map((hex, i) => `${hex} ${round2(i * w)}% ${round2((i + 1) * w)}%`).join(", ")})`;
+  }
+  return undefined;
+}
+
 /** The CSS `<color-stop-list>` for a painted gradient: "#aabbcc 0%, #ddeeff 12.5%, ...". */
 export function stopList(p: PaintedGradient): string {
   return p.colors.map((c, i) => `${c} ${p.positions[i]}%`).join(",");
