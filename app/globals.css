@@ -32,6 +32,16 @@
   --z-dialog: 50;
   --z-toast: 55;
   --z-popover: 60;
+
+  /* T-293: where an in-page sticky bar (the scout form's section bar) stops. Under lg the phone top bar is sticky at the top too, so the
+     bar stops under it instead of on it (the top bar's own top + its 4.25rem height + a gap); with no top bar (lg up, practice Focus mode)
+     it is 0.75rem. */
+  --sticky-top: 0.75rem;
+}
+@media (max-width: 1023px) {
+  :root:has([data-topbar]) {
+    --sticky-top: calc(max(0.75rem, env(safe-area-inset-top)) + 4.25rem + 0.5rem);
+  }
 }
 
 /* One gradient, from the active theme's fitted stops (--theme-stops): buttons, active tabs/pills, progress bars. */

@@ -18,7 +18,7 @@ export function SectionNav({ sections, activeId, groups = [] }: { sections: Scou
   };
 
   return (
-    <div className="sticky top-3 z-20 flex flex-col items-start gap-1.5">
+    <div className="sticky top-[var(--sticky-top)] z-[var(--z-raised)] flex flex-col items-start gap-1.5">
       <div className="glass-pill flex w-full items-center gap-1 overflow-x-auto p-1.5">
         {sections.map((s) => {
           const active = s.id === activeId;
