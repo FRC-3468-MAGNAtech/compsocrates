@@ -196,14 +196,19 @@ describe("nextAssignment", () => {
     expect(nextAssignment(slots, "me", "EVT", more)).toMatchObject({ matchType: "Playoff", matchNumber: 1 });
   });
 
-  it("does not count someone else's entry, a practice entry, another event, or another robot", () => {
-    const entries = [
-      entry(30, { uid: "other", matchNumber: 3 }),
-      entry(30, { uid: "me", matchNumber: 3, source: "practice", mode: "trial" }),
-      entry(30, { uid: "me", matchNumber: 3, eventCode: "OTHER" }),
-      entry(31, { uid: "me", matchNumber: 3 }),
-    ];
+  it("does not count a practice entry or another event's entry", () => {
+    const entries = [entry(30, { uid: "me", matchNumber: 3, source: "practice", mode: "trial" }), entry(30, { uid: "me", matchNumber: 3, eventCode: "OTHER" })];
     expect(nextAssignment(slots, "me", "EVT", entries)).toMatchObject({ matchNumber: 3, teamNumber: 30 });
+  });
+
+  it("T-347: a match is over once anyone on the team scouts any robot in it", () => {
+    expect(nextAssignment(slots, "me", "EVT", [entry(31, { uid: "other", matchNumber: 3 })])).toMatchObject({ matchNumber: 9 });
+  });
+
+  it("T-347: a match before the latest scouted match is over too, even with no entry of its own", () => {
+    expect(nextAssignment(slots, "me", "EVT", [entry(55, { uid: "other", matchNumber: 5 })])).toMatchObject({ matchNumber: 9 });
+    expect(nextAssignment(slots, "me", "EVT", [entry(11, { uid: "other", matchNumber: 12 })])).toMatchObject({ matchType: "Playoff", matchNumber: 1 });
+    expect(nextAssignment(slots, "me", "EVT", [entry(11, { uid: "other", matchType: "Playoff", matchNumber: 2 })])).toBeNull();
   });
 
   it("is null when everything is scouted, or nothing is assigned to me", () => {
