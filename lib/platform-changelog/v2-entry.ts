@@ -73,7 +73,7 @@ export const V2_ITEMS: readonly V2Item[] = [
   item("new", BOTH, `Practice Verification: practice sessions are now verified like real event matches. A session that fails is left out of practice accuracy and stats. A practice re-scout also shows, robot by robot, how closely it matched the session it checks`, "lib/analytics/accuracy-verification.ts"),
   item("new", BOTH, `Judge Book Awards: put each card under one or more awards, filter by award, and get questions to prepare for each award. Members who aren't admins can edit it if given access`, "components/judge-book/award-sections.tsx"),
 
-  // --- IMPROVED (27) ---
+  // --- IMPROVED (28) ---
   item("improved", BOTH, `Themes: new solid and gradient themes with light and dark modes, plus more pride flag gradients (20 in all). Flags have one color set, so they have no light or dark mode`, "lib/themes.ts"),
   item("improved", BOTH, `Page Access: every page is listed for every role, and a new "All Members" chart shows each member's access at a glance (admins only)`, "components/page-access/members-matrix.tsx"),
   item("improved", BOTH, `Form Builder: now in Admin Panel > Forms, where you can create or edit forms and save them as templates`, "components/forms/builder/builder.tsx"),
@@ -102,11 +102,16 @@ export const V2_ITEMS: readonly V2Item[] = [
   // Added 2026-12-09 (the v2.1.1 nitpicks T-241 to T-243, resolved before the release; the owner asked for them in this entry).
   item("improved", BOTH, `Footer: every footer link is now underlined, so they all look alike`, "components/layout/site-footer.tsx"),
   item("improved", BOTH, `Legacy Themes: now listed after the Gradients and Pride themes in Settings > Appearance, with a note that they also bring back the old look and style of the site`, "lib/themes.ts"),
+  // Added 2026-12-11 (T-286, owner-approved: the read-reduction work built after the approved draft).
+  item("improved", BOTH, `Faster Loading: Analytics, People, and the Practice Scouting match picker load from one shared copy of your team's data, which uses far fewer database reads. "Updated N min ago" shows how fresh it is, and Refresh gets the newest data`, "components/snapshot/snapshot-freshness.tsx"),
 
-  // --- FIXED (3) ---
+  // --- FIXED (5) ---
   item("fixed", BOTH, `Assignments now show an event's name instead of its code`, "app/(app)/[program]/assignments/page.tsx"),
   item("fixed", BOTH, `Judge Book: the add and edit dialogs now scroll on small screens`, "components/judge-book/create-dialog.tsx"),
   item("fixed", BOTH, `Attendance: ticking the attendance checklist now counts as attended`, "lib/event-attendance.ts"),
+  // Added 2026-12-11 (T-286, owner-approved: the T-265 re-scout comparison fix).
+  item("fixed", FRC_ONLY, `REBUILT Re-scouts: the field-by-field comparison shows one Fuel row per period, whether the Fuel was timed or typed in, and keeps the Missed Fuel rows`, "lib/games/rebuilt.ts"),
+  item("fixed", BOTH, `Re-scout Comparison: a row's difference never shows more than 100%`, "lib/games/common.ts"),
 
   // --- REMOVED (5) --- (a removed item's proof is the file that shows the current state; the removal itself is proved by absence, see vault/CHANGELOG_V2_RESULTS)
   item("removed", BOTH, `Profile Pictures: uploading your own photo was removed; pick your initials, your Google picture or a preset`, "lib/avatar/model.ts"),
