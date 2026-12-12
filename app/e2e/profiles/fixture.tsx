@@ -28,7 +28,7 @@ declare global {
 const NOW = new Date(2026, 2, 10, 12);
 const day = (d: number, h = 12) => new Date(2026, 2, d, h).toISOString();
 
-const ADA: TeamMember = { uid: "ada", name: "Ada Lovelace", email: "ada@example.com", primaryRole: "match-scout", secondaryRoles: ["pit-scout"], isAdmin: false, isOwner: false, joinedAtMs: new Date(2025, 8, 1).getTime() };
+const ADA: TeamMember = { uid: "ada", name: "Ada Lovelace", email: "ada@example.com", primaryRole: "match-scout", secondaryRoles: ["pit-scout"], isAdmin: false, isOwner: false, joinedAtMs: new Date(2026, 10, 20).getTime() };
 const BEN: TeamMember = { uid: "ben", name: "Ben Carter", email: "ben@example.com", primaryRole: "drive-team", secondaryRoles: [], isAdmin: false, isOwner: false };
 const ROOT: TeamMember = { uid: "root", name: "Root Admin", email: "root@example.com", primaryRole: "lead-scout", secondaryRoles: [], isAdmin: true, isOwner: true };
 

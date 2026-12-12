@@ -36,7 +36,7 @@ test.describe("a public profile, seen by a teammate", () => {
     await expect(page.getByTestId("profile-bio")).toContainText("Loves a clean auto.");
     await expect(page.getByTestId("profile-header")).toContainText("Match Scout");
     await expect(page.getByTestId("profile-header")).toContainText("Pit Scout");
-    await expect(page.getByTestId("profile-joined")).toContainText("2025");
+    await expect(page.getByTestId("profile-joined")).toContainText("20, 2026");
     await expect(page.getByTestId("profile-last-active")).toHaveText("Last active 3 hours ago");
     // a teammate gets no edit or preview controls and no moderation button
     await expect(page.getByTestId("edit-profile")).toHaveCount(0);
