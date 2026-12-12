@@ -28,7 +28,7 @@ export const V2_1_1_ITEMS: readonly V2Item[] = [
   // --- FIXED (4) ---
   item("fixed", `Profile Pictures: Your picture now matches in both programs, on your profile and in the sidebar`, "lib/server/identity-sync.ts"), // T-259
   item("fixed", `People and Profiles: When the team list can't be loaded, the page says so instead of "We couldn't find that person" or an empty list`, "components/profile/profile-view.tsx"), // T-260
-  item("fixed", `Pride Themes: The Intersex and Pansexual theme cards now look like their flags`, "lib/theme-gradient.ts"), // T-263, T-264
+  item("fixed", `Pride Themes: The Intersex and Pansexual backgrounds show only their flag's colors, with no extra colors where the colors meet`, "lib/theme-gradient.ts"), // T-263, T-264
   item("fixed", `Analytics Tables: The "Us" tag no longer squeezes the team number onto two lines`, "lib/analytics/game-schema.ts"), // T-271
 ];
 
