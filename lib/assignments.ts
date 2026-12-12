@@ -28,6 +28,7 @@ import { programData, useProgramData } from "@/lib/program/data";
 import type { Difficulty } from "@/lib/difficulty";
 import type { MatchType } from "@/lib/events/types";
 import { eventMatchesToInputs } from "@/lib/scheduler/sources";
+import { slotCounts, withManualSlot, type ManualAssignmentInput } from "@/lib/scheduler/manual";
 import { parseScheduleSlots } from "@/lib/scheduler/parse";
 import type { RotationPattern, ScheduleSlot } from "@/lib/scheduler/types";
 
@@ -267,6 +268,61 @@ export async function swapAssignmentSlot(
         : { create: [], update: [], remove: rows.map((r) => r.id) }
     );
   }
+}
+
+/**
+ * T-333: one match assignment added by hand (match, team, scout, position), for a match the schedule may not have (the schedule cannot be
+ * reached, or is only partly known), as the old CS's "Add assignment" dialog allowed. It replaces the slot at the same match and position and
+ * any slot of the same match and team (`withManualSlot`). A program with a port publishes the current version with the slot added (so its
+ * Undo goes back to before it); the default program writes only the affected `matchAssignments` rows (create, or re-point and tidy duplicates),
+ * keeping the rows as they were for this tab's Undo, like a publish.
+ */
+export async function addAssignmentSlot(
+  teamId: string,
+  eventCode: string,
+  input: ManualAssignmentInput,
+  current: AssignmentVersion | null,
+  knownSlots: readonly ScheduleSlot[],
+  program: ProgramId = DEFAULT_PROGRAM
+): Promise<void> {
+  const actorUid = auth?.currentUser?.uid ?? "";
+  const data = programData(program);
+  if (data) {
+    const slots = withManualSlot(current?.slots ?? [], input);
+    const { counts, fair } = slotCounts(slots);
+    const settings: AssignmentSettings = current?.settings ?? {
+      matchSource: "event",
+      seasonId: null,
+      difficulty: null,
+      rangesText: "",
+      categories: [input.matchType],
+      pattern: "rotate-each-match",
+      intervalSize: null,
+      scoutUids: Object.keys(counts),
+      prioritizedTeams: [],
+      seed: 0,
+    };
+    return data.assignments.publish(teamId, eventCode, { generatedBy: actorUid, generatedAt: new Date().toISOString(), settings, slots, counts, fair, warning: null });
+  }
+  const scope = await loadScope(teamId, eventCode);
+  previousRows.set(docId(teamId, eventCode), scope);
+  const rowsOf = (teamNumber: number) =>
+    scope.match.filter((row) => {
+      const ref = csAssignmentMatchRef(row.data);
+      return ref?.matchType === input.matchType && ref.matchNumber === input.matchNumber && Number(String(row.data.teamNumber ?? "").replace(/[^\d]/g, "")) === teamNumber;
+    });
+  // the robot that held the chosen position before (a different team) gives it up
+  const displaced = knownSlots.find((s) => s.matchType === input.matchType && s.matchNumber === input.matchNumber && s.slot === input.slot && s.teamNumber !== input.teamNumber);
+  const remove = displaced ? rowsOf(displaced.teamNumber).map((r) => r.id) : [];
+  const scoutNames = await fetchMemberNames(teamId);
+  const [row] = slotsToCsRows([{ ...input }], { teamId, eventKey: normalizeEventKey(eventCode), actorUid, now: Date.now(), scoutNames });
+  const existing = rowsOf(input.teamNumber);
+  if (existing.length === 0) {
+    await commitPlan(CS_MATCH_ASSIGNMENTS, { create: [row], update: [], remove });
+    return;
+  }
+  const [first, ...rest] = existing;
+  await commitPlan(CS_MATCH_ASSIGNMENTS, { create: [], update: [{ id: first.id, patch: row }], remove: [...remove, ...rest.map((r) => r.id)] });
 }
 
 /** A manual swap's warnings, computed *before* writing — the UI shows these in a confirm step rather than blocking the edit outright (the prompt says "warn," not "block"). */

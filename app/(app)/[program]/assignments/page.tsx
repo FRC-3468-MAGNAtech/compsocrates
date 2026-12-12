@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarCheck, Shuffle, Undo2 } from "lucide-react";
+import { CalendarCheck, Plus, Shuffle, Undo2 } from "lucide-react";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/input";
@@ -10,6 +10,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { MemberMultiSelect } from "@/components/assignments/member-multiselect";
 import { RandomizeModal } from "@/components/assignments/randomize-modal";
+import { AddAssignmentDialog } from "@/components/assignments/add-assignment-dialog";
+import { slotCounts, withManualSlot, type ManualAssignmentInput } from "@/lib/scheduler/manual";
 import { ScheduleGrid } from "@/components/assignments/schedule-grid";
 import { TeamAssignmentsPanel } from "@/components/assignments/team-assignments-connected";
 import type { TeamAssignKind } from "@/lib/team-assignments/model";
@@ -22,7 +24,7 @@ import { Switch } from "@/components/ui/switch";
 import type { EventInfo } from "@/lib/events/types";
 import { useTeamMembers } from "@/lib/team-members";
 import { useEventAttendance, setEventAttendance } from "@/lib/event-attendance";
-import { publishAssignments, swapAssignmentSlot, undoAssignments, useAssignments, type AssignmentMatchSource, type AssignmentSettings, type AssignmentVersion } from "@/lib/assignments";
+import { addAssignmentSlot, publishAssignments, swapAssignmentSlot, undoAssignments, useAssignments, type AssignmentMatchSource, type AssignmentSettings, type AssignmentVersion } from "@/lib/assignments";
 import { useEventQuery } from "@/lib/events/use-event-query";
 import { getEvents, getMatchesForEvent } from "@/lib/events/actions";
 import { useLibraryMatchesBySeason } from "@/lib/match-library";
@@ -119,6 +121,7 @@ export default function AssignmentsPage() {
   const attendingMembers = useMemo(() => members.filter((m) => effectiveAttendingUids.includes(m.uid)), [members, effectiveAttendingUids]);
 
   const [randomizeOpen, setRandomizeOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [draft, setDraft] = useState<{ settings: AssignmentSettings; result: ScheduleResult } | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [undoing, setUndoing] = useState(false);
@@ -172,6 +175,18 @@ export default function AssignmentsPage() {
   const handleSwap = (matchType: string, matchNumber: number, slot: SlotId, newScoutUid: string | null) => {
     if (!teamId || !eventCode) return;
     void swapAssignmentSlot(teamId, eventCode, matchType as never, matchNumber, slot, newScoutUid, assignments?.current?.slots, program);
+  };
+
+  // T-333: an assignment added by hand goes into the open draft (published with it), else straight into the published schedule
+  const handleAddManual = async (input: ManualAssignmentInput) => {
+    if (!teamId || !eventCode) return;
+    if (draft) {
+      const slots = withManualSlot(draft.result.slots, input);
+      const { counts, fair } = slotCounts(slots);
+      setDraft({ settings: draft.settings, result: { ...draft.result, slots, counts, fair } });
+      return;
+    }
+    await addAssignmentSlot(teamId, eventCode, input, assignments?.current ?? null, assignments?.current?.slots ?? [], program);
   };
 
   const myAssignments = !assignments?.current || !user ? [] : assignments.current.slots.filter((s) => s.scoutUid === user.uid);
@@ -299,9 +314,17 @@ export default function AssignmentsPage() {
           <GlassPanel className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold">Schedule</h2>
-              <Button className="gap-2" onClick={() => setRandomizeOpen(true)} disabled={attendingMembers.length === 0}>
-                <Shuffle className="h-4 w-4" /> Randomize
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {/* T-333: for a schedule that cannot be reached, or is only partly known (not for practice-library matches) */}
+                {matchSource !== "practice" && (
+                  <Button variant="glass" className="gap-2" onClick={() => setAddOpen(true)} disabled={!membersLoaded || members.length === 0} data-testid="add-assignment">
+                    <Plus className="h-4 w-4" /> Add assignment
+                  </Button>
+                )}
+                <Button className="gap-2" onClick={() => setRandomizeOpen(true)} disabled={attendingMembers.length === 0}>
+                  <Shuffle className="h-4 w-4" /> Randomize
+                </Button>
+              </div>
             </div>
 
             <Tabs value={matchSource} onValueChange={(v) => setMatchSource(v as AssignmentMatchSource)}>
@@ -388,6 +411,16 @@ export default function AssignmentsPage() {
 
       {/* Memberships build 2: people who left or were removed (collapsed, active admins only, hidden while the memberships switch is OFF). */}
       {teamId && <PastMembersSection teamId={teamId} />}
+
+      <AddAssignmentDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        members={members}
+        attendingUids={effectiveAttendingUids}
+        scheduled={matchSource === "practice" ? [] : candidateMatches}
+        slots={draft?.result.slots ?? assignments?.current?.slots ?? []}
+        onSave={handleAddManual}
+      />
 
       <RandomizeModal
         open={randomizeOpen}
