@@ -60,6 +60,8 @@ export const ROLE_SOURCES: Record<RoleId, DashboardSource[]> = {
   media: [],
   "judge-awards": [],
   guest: [],
+  // T-268: a Match Scout's dashboard for now.
+  "test-account": ["members", "sessions", "library", "assignments"],
 };
 
 /** The admin strip's flagged-practice-session count reads sessions, so admins always need them. */

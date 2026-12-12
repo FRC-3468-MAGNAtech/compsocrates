@@ -12,7 +12,7 @@ import { PlatformBadge } from "@/components/scout-stats/platform-badge";
 import { getPercentColor } from "@/lib/accuracy/engine";
 import type { ProfileDoc } from "@/lib/profile/model";
 import { headerName } from "@/lib/profile/model";
-import { monthYear, relativeTime } from "@/lib/profile/format";
+import { joinedLabel, relativeTime } from "@/lib/profile/format";
 import { EMPTY_ACHIEVEMENT_CONFIG } from "@/lib/achievements/config";
 import { buildItems, type AchievementItem } from "@/lib/achievements/view";
 import type { CategoryStat, EventEntries, EventTargetProgress, ProfileStats } from "@/lib/profile/stats";
@@ -118,7 +118,7 @@ export function ProfileHeader({
         )}
 
         <div className="flex min-h-5 flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)]">
-          {member.joinedAtMs !== undefined && <span data-testid="profile-joined">Joined {monthYear(member.joinedAtMs)}</span>}
+          {member.joinedAtMs !== undefined && <span data-testid="profile-joined">{joinedLabel(member.joinedAtMs)}</span>}
           {stats === null ? (
             <Shimmer className="h-4 w-32 rounded-md" />
           ) : (

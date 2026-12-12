@@ -4,6 +4,9 @@ import { rosterStamp } from "@/lib/roster-stamp";
 import { DEFAULT_PROGRAM, PROGRAM_IDS, type ProgramId } from "@/config/programs/types";
 import { programPath, sharedProfilesPath } from "@/lib/firebase/paths";
 import { hasIdentityWrites, identityWrites, type IdentityState } from "@/lib/profile/one-name";
+import { plainAvatar } from "@/lib/avatar/model";
+import type { AvatarChoice } from "@/lib/profile/config";
+import { parseAvatar } from "@/lib/profile/model";
 import { flowFail, runFlow, type Actor, type FlowResult } from "@/lib/server/membership-flows";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 
@@ -17,6 +20,7 @@ import { consumeRateLimit } from "@/lib/server/rate-limit";
  */
 
 const OTHER_PROGRAMS = PROGRAM_IDS.filter((p) => p !== DEFAULT_PROGRAM);
+const sameAvatar = (a: AvatarChoice, b: AvatarChoice) => JSON.stringify(plainAvatar(a)) === JSON.stringify(plainAvatar(b));
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
 export type IdentitySyncInput = { uid: string; email?: string | null; newName?: string | null };
@@ -62,6 +66,21 @@ export async function syncIdentity(db: Firestore, input: IdentitySyncInput): Pro
     if (writes.other && s.ref) {
       batch.update(s.ref, { ...writes.other, ...rosterStamp() });
       for (const key of Object.keys(writes.other)) fields.push(`${s.program}.${key}`);
+    }
+  }
+  // T-259: the picture lives on the ONE shared profile, but a profile save mirrors it only onto the current program's user document, which is what the
+  // sidebar and the roster show. Put the profile's choice on every program's user document that exists and differs.
+  if (profile && profile.avatar !== undefined) {
+    const wanted = plainAvatar(parseAvatar(profile.avatar));
+    const docs: { program: ProgramId; ref: typeof rootRef; data: Record<string, unknown> | null }[] = [
+      { program: DEFAULT_PROGRAM, ref: rootRef, data: rootData },
+      ...otherRefs.map((o, i) => ({ program: o.program, ref: o.ref, data: otherSnaps[i].exists ? (otherSnaps[i].data() ?? {}) : null })),
+    ];
+    for (const d of docs) {
+      if (!d.data) continue; // nothing is created
+      if (d.data.avatar !== undefined && sameAvatar(parseAvatar(d.data.avatar), wanted)) continue;
+      batch.update(d.ref, { avatar: wanted, ...rosterStamp() });
+      fields.push(`${d.program}.avatar`);
     }
   }
   if (fields.length === 0) return { changed: false, fields };

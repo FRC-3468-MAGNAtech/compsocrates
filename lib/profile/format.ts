@@ -22,7 +22,14 @@ export function relativeTime(ms: number, now: number = Date.now()): string {
   return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-/** "Mar 2026". */
-export function monthYear(ms: number): string {
-  return new Date(ms).toLocaleDateString(undefined, { month: "short", year: "numeric" });
+/**
+ * T-258: join dates before this moment are not real: they are the day the record was first stamped, not the day the person joined (the owner saw
+ * "Oct 2026" on both programs). Anything on or before October 2026 is shown as "before join dates were recorded".
+ */
+export const JOIN_DATES_RECORDED_FROM_MS = Date.UTC(2026, 10, 1);
+
+/** T-257 / T-258: "Joined Dec 11, 2026", or "Joined before join dates were recorded" for a date before they were recorded. */
+export function joinedLabel(ms: number): string {
+  if (ms < JOIN_DATES_RECORDED_FROM_MS) return "Joined before join dates were recorded";
+  return `Joined ${new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`;
 }

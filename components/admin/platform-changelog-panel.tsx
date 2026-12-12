@@ -11,7 +11,7 @@ import { PROGRAMS } from "@/config/programs";
 import { formatEntryDate, localIsoDate } from "@/lib/changelog";
 import { usePlatformFeed } from "@/lib/platform-changelog/client";
 import { emptyEntryInput, entryToInput, taggedForAll, type EntryInput, type PlatformEntry } from "@/lib/platform-changelog/model";
-import { v2Template } from "@/lib/platform-changelog/template";
+import { v211Template, v2Template } from "@/lib/platform-changelog/template";
 import { cn } from "@/lib/utils";
 
 type EditorState = { key: number; entry: PlatformEntry | null; initial: EntryInput };
@@ -70,6 +70,9 @@ export function PlatformChangelogPanel() {
           {/* Fills the editor only: nothing is saved until the owner presses Save as draft or Publish. */}
           <Button variant="outline" className="min-h-11" onClick={() => openEditor(null, v2Template(localIsoDate(new Date())))} disabled={!loaded || !!error}>
             Start from the v2.1.0 template
+          </Button>
+          <Button variant="outline" className="min-h-11" onClick={() => openEditor(null, v211Template(localIsoDate(new Date())))} disabled={!loaded || !!error}>
+            Start from the v2.1.1 template
           </Button>
           <Button className="min-h-11" onClick={() => openEditor(null)} disabled={!loaded || !!error}>
             <Plus className="h-4 w-4" /> New entry

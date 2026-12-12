@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { GlassPanel } from "@/components/ui/glass-panel";
+import { LoadError } from "@/components/practice/load-error";
 import { ProfileBody } from "@/components/profile/profile-body";
 import { BackLink, ProfileScreen } from "@/components/profile/profile-screen";
 import { ProfileActivitySkeleton, ProfileHeaderSkeleton } from "@/components/profile/profile-sections";
@@ -39,7 +40,7 @@ import { useTeamMembers, type TeamMember } from "@/lib/team-members";
 export function ProfileView({ uid }: { uid: string }) {
   const { user, profile: me } = useAuth();
   const teamId = me?.teamId ?? null;
-  const { members, loaded: membersLoaded } = useTeamMembers(teamId);
+  const { members, loaded: membersLoaded, error: membersError } = useTeamMembers(teamId);
   const state = useProfile(uid, teamId);
   const rosterMember = members.find((m) => m.uid === uid) ?? null;
   // T-055: someone who left or was removed is not on the roster but keeps their profile. A verified admin opens it from the membership snapshot.
@@ -52,6 +53,16 @@ export function ProfileView({ uid }: { uid: string }) {
       <div className="flex flex-col gap-6" data-testid="profile-loading">
         <ProfileHeaderSkeleton />
         <ProfileActivitySkeleton />
+      </div>
+    );
+  }
+
+  // T-260: a roster read that failed (for example the daily read limit) is said as such, never as "We couldn't find that person".
+  if (!member && membersError) {
+    return (
+      <div className="flex flex-col gap-4">
+        <BackLink />
+        <LoadError failure={membersError} />
       </div>
     );
   }

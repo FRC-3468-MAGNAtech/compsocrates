@@ -25,7 +25,9 @@ export type ColumnType =
   | "badge"
   // P27: a sticky-notes cell (joined with " | ", collapsed to one line like Comments) and a photo gallery cell (thumbnails and a count)
   | "notes"
-  | "photos";
+  | "photos"
+  // T-267: an event code, shown as the event's name (the code is what sorts and exports)
+  | "event";
 
 export type AnalyticsColumn = {
   key: string;
@@ -287,7 +289,7 @@ export function buildGameSchema(form: Form): GameSchema {
       type: "team",
       sortable: true,
       sticky: true,
-      width: 90,
+      width: 124, // T-271: a five-digit number and the "Us" tag side by side, each on one line
       getValue: (e) => e.teamNumber,
     },
     {
@@ -412,9 +414,9 @@ export function withEventColumn(schema: GameSchema): GameSchema {
     phase: "Information",
     category: "Information",
     label: "Event",
-    type: "text",
+    type: "event",
     sortable: true,
-    width: 130,
+    width: 200,
     getValue: (e) => e.eventCode,
   };
   const insertAt = schema.columns.findIndex((c) => c.key === "match") + 1;

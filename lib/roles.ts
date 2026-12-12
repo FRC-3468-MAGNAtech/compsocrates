@@ -9,7 +9,8 @@ export type RoleId =
   | "team-mentor"
   | "media"
   | "judge-awards"
-  | "guest";
+  | "guest"
+  | "test-account";
 
 export type Role = {
   id: RoleId;
@@ -39,6 +40,9 @@ export const ROLES: Role[] = [
   { id: "judge-awards", label: "Judge Awards", className: "bg-lime-500/15 text-lime-300 border border-lime-400/30" },
   // T-048: a visitor's practice-only account. It reaches Practice Scouting and the Guest Scout Accuracy page and nothing else (see ROLE_DEFAULT_OPEN_RESTRICTIONS in lib/page-access/pages.ts).
   { id: "guest", label: "Guest Scout", className: "bg-slate-500/15 text-slate-300 border border-slate-400/30" },
+  // T-268 (owner decision 2026-12-11): a label for the team's test accounts, nothing more for now. It has a Match Scout's open pages and no restricted page by
+  // default; its own permissions (full access with data kept out of real analytics) come in a later release.
+  { id: "test-account", label: "Test Account", className: "bg-rose-500/15 text-rose-300 border border-rose-400/30" },
 ];
 
 export const DEFAULT_ROLE_ID: RoleId = "match-scout";

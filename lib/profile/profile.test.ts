@@ -17,7 +17,7 @@ import {
   sanitizePronouns,
   visibilityToSave,
 } from "./model";
-import { monthYear, relativeTime } from "./format";
+import { JOIN_DATES_RECORDED_FROM_MS, joinedLabel, relativeTime } from "./format";
 import { computeProfileStats, eventTargetProgress } from "./stats";
 import { currentStreak, longestStreak, localDayNumber } from "./streak";
 
@@ -165,8 +165,14 @@ describe("display helpers", () => {
     expect(relativeTime(now - 6 * 86_400_000, now)).toBe("6 days ago");
     expect(relativeTime(now - 40 * 86_400_000, now)).toMatch(/2026/);
   });
-  it("month and year", () => {
-    expect(monthYear(Date.UTC(2026, 2, 10, 12))).toMatch(/2026/);
+  it("join date: the whole date, or 'before join dates were recorded' for a date stamped before they were (T-257, T-258)", () => {
+    const label = joinedLabel(Date.UTC(2026, 11, 10, 12));
+    expect(label).toMatch(/^Joined /);
+    expect(label).toMatch(/10/);
+    expect(label).toMatch(/2026/);
+    expect(joinedLabel(Date.UTC(2026, 9, 15, 12))).toBe("Joined before join dates were recorded");
+    expect(joinedLabel(Date.UTC(2025, 2, 1))).toBe("Joined before join dates were recorded");
+    expect(joinedLabel(JOIN_DATES_RECORDED_FROM_MS)).not.toMatch(/before/);
   });
 });
 

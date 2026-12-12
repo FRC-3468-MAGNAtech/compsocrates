@@ -18,6 +18,8 @@ export const ID_PAGE_FALLBACKS: Readonly<Record<string, string | null>> = {
   "/people/[uid]": null,
   "/recap/[eventKey]": "/recap",
   "/recap/shared/[shareId]": "/recap",
+  // T-266: an Admin Panel tab the other program may not have: its overview
+  "/admin/[tab]": "/admin",
 };
 
 function matchesPattern(pattern: string, path: string): boolean {

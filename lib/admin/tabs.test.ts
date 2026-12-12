@@ -12,7 +12,8 @@ describe("a link can open an Admin Panel tab", () => {
     expect(activeAdminTab(["forms", "verify-admins"], "verify-admins")).toBe("verify-admins");
     expect(activeAdminTab(["forms"], "verify-admins")).toBe("forms");
   });
-  it("the Past Team Members hint links to a tab that exists", () => {
-    expect(adminTabFromQuery(new URLSearchParams(VERIFY_ADMINS_HREF.split("?")[1]).get("tab"))).toBe("verify-admins");
+  it("the Past Team Members hint links to a tab page that exists (T-266: /admin/<tab>)", () => {
+    expect(VERIFY_ADMINS_HREF.startsWith("/admin/")).toBe(true);
+    expect(adminTabFromQuery(VERIFY_ADMINS_HREF.slice("/admin/".length))).toBe("verify-admins");
   });
 });

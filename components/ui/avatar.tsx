@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, Cog, Eye, Flame, Leaf, Moon, Rocket, Star, Target, Trophy, Waves, Zap, type LucideIcon } from "lucide-react";
+import { Bot } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { initialsOf } from "@/lib/profile/model";
 import { presetById, type AvatarChoice } from "@/lib/profile/config";
 import { useResolvedAvatar } from "@/lib/avatar/use-avatar";
-
-const PRESET_ICONS: Record<string, LucideIcon> = { bot: Bot, cog: Cog, zap: Zap, rocket: Rocket, target: Target, eye: Eye, trophy: Trophy, star: Star, flame: Flame, leaf: Leaf, waves: Waves, moon: Moon };
+import { AVATAR_ICON_GLYPHS as PRESET_ICONS } from "@/components/ui/avatar-icons";
 
 const SIZE_CLASSES = {
   sm: { box: "h-8 w-8 text-xs", icon: "h-4 w-4", px: 32 },
@@ -68,6 +67,16 @@ export function Avatar({
     const Icon = PRESET_ICONS[preset.icon] ?? Bot;
     return (
       <div className={base} data-avatar={`preset:${preset.id}`} style={{ background: `linear-gradient(135deg, ${preset.from}, ${preset.to})` }}>
+        <Icon className={sizes.icon} aria-hidden />
+      </div>
+    );
+  }
+
+  if (resolved.kind === "custom") {
+    // T-262: the person's own picture: their glyph in their color on their background (data colors, not theme tokens).
+    const Icon = PRESET_ICONS[resolved.icon] ?? Bot;
+    return (
+      <div className={base} data-avatar={`custom:${resolved.icon}`} style={{ background: resolved.background, color: resolved.color }}>
         <Icon className={sizes.icon} aria-hidden />
       </div>
     );

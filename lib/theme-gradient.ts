@@ -6,7 +6,7 @@
 //   radial  for a flag that is not stripes (Intersex): a field with a ring of the second color
 // Every style produces plain hex stops with explicit positions, so it renders the same in every browser.
 
-import { gamutMap, hexToOklch, lchToHex, lerpLch, oklchStops, type HuePath } from "./oklab";
+import { gamutMap, hexToOklab, hexToOklch, labToLch, lchToHex, lerpLch, oklchStops, type HuePath } from "./oklab";
 import { luminance, toHex, parseHex } from "./theme-color";
 
 export type GradientStyle = "smooth" | "banded" | "radial";
@@ -23,6 +23,11 @@ export type PaintOptions = {
   hue?: HuePath;
   /** Intermediate stops per transition. Default 9 (10 steps, inside the 8 to 12 the design asks for). */
   perTransition?: number;
+  /**
+   * banded and radial only. "soft" (default) blends neighbors in OKLCH; "crisp" puts them edge to edge with no blend, so only the flag's own colors
+   * appear (T-263, T-264: a blend between far-apart hues passes through colors the flag does not have, such as green between yellow and blue).
+   */
+  edges?: "soft" | "crisp";
 };
 
 /** Share of a banded stripe that is solid color; the rest is the blend into its neighbors (half on each side). */
@@ -52,7 +57,8 @@ function banded(stops: string[], o: PaintOptions): PaintedGradient {
   const n = stops.length;
   if (n < 2) return smooth(stops, o);
   const w = 100 / n;
-  const edge = (w * (1 - BAND_SOLID)) / 2; // each side of a boundary
+  const crisp = o.edges === "crisp";
+  const edge = crisp ? 0 : (w * (1 - BAND_SOLID)) / 2; // each side of a boundary
   const colors: string[] = [];
   const positions: number[] = [];
   const push = (c: string, p: number) => {
@@ -66,7 +72,7 @@ function banded(stops: string[], o: PaintOptions): PaintedGradient {
     // solid run: from the end of the blend with the previous stripe to the start of the blend with the next
     push(c, i === 0 ? 0 : start + edge);
     push(c, i === n - 1 ? 100 : end - edge);
-    if (i < n - 1) {
+    if (i < n - 1 && !crisp) {
       const mid = blend(c, norm(stops[i + 1]), BAND_BLEND_SAMPLES, o.hue);
       mid.forEach((m, k) => push(m, end - edge + ((k + 1) / (mid.length + 1)) * 2 * edge));
     }
@@ -89,6 +95,11 @@ function radial(stops: string[], o: PaintOptions): PaintedGradient {
     const mid = blend(from, to, o.perTransition ?? 9, o.hue);
     mid.forEach((m, k) => push(m, round2(p0 + ((k + 1) / (mid.length + 1)) * (p1 - p0))));
   };
+  if (o.edges === "crisp") {
+    // The same ring, edge to edge at the middle of where the soft blends sit (26 and 54).
+    for (const [c, p] of [[field, 0], [field, 26], [ring, 26], [ring, 54], [field, 54], [field, 100]] as const) push(c, p);
+    return { colors, positions, shape: "radial" };
+  }
   push(field, 0);
   push(field, 18);
   steps(field, ring, 18, 34);
@@ -98,6 +109,25 @@ function radial(stops: string[], o: PaintOptions): PaintedGradient {
   push(field, 62);
   push(field, 100);
   return { colors, positions, shape: "radial" };
+}
+
+/**
+ * The colors plus `per` samples between each neighbor pair on the straight OKLab line (no trip around the hue wheel), for the button and bar
+ * gradient of a crisp flag: yellow to blue fades through a soft gray-blue instead of a bright green.
+ */
+export function oklabStops(stops: string[], per = 2): string[] {
+  const out: string[] = [];
+  stops.forEach((hex, i) => {
+    out.push(norm(hex));
+    if (i === stops.length - 1) return;
+    const a = hexToOklab(hex);
+    const b = hexToOklab(stops[i + 1]);
+    for (let k = 1; k <= per; k++) {
+      const t = k / (per + 1);
+      out.push(lchToHex(labToLch([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t])));
+    }
+  });
+  return out;
 }
 
 export function paintGradient(stops: string[], style: GradientStyle = "smooth", o: PaintOptions = {}): PaintedGradient {

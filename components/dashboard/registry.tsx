@@ -112,4 +112,8 @@ export const dashboardRegistry: Record<RoleId, DashboardWidget[]> = {
 
   // T-048: a guest account is for practice scouting only.
   guest: [{ id: "guest-practice", title: "Practice Scouting", size: "medium", render: () => <GuestPracticeWidget /> }],
+
+  // T-268: the Test Account role has a Match Scout's dashboard until its own permissions are built.
+  "test-account": [],
 };
+dashboardRegistry["test-account"] = dashboardRegistry["match-scout"];
