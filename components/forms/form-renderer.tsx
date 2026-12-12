@@ -35,6 +35,8 @@ export type FormRendererProps = {
   events: EventInfo[];
   /** The teams at the chosen event (the team pickers' choices). */
   teams: TeamOption[];
+  /** T-327 / T-332: teams that already have an entry of this form at the event (a check in the team picker). */
+  doneTeams?: ReadonlySet<number>;
   /** The team numbers of the chosen alliance in the chosen match, from the schedule (2 in a qualification, up to 3 in the playoffs). Empty until chosen. */
   allianceTeams: number[];
   /** The match picker is the page's (it reuses the practice/qualification/finals picker with the bracket); the renderer places it where the form's match picker sits. */
@@ -65,7 +67,7 @@ const ALLIANCE = {
 } as const;
 
 export function FormRenderer(props: FormRendererProps) {
-  const { form, values, onValuesChange, entry, onEntryChange, events, teams, allianceTeams, renderMatchPicker, errors = {}, photoTarget = null, onPendingPhotos, plan, onPlanChange, disabled, sectionTitle, tintedSections, fieldHints, hideEventPickerIfSingle } = props;
+  const { form, values, onValuesChange, entry, onEntryChange, events, teams, doneTeams, allianceTeams, renderMatchPicker, errors = {}, photoTarget = null, onPendingPhotos, plan, onPlanChange, disabled, sectionTitle, tintedSections, fieldHints, hideEventPickerIfSingle } = props;
 
   const visible = useMemo(() => visibleFieldKeys(form, values), [form, values]);
   // Keys the person has changed themselves: the plan and the schedule never overwrite those.
@@ -208,7 +210,7 @@ export function FormRenderer(props: FormRendererProps) {
         return (
           <div key={field.id} data-field-key={field.key}>
             <FieldLabel htmlFor="form-team" label={field.label} required />
-            <TeamSelect id="form-team" label={field.label} value={entry.teamNumber ?? ""} teams={teams} disabled={disabled} invalid={!!errors.teamNumber} onChange={(t) => onEntryChange({ teamNumber: t === "" ? null : t })} />
+            <TeamSelect id="form-team" label={field.label} value={entry.teamNumber ?? ""} teams={teams} done={doneTeams} disabled={disabled} invalid={!!errors.teamNumber} onChange={(t) => onEntryChange({ teamNumber: t === "" ? null : t })} />
             {errors.teamNumber && <p role="alert" className="mt-1 text-xs font-medium text-red-300">{errors.teamNumber}</p>}
           </div>
         );

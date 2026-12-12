@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,7 @@ export function TeamSelect({
   disabled,
   invalid,
   placeholder = "Choose a team",
+  done,
   onChange,
 }: {
   id: string;
@@ -29,6 +31,8 @@ export function TeamSelect({
   disabled?: boolean;
   invalid?: boolean;
   placeholder?: string;
+  /** T-327 / T-332: the teams that already have an entry of this form at the event; each gets a check, so no team is scouted twice (still pickable: a team can have more than one). */
+  done?: ReadonlySet<number>;
   onChange: (team: number | "") => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -61,6 +65,7 @@ export function TeamSelect({
             <>
               <span className="font-semibold tabular-nums">{value}</span>
               {chosen && <span className="ml-2 text-[var(--muted-foreground)]">{chosen.name}</span>}
+              {done?.has(value) && <DoneMark />}
             </>
           ) : (
             <span className="text-[var(--muted-foreground)]">{placeholder}</span>
@@ -87,10 +92,13 @@ export function TeamSelect({
                     setOpen(false);
                   }}
                   data-team={t.teamNumber}
+                  data-done={done?.has(t.teamNumber) ? "true" : undefined}
+                  aria-label={`${t.teamNumber} ${t.name}${done?.has(t.teamNumber) ? ", done" : ""}`}
                   className={cn("glass-card flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm", t.teamNumber === value && "ring-2 ring-[var(--color-primary)]")}
                 >
                   <span className="w-14 shrink-0 font-semibold tabular-nums">{t.teamNumber}</span>
-                  <span className="min-w-0 truncate text-[var(--muted-foreground)]">{t.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-[var(--muted-foreground)]">{t.name}</span>
+                  {done?.has(t.teamNumber) && <DoneMark />}
                 </button>
               </li>
             ))}
@@ -98,5 +106,14 @@ export function TeamSelect({
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** The "already done" mark (T-327, T-332): a check, as in the old CS, with a word so it is not colour or icon alone. */
+export function DoneMark({ label = "Done" }: { label?: string }) {
+  return (
+    <Badge variant="success" className="ml-auto shrink-0 gap-1" data-testid="done-mark">
+      <Check className="h-3 w-3" aria-hidden /> {label}
+    </Badge>
   );
 }

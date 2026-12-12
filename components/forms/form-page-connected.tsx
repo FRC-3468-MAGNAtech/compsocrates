@@ -4,7 +4,7 @@ import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { ListChecks } from "lucide-react";
 import { FormPageView, type PickedMatch } from "@/components/forms/form-page";
 import { PhotoUploadProvider } from "@/components/forms/photo-upload";
-import { MatchPickerDialog } from "@/components/scout/match-picker-dialog";
+import { MatchPickerDialog, type MatchMark } from "@/components/scout/match-picker-dialog";
 import { FieldLabel } from "@/components/scout/field-inputs";
 import { useSubmissionLockout } from "@/components/forms/submission-lockout";
 import { GameSelect } from "@/components/scout/game-select";
@@ -26,13 +26,33 @@ import type { PlanCandidate } from "@/lib/forms/compare";
 import { useForms } from "@/lib/forms/forms-context";
 import { seasonFormId } from "@/lib/forms/builtin";
 import { useProgram } from "@/lib/program/context";
-import type { EventInfo } from "@/lib/events/types";
+import type { EventInfo, EventMatch, MatchType } from "@/lib/events/types";
+import { alreadyDoneMode, doneMatchKeys, doneTeams as doneTeamsOf, listsOwnMatchesOnly, playsInMatch } from "@/lib/forms/already-done";
+import { useAccountTeamChoice, useIsOurTeam, useOurTeam } from "@/lib/our-team";
 import { withAppTestingChoice } from "@/lib/events/app-testing";
 import { myAssignedTeams, type TeamAssignKind } from "@/lib/team-assignments/model";
 import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 
 /** The match field of these forms: a button that opens the same match picker the Match Scout Form uses (Practice, Qualification, Finals with the bracket). */
-function MatchPickerSlot({ label, event, matchKey, disabled, onPick }: { label: string; event: EventInfo | null; matchKey: string | null; disabled?: boolean; onPick: (m: PickedMatch) => void }) {
+function MatchPickerSlot({
+  label,
+  event,
+  matchKey,
+  disabled,
+  onPick,
+  marks,
+  onlyMatches,
+}: {
+  label: string;
+  event: EventInfo | null;
+  matchKey: string | null;
+  disabled?: boolean;
+  onPick: (m: PickedMatch) => void;
+  /** T-328 / T-330: a check on each match that already has an entry of this form. */
+  marks?: (type: MatchType, matchNumber: number) => MatchMark | null;
+  /** T-329 / T-331: only the account's own teams' matches. */
+  onlyMatches?: { keep: (match: EventMatch) => boolean; note: string };
+}) {
   const [open, setOpen] = useState(false);
   return (
     <div>
@@ -42,7 +62,7 @@ function MatchPickerSlot({ label, event, matchKey, disabled, onPick }: { label: 
           <ListChecks className="h-4 w-4" aria-hidden /> {matchKey ?? "Choose a match"}
         </span>
       </Button>
-      <MatchPickerDialog open={open} onOpenChange={setOpen} activeEvent={event} onSelect={(a) => onPick({ matchKey: formMatchKey(a.type, a.match.matchNumber), matchType: a.type, match: a.match })} />
+      <MatchPickerDialog open={open} onOpenChange={setOpen} activeEvent={event} marks={marks} scoutedLabel="Done" onlyMatches={onlyMatches} onSelect={(a) => onPick({ matchKey: formMatchKey(a.type, a.match.matchNumber), matchType: a.type, match: a.match })} />
     </div>
   );
 }
@@ -82,6 +102,9 @@ function FormPageContent({
   const program = useProgram();
   const teamId = profile?.teamId ?? null;
   const forms = useForms();
+  const ourTeam = useOurTeam();
+  const { teams: accountTeams } = useAccountTeamChoice();
+  const isOurTeam = useIsOurTeam();
   // CS rebuild: the page names the REBUILT form; the non-match forms exist for REBUILT only, so the page resolves to that set
   const formId = seasonFormId(pageFormId);
   const form = forms.latest(formId);
@@ -143,6 +166,15 @@ function FormPageContent({
     return mine.map((teamNumber) => ({ teamNumber, done: done.has(teamNumber) }));
   }, [assignmentKind, assignments.docs, active?.code, user?.uid, own.entries]);
 
+  // T-326 to T-332: the "already done" checks of the old CS, so no team is scouted twice (from the entries already read above: no new reads).
+  // Pit Scout and Team Strategy: a check per team; Match Strategy and Drive Reflection: a check per match, and only the matches the account's own team(s) play in.
+  const doneMode = alreadyDoneMode(form?.formType);
+  const doneTeams = doneMode === "team" ? doneTeamsOf(own.entries) : undefined;
+  const doneMatches = doneMode === "match" ? doneMatchKeys(own.entries) : null;
+  const matchMarks = doneMatches ? (type: MatchType, matchNumber: number): MatchMark | null => (doneMatches.has(formMatchKey(type, matchNumber)) ? "scouted" : null) : undefined;
+  const ownKnown = ourTeam.number !== null || accountTeams.length > 0;
+  const onlyOwnMatches = listsOwnMatchesOnly(form?.formType) && ownKnown ? { keep: (m: EventMatch) => playsInMatch(m, isOurTeam, ownKnown), note: "Only your team's matches are listed." } : undefined;
+
   if (!form || !loaded || !forms.loaded) return <Shimmer className="h-64" />;
   return (
     <PhotoUploadProvider>
@@ -157,6 +189,7 @@ function FormPageContent({
         scoutName={profile?.name ?? ""}
         matches={matches}
         teams={teamOptions}
+        doneTeams={doneTeams}
         planEntries={planEntries}
         onEventChange={setEventCode}
         myUid={user?.uid}
@@ -172,7 +205,7 @@ function FormPageContent({
           if (!teamId || !user || !profile) return Promise.reject(new Error("Not signed in."));
           return editOwnFormEntry({ teamId, uid: user.uid, name: profile.name }, entry, patch, program);
         }}
-        renderMatchPicker={({ field, event, matchKey, disabled, onPick }) => <MatchPickerSlot label={field.label} event={event} matchKey={matchKey} disabled={disabled} onPick={onPick} />}
+        renderMatchPicker={({ field, event, matchKey, disabled, onPick }) => <MatchPickerSlot label={field.label} event={event} matchKey={matchKey} disabled={disabled} onPick={onPick} marks={matchMarks} onlyMatches={onlyOwnMatches} />}
         onSave={(doc) => {
           if (!teamId || !user) return Promise.reject(new Error("Not signed in."));
           // the entry is for the season the page is open on; the shared write path refuses it when the team closed that season
