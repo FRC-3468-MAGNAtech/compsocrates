@@ -2,6 +2,7 @@ import { getStatus, rankWithTies } from "@/lib/accuracy/engine";
 import { formatMatch } from "@/lib/analytics/game-schema";
 import { FLAG_RULES_BY_ID } from "@/lib/analytics/flags";
 import { isRescoutExcluded } from "@/lib/analytics/rescout-flag";
+import { withoutLaterDuplicates } from "@/lib/analytics/duplicates";
 import type { EventAttendance } from "@/lib/event-attendance";
 import type { LibraryMatch } from "@/lib/match-library";
 import type { PracticeSession } from "@/lib/practice-sessions";
@@ -49,7 +50,8 @@ function isRealEventEntry(entry: ScoutEntry): boolean {
  * FIRST API roster lookup is needed to resolve partners.
  */
 export function buildRealEventObservations(entries: ScoutEntry[], eventCode: string | null): RealEventObservation[] {
-  const scoped = entries.filter(
+  // T-349: a later entry of a robot already scouted in the match is set aside (the oldest counts)
+  const scoped = withoutLaterDuplicates(entries).filter(
     (e) =>
       isRealEventEntry(e) &&
       !e.excluded &&

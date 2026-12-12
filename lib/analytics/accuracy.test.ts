@@ -117,9 +117,9 @@ describe("computeAllianceAccuracy", () => {
     expect(computeAllianceAccuracy([100, 200], 150, 0, entries).status).toBe("needs-robots");
   });
 
-  it("uses the most recently submitted entry when a team has duplicates", () => {
-    const older = makeEntry({ teamNumber: 100, submittedAt: "2026-01-01T00:00:00.000Z", score: { auto: 0, teleop: 0, endgame: 0, total: 0 } });
-    const newer = makeEntry({ teamNumber: 100, submittedAt: "2026-01-02T00:00:00.000Z", score: { auto: 75, teleop: 0, endgame: 0, total: 75 } });
+  it("uses the oldest (first) submitted entry when a team has duplicates (T-349)", () => {
+    const older = makeEntry({ teamNumber: 100, submittedAt: "2026-01-01T00:00:00.000Z", score: { auto: 75, teleop: 0, endgame: 0, total: 75 } });
+    const newer = makeEntry({ teamNumber: 100, submittedAt: "2026-01-02T00:00:00.000Z", score: { auto: 0, teleop: 0, endgame: 0, total: 0 } });
     const partner = makeEntry({ teamNumber: 200, score: { auto: 75, teleop: 0, endgame: 0, total: 75 } });
     const result = computeAllianceAccuracy([100, 200], 150, 0, [older, newer, partner]);
     expect(result.value).toBe(1);

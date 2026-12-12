@@ -1,4 +1,5 @@
 import { CURRENT_GAME_ID, PREDICTION } from "@/config/games";
+import { withoutLaterDuplicates } from "@/lib/analytics/duplicates";
 import type { OfficialMatch } from "@/lib/analytics/match-breakdown";
 import { MATCH_TYPE_PREFIX, matchSortValue } from "@/lib/analytics/game-schema";
 import { docsForGame } from "@/lib/analytics/cs-docs";
@@ -50,7 +51,8 @@ export const predictionShapeFor = (gameId: string, programPlugins: ProgramGamePl
  * `programPlugins`: a program with its own games (the default program passes none): an entry belongs when the plugin of its form is the game's.
  */
 export function predictionHistory(entries: readonly ScoutEntry[], gameId: string = CURRENT_GAME_ID, programPlugins: ProgramGamePlugins = []): PredictionHistory {
-  const kept = entries.filter((e) => !e.excluded);
+  // T-349: a robot scouted twice in a match counts once, with its oldest entry
+  const kept = withoutLaterDuplicates(entries).filter((e) => !e.excluded);
   if (programPlugins.length === 0) {
     const { items, skipped } = docsForGame(kept, gameId as GameId);
     return { docs: items.map((i) => i.doc), skipped };

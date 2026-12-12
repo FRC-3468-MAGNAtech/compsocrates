@@ -1,11 +1,13 @@
 import type { EventMatch } from "@/lib/events/types";
 import type { AccuracyResult, ScoutEntry } from "@/lib/scout-entries";
 import { computeAllianceAccuracy as computeAccuracy } from "@/lib/accuracy/engine";
+import { olderFirst } from "@/lib/analytics/duplicates";
 
-function latestEntryForTeam(entries: readonly ScoutEntry[], teamNumber: number): ScoutEntry | null {
+/** T-349 (owner, 2026-12-12): a robot scouted more than once in the match counts with its oldest (first) entry; the later ones are set aside (`lib/analytics/duplicates.ts`). */
+function oldestEntryForTeam(entries: readonly ScoutEntry[], teamNumber: number): ScoutEntry | null {
   const candidates = entries.filter((e) => e.teamNumber === teamNumber && !e.excluded);
   if (candidates.length === 0) return null;
-  return candidates.reduce((latest, e) => (e.submittedAt > latest.submittedAt ? e : latest));
+  return candidates.reduce((oldest, e) => (olderFirst(e, oldest) < 0 ? e : oldest));
 }
 
 /**
@@ -26,7 +28,7 @@ export function computeAllianceAccuracy(
   penaltyPoints: number | null,
   matchEntries: readonly ScoutEntry[]
 ): AccuracyResult {
-  const robotEntries = allianceTeams.map((team) => latestEntryForTeam(matchEntries, team));
+  const robotEntries = allianceTeams.map((team) => oldestEntryForTeam(matchEntries, team));
   if (allianceTeams.length === 0 || robotEntries.some((e) => e === null)) {
     return { status: "needs-robots", value: null, scoutedTotal: null, penaltyPoints: null, officialScore };
   }

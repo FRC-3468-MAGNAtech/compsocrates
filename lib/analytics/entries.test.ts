@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type AccuracyResult, type ScoutEntry } from "@/lib/scout-entries";
 import { DEFAULT_FILTERS, type AnalyticsFilters } from "./filters";
-import { passesAccuracy, selectAnalyticsEntries, toAnalyticsEntry, type SessionAccuracy } from "./entries";
+import { joinEntries, passesAccuracy, selectAnalyticsEntries, toAnalyticsEntry, type SessionAccuracy } from "./entries";
 
 function entry(id: string, overrides: Partial<ScoutEntry> = {}): ScoutEntry {
   return {
@@ -172,5 +172,25 @@ describe("App Testing entries (T-005)", () => {
     expect(pick({ kind: "custom", codes: ["app-testing"] })).toEqual(["test"]);
     expect(pick({ kind: "custom", codes: ["2026lake", "app-testing"] })).toEqual(["real", "test"]);
     expect(pick({ kind: "custom", codes: ["2026lake"] })).toEqual(["real"]);
+  });
+});
+
+describe("later duplicates (T-349 / T-351)", () => {
+  const all = [
+    entry("late", { submittedAt: "2026-01-01T00:09:00.000Z" }),
+    entry("first", { submittedAt: "2026-01-01T00:01:00.000Z" }),
+    entry("other-robot", { teamNumber: 200, submittedAt: "2026-01-01T00:05:00.000Z" }),
+  ];
+  const ids = (list: { id: string }[]) => list.map((e) => e.id).sort();
+
+  it("uses the oldest entry of a robot in a match and leaves the later ones out completely, even where excluded entries are listed", () => {
+    const f = filters({ events: "all" } as Partial<AnalyticsFilters>);
+    const plain = selectAnalyticsEntries({ entries: all, sessionsById: new Map(), filters: f, activeEventCodes: ["EVT1"] }, { includeExcluded: true, applyAccuracy: false });
+    expect(ids(plain.scope)).toEqual(["first", "other-robot"]);
+    expect(ids(plain.used)).toEqual(["first", "other-robot"]);
+    const joined = joinEntries(all, new Map());
+    expect(joined.find((e) => e.id === "late")).toMatchObject({ isExcluded: true, isLaterDuplicate: true });
+    const viaJoin = selectAnalyticsEntries({ entries: all, joined, sessionsById: new Map(), filters: f, activeEventCodes: ["EVT1"] }, { includeExcluded: true, applyAccuracy: false });
+    expect(ids(viaJoin.scope)).toEqual(["first", "other-robot"]);
   });
 });

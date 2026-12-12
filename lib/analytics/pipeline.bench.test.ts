@@ -16,11 +16,12 @@ const ENTRY_COUNT = 5000;
 const EVENT_COUNT = 40;
 const TEAM_COUNT = 200;
 
+// Each robot is scouted once per match (T-349: a later entry of the same robot in the same match is set aside).
 function synthetic(): ScoutEntry[] {
   const out: ScoutEntry[] = [];
   for (let i = 0; i < ENTRY_COUNT; i++) {
     const event = `2026ev${String(i % EVENT_COUNT).padStart(2, "0")}`;
-    out.push(rebuiltEntry(`e${i}`, { event, team: String(100 + (i % TEAM_COUNT)), match: `q${1 + (i % 80)}`, autoFuel: i % 17, teleFuel: i % 41, endFuel: i % 9, status: ["", "parked", "level-1", "level-2", "level-3"][i % 5] }));
+    out.push(rebuiltEntry(`e${i}`, { event, team: String(100 + (i % TEAM_COUNT)), match: `q${1 + Math.floor(i / TEAM_COUNT)}`, autoFuel: i % 17, teleFuel: i % 41, endFuel: i % 9, status: ["", "parked", "level-1", "level-2", "level-3"][i % 5] }));
   }
   return out;
 }
