@@ -44,7 +44,7 @@ import { fieldWithRole } from "@/lib/forms/meta";
 import { visibleFieldKeys } from "@/lib/forms/visibility";
 import { AlliancePointersPanel } from "@/components/scout/alliance-pointers-panel";
 import { allianceOfTeam, pointerField, readPointersPreference, withPointerDetail, withPointerTotal, writePointersPreference } from "@/lib/forms/alliance-pointers";
-import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleNote, applyAllianceRole, hasAllianceRoles } from "@/lib/forms/alliance-role";
+import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleIds, allianceRoleNote, applyAllianceRole, hasAllianceRoles } from "@/lib/forms/alliance-role";
 import { isSystemField, type FormValue, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import type { EventInfo } from "@/lib/events/types";
@@ -127,6 +127,8 @@ export type ScoutFormProps = {
    * role out from them); a practice screen that has no match picker passes it (`null`: no role, every field shown).
    */
   allianceRole?: string | null;
+  /** T-336: the role an assignment gives the scout for this match and robot (set by hand on Assignments); it wins over the worked-out role. */
+  assignedRoleFor?: (match: AssignedMatch | null, teamNumber: number | null) => string | null;
 };
 
 const FLAG_SECTION_NOTE = "These don't affect score but are saved with the submission.";
@@ -407,6 +409,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     matchPickerMarks,
     subInControl,
     allianceRole: allianceRoleProp,
+    assignedRoleFor,
   },
   ref
 ) {
@@ -423,11 +426,13 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   const role = useMemo(() => {
     if (!splitsRoles) return null;
     if (allianceRoleProp !== undefined) return allianceRoleProp;
+    const assigned = assignedRoleFor?.(assignedMatch, teamNumber) ?? null;
+    if (assigned && allianceRoleIds(schema).includes(assigned)) return assigned;
     if (!assignedMatch || teamNumber === null) return null;
     const m = assignedMatch.match;
     const alliance = m.redTeams.includes(teamNumber) ? "red" : m.blueTeams.includes(teamNumber) ? "blue" : null;
     return allianceRoleFor(schema, { eventKey: activeEvent?.code ?? m.id, matchType: assignedMatch.type, matchNumber: m.matchNumber, alliance, teams: alliance === "red" ? m.redTeams : m.blueTeams, teamNumber });
-  }, [splitsRoles, allianceRoleProp, assignedMatch, teamNumber, schema, activeEvent?.code]);
+  }, [splitsRoles, allianceRoleProp, assignedRoleFor, assignedMatch, teamNumber, schema, activeEvent?.code]);
   // keep the values in step with the role (a new match, a restored draft, a reset): the other role's fields are absent, not 0
   const storedRole = typeof rawValues[ALLIANCE_ROLE_KEY] === "string" ? (rawValues[ALLIANCE_ROLE_KEY] as string) : null;
   useEffect(() => {

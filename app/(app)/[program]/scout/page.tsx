@@ -146,6 +146,9 @@ function MatchScoutFormContent() {
     if (entries.some((e) => e.source === "event" && e.eventCode === eventCode && e.matchType === type && e.matchNumber === matchNumber)) return "scouted";
     return allSlots.some((s) => s.scoutUid === uid && s.matchType === type && s.matchNumber === matchNumber) ? "assigned" : null;
   };
+  // T-336: the role an assignment of mine gives me for this match and robot (set by hand on Assignments)
+  const assignedRole = (match: AssignedMatch | null, teamNumber: number | null): string | null =>
+    match && teamNumber !== null && uid ? (allSlots.find((s) => s.scoutUid === uid && s.matchType === match.type && s.matchNumber === match.match.matchNumber && s.teamNumber === teamNumber)?.role ?? null) : null;
   const myTeam = (match: AssignedMatch) => (uid ? myTeamFor(allSlots, claims, uid, match.type, match.match.matchNumber) : null);
   // slots still to hand over: mine, not scouted yet
   const handOverable = uid && eventCode ? allSlots.filter((s) => s.scoutUid === uid && !scoutedTeamsFor(entries.filter((e) => e.uid === uid), eventCode, s.matchType, s.matchNumber).has(s.teamNumber)) : [];
@@ -272,6 +275,7 @@ function MatchScoutFormContent() {
         lockout={lockout}
         teamMarks={marksFor}
         myTeamFor={myTeam}
+        assignedRoleFor={assignedRole}
         matchPickerMarks={matchMarkFor}
         pit={pit}
         subInControl={

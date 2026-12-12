@@ -1,56 +1,64 @@
 /**
- * T-333: one match assignment added by hand (match, team number, scout, position), as the old CS's "Add assignment" dialog allowed
- * (git tag `live-before-v2`): it works when the event's match schedule cannot be reached, or is only partly known. Pure; the page
- * writes the result through `addAssignmentSlot` (lib/assignments.ts).
+ * T-333 / T-334 / T-336: a match's assignments set by hand, the whole match at once (every position's team, scout and, for a game that splits
+ * alliance objectives, the scout's role), as the old CS allowed (git tag `live-before-v2`). It works when the event's match schedule cannot be
+ * reached, or is only partly known. Pure; the page writes the result through `saveMatchAssignments` (lib/assignments.ts).
  */
-import { SLOT_IDS, type ScheduleSlot, type SlotId } from "@/lib/scheduler/types";
 import type { MatchType } from "@/lib/events/types";
+import type { ScheduleSlot, SlotId } from "@/lib/scheduler/types";
 
-export type ManualAssignmentInput = {
-  matchType: MatchType;
-  matchNumber: number;
-  teamNumber: number;
-  scoutUid: string;
-  slot: SlotId;
-};
+/** One position of the match as the dialog edits it. A row with a team and a scout becomes an assignment; anything less is left out. */
+export type ManualRow = { slot: SlotId; teamNumber: number | null; scoutUid: string | null; role: string | null };
 
-/** A problem with the typed values, or null when they can be saved. */
-export function manualAssignmentProblem(input: { matchNumber: number | null; teamNumber: number | null; scoutUid: string | null }): string | null {
+export type ManualMatchInput = { matchType: MatchType; matchNumber: number; rows: ManualRow[] };
+
+const label = (slot: string) => `${slot.startsWith("red") ? "Red" : "Blue"} ${slot.replace(/^\D+/, "")}`;
+
+/** A problem with the typed values, or null when they can be saved. Saving a match with no robot filled in clears its assignments. */
+export function manualMatchProblem(input: { matchNumber: number | null; rows: readonly ManualRow[] }): string | null {
   if (!input.matchNumber || !Number.isInteger(input.matchNumber) || input.matchNumber <= 0) return "Enter the match number.";
-  if (!input.teamNumber || !Number.isInteger(input.teamNumber) || input.teamNumber <= 0) return "Enter the team number.";
-  if (!input.scoutUid) return "Choose who scouts it.";
+  const seen = new Set<number>();
+  for (const r of input.rows) {
+    if (r.scoutUid && !r.teamNumber) return `${label(r.slot)}: enter the team number.`;
+    if (r.teamNumber) {
+      if (seen.has(r.teamNumber)) return `Team ${r.teamNumber} is in two positions.`;
+      seen.add(r.teamNumber);
+    }
+  }
   return null;
 }
 
-/**
- * The position to start the dialog on: the team's own position when the schedule knows the match, else the first position of that
- * match nobody holds yet (else the first position).
- */
-export function suggestedSlot(
-  slots: readonly ScheduleSlot[],
-  matchType: MatchType,
-  matchNumber: number,
-  teamNumber: number | null,
-  schedule: { red: readonly number[]; blue: readonly number[] } | null
-): SlotId {
-  if (schedule && teamNumber) {
-    const red = schedule.red.indexOf(teamNumber);
-    if (red >= 0 && red < SLOT_IDS.length / 2) return `red${red + 1}` as SlotId;
-    const blue = schedule.blue.indexOf(teamNumber);
-    if (blue >= 0 && blue < SLOT_IDS.length / 2) return `blue${blue + 1}` as SlotId;
-  }
-  const taken = new Set(slots.filter((s) => s.matchType === matchType && s.matchNumber === matchNumber).map((s) => s.slot));
-  return SLOT_IDS.find((id) => !taken.has(id)) ?? SLOT_IDS[0];
+/** The match's slots the rows make: one per row with both a team and a scout (the role only when set). */
+export function manualMatchSlots(input: ManualMatchInput): ScheduleSlot[] {
+  return input.rows
+    .filter((r) => r.teamNumber && r.scoutUid)
+    .map((r) => ({ matchType: input.matchType, matchNumber: input.matchNumber, slot: r.slot, teamNumber: r.teamNumber!, scoutUid: r.scoutUid, ...(r.role ? { role: r.role } : {}) }));
+}
+
+/** The slots with this match's assignments replaced by the rows' (other matches untouched). Saving the same rows twice changes nothing. */
+export function withManualMatch(slots: readonly ScheduleSlot[], input: ManualMatchInput): ScheduleSlot[] {
+  const other = slots.filter((s) => !(s.matchType === input.matchType && s.matchNumber === input.matchNumber));
+  return [...other, ...manualMatchSlots(input)];
 }
 
 /**
- * The slots with the manual one added. It replaces the slot at the same match and position, and any slot of the same match and team
- * (one scout per robot per match), so saving the same assignment twice changes nothing.
+ * The rows to start the dialog with for a match: what is assigned already (team, scout, role), else the schedule's team for that position, else empty.
+ * `slotIds` are the program's positions (two per alliance on a two-robot program).
  */
-export function withManualSlot(slots: readonly ScheduleSlot[], input: ManualAssignmentInput): ScheduleSlot[] {
-  const sameMatch = (s: ScheduleSlot) => s.matchType === input.matchType && s.matchNumber === input.matchNumber;
-  const kept = slots.filter((s) => !(sameMatch(s) && (s.slot === input.slot || s.teamNumber === input.teamNumber)));
-  return [...kept, { matchType: input.matchType, matchNumber: input.matchNumber, slot: input.slot, teamNumber: input.teamNumber, scoutUid: input.scoutUid }];
+export function manualRowsFor(
+  slots: readonly ScheduleSlot[],
+  matchType: MatchType,
+  matchNumber: number | null,
+  schedule: { red: readonly number[]; blue: readonly number[] } | null,
+  slotIds: readonly SlotId[]
+): ManualRow[] {
+  const assigned = matchNumber ? slots.filter((s) => s.matchType === matchType && s.matchNumber === matchNumber) : [];
+  return slotIds.map((slot) => {
+    const have = assigned.find((s) => s.slot === slot);
+    if (have) return { slot, teamNumber: have.teamNumber, scoutUid: have.scoutUid, role: have.role ?? null };
+    const side = slot.startsWith("red") ? schedule?.red : schedule?.blue;
+    const team = side?.[Number(slot.replace(/^\D+/, "")) - 1] ?? null;
+    return { slot, teamNumber: team, scoutUid: null, role: null };
+  });
 }
 
 /** Assigned-slot count per scout, and whether the counts are within one of each other (the version's summary fields). */

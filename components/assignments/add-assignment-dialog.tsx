@@ -5,12 +5,13 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { slotLabel } from "@/config/alliance";
+import { slotAlliance, slotLabel } from "@/config/alliance";
 import { personName } from "@/lib/people/display-name";
 import type { MatchType } from "@/lib/events/types";
 import type { TeamMember } from "@/lib/team-members";
-import { manualAssignmentProblem, suggestedSlot, type ManualAssignmentInput } from "@/lib/scheduler/manual";
-import { SLOT_IDS, type MatchInput, type ScheduleSlot, type SlotId } from "@/lib/scheduler/types";
+import { manualMatchProblem, manualRowsFor, type ManualMatchInput, type ManualRow } from "@/lib/scheduler/manual";
+import type { MatchInput, ScheduleSlot, SlotId } from "@/lib/scheduler/types";
+import { cn } from "@/lib/utils";
 
 const MATCH_TYPES: { value: MatchType; label: string }[] = [
   { value: "Practice", label: "Practice" },
@@ -18,15 +19,18 @@ const MATCH_TYPES: { value: MatchType; label: string }[] = [
   { value: "Playoff", label: "Finals" },
 ];
 
+const NONE = "__none";
+
 const digits = (raw: string): number | null => {
   const n = Number(raw.replace(/[^\d]/g, ""));
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
 /**
- * T-333: add one match assignment by hand (as the old CS's "Add assignment" dialog): the match type and number, the team number, the scout
- * and the position. Works for a match the schedule does not have (the schedule cannot be reached, or is only partly known): when the
- * schedule does have the match, its teams are offered and the team's own position is chosen for you.
+ * T-333 / T-334 / T-335 / T-336: set a whole match's assignments by hand (as the old CS allowed): the match type and number, then for each of the
+ * program's positions (two per alliance on a two-robot program) the team number, the scout and, for a game that splits alliance objectives, the scout's role. Works for a
+ * match the schedule does not have (the schedule cannot be reached, or is only partly known); when the schedule has the match its teams are filled in,
+ * and a match already assigned opens with its assignments.
  */
 export function AddAssignmentDialog({
   open,
@@ -35,6 +39,8 @@ export function AddAssignmentDialog({
   attendingUids,
   scheduled,
   slots,
+  slotIds,
+  roles,
   onSave,
 }: {
   open: boolean;
@@ -44,37 +50,42 @@ export function AddAssignmentDialog({
   attendingUids: readonly string[];
   /** The schedule's matches as far as they could be loaded (may be empty). */
   scheduled: readonly MatchInput[];
-  /** The slots on screen (the draft or the published schedule), for the first free position. */
+  /** The slots on screen (the draft or the published schedule): a match already assigned opens with them. */
   slots: readonly ScheduleSlot[];
-  onSave: (input: ManualAssignmentInput) => Promise<void>;
+  /** The program's positions, red first (a two-robot program: red1, red2, blue1, blue2). */
+  slotIds: readonly SlotId[];
+  /** The roles the event's form splits alliance objectives into (empty: no role column). */
+  roles: readonly { id: string; label: string }[];
+  onSave: (input: ManualMatchInput) => Promise<void>;
 }) {
   const [matchType, setMatchType] = useState<MatchType>("Qualification");
   const [matchText, setMatchText] = useState("");
-  const [teamText, setTeamText] = useState("");
-  const [scoutUid, setScoutUid] = useState<string>("");
-  const [slotPick, setSlotPick] = useState<SlotId | null>(null);
+  const [edited, setEdited] = useState<{ key: string; rows: ManualRow[] } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
 
   const matchNumber = digits(matchText);
-  const teamNumber = digits(teamText);
+  const key = `${matchType}|${matchNumber ?? ""}`;
   const known = matchNumber ? (scheduled.find((m) => m.matchType === matchType && m.matchNumber === matchNumber) ?? null) : null;
-  const knownTeams = known ? [...(known.red ?? []), ...(known.blue ?? [])] : [];
   const schedule = known ? { red: known.red ?? [], blue: known.blue ?? [] } : null;
-  // the position follows the team until it is picked by hand
-  const slot: SlotId = slotPick ?? suggestedSlot(slots, matchType, matchNumber ?? 0, teamNumber, schedule);
+  const rows = edited?.key === key ? edited.rows : manualRowsFor(slots, matchType, matchNumber, schedule, slotIds);
+  const setRow = (slot: SlotId, patch: Partial<ManualRow>) => {
+    setSaved(null);
+    setEdited({ key, rows: rows.map((r) => (r.slot === slot ? { ...r, ...patch } : r)) });
+  };
   const ordered = [...members].sort((a, b) => Number(attendingUids.includes(b.uid)) - Number(attendingUids.includes(a.uid)) || a.name.localeCompare(b.name));
+  const roleLabel = (id: string | null) => (id ? (roles.find((r) => r.id === id)?.label ?? id) : "Auto");
 
   const reset = () => {
     setMatchText("");
-    setTeamText("");
-    setScoutUid("");
-    setSlotPick(null);
+    setEdited(null);
     setError(null);
+    setSaved(null);
   };
 
   const save = async () => {
-    const problem = manualAssignmentProblem({ matchNumber, teamNumber, scoutUid: scoutUid || null });
+    const problem = manualMatchProblem({ matchNumber, rows });
     if (problem) {
       setError(problem);
       return;
@@ -82,13 +93,13 @@ export function AddAssignmentDialog({
     setSaving(true);
     setError(null);
     try {
-      await onSave({ matchType, matchNumber: matchNumber!, teamNumber: teamNumber!, scoutUid, slot });
-      // keep the match type and scout for the next one: several are usually added in a row
-      setTeamText("");
-      setSlotPick(null);
+      await onSave({ matchType, matchNumber: matchNumber!, rows });
+      // ready for the next match: the match type stays, the number and rows clear
+      setSaved(`${MATCH_TYPES.find((t) => t.value === matchType)?.label} ${matchNumber} saved.`);
       setMatchText("");
+      setEdited(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save the assignment.");
+      setError(e instanceof Error ? e.message : "Couldn't save the assignments.");
     } finally {
       setSaving(false);
     }
@@ -102,14 +113,22 @@ export function AddAssignmentDialog({
         if (!next) reset();
       }}
     >
-      <DialogContent className="max-h-[85dvh] w-[min(95vw,520px)] overflow-y-auto">
-        <DialogTitle>Add assignment</DialogTitle>
-        <DialogDescription>For a match the schedule doesn&apos;t show yet: type the match and team number. It is saved and shown to the scout straight away (with an unpublished draft open, it goes into the draft).</DialogDescription>
+      <DialogContent className="max-h-[85dvh] w-[min(95vw,640px)] overflow-y-auto">
+        <DialogTitle>Assign a match</DialogTitle>
+        <DialogDescription>
+          For a match the schedule doesn&apos;t show yet: type the match, then each robot&apos;s team number and scout. Saved and shown to the scouts straight away (with an unpublished draft open, it goes into the draft).
+        </DialogDescription>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div>
             <Label htmlFor="manual-match-type">Match type</Label>
-            <Select value={matchType} onValueChange={(v) => { setMatchType(v as MatchType); setSlotPick(null); }}>
+            <Select
+              value={matchType}
+              onValueChange={(v) => {
+                setMatchType(v as MatchType);
+                setSaved(null);
+              }}
+            >
               <SelectTrigger id="manual-match-type">
                 <SelectValue>{MATCH_TYPES.find((t) => t.value === matchType)?.label}</SelectValue>
               </SelectTrigger>
@@ -124,58 +143,87 @@ export function AddAssignmentDialog({
           </div>
           <div>
             <Label htmlFor="manual-match-number">Match number</Label>
-            <Input id="manual-match-number" inputMode="numeric" value={matchText} onChange={(e) => { setMatchText(e.target.value); setSlotPick(null); }} placeholder="e.g. 12" data-testid="manual-match-number" />
-          </div>
-          <div className="col-span-2">
-            <Label htmlFor="manual-team-number">Team number</Label>
-            <Input id="manual-team-number" inputMode="numeric" value={teamText} onChange={(e) => { setTeamText(e.target.value); setSlotPick(null); }} placeholder="e.g. 3468" data-testid="manual-team-number" />
-            {knownTeams.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Teams in this match">
-                {knownTeams.map((t) => (
-                  <Button key={t} type="button" size="sm" variant={t === teamNumber ? "primary" : "glass"} className="min-h-11" onClick={() => { setTeamText(String(t)); setSlotPick(null); }}>
-                    {t}
-                  </Button>
-                ))}
-              </div>
-            )}
-            {matchNumber && !known && <p className="mt-1 text-xs text-[var(--muted-foreground)]">This match isn&apos;t in the schedule; the team number you type is used as is.</p>}
-          </div>
-          <div>
-            <Label htmlFor="manual-scout">Scout</Label>
-            <Select value={scoutUid} onValueChange={setScoutUid}>
-              <SelectTrigger id="manual-scout" data-testid="manual-scout">
-                <SelectValue placeholder="Choose a scout">{scoutUid ? personName(scoutUid, members) : undefined}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {ordered.map((m) => (
-                  <SelectItem key={m.uid} value={m.uid}>
-                    {m.name}
-                    {attendingUids.includes(m.uid) ? "" : " (not attending)"}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label htmlFor="manual-slot">Position</Label>
-            <Select value={slot} onValueChange={(v) => setSlotPick(v as SlotId)}>
-              <SelectTrigger id="manual-slot">
-                <SelectValue>{slotLabel(slot)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {SLOT_IDS.map((id) => (
-                  <SelectItem key={id} value={id}>
-                    {slotLabel(id)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Input
+              id="manual-match-number"
+              inputMode="numeric"
+              value={matchText}
+              onChange={(e) => {
+                setMatchText(e.target.value);
+                setSaved(null);
+                setError(null);
+              }}
+              placeholder="e.g. 12"
+              data-testid="manual-match-number"
+            />
           </div>
         </div>
+        {matchNumber && <p className="mt-1 text-xs text-[var(--muted-foreground)]">{known ? "Teams filled in from the schedule; change any that are wrong." : `This match isn't in the schedule: type each team number${roles.length > 0 ? " and pick each scout's role (the form can't split roles without the schedule)" : ""}.`}</p>}
+
+        <div className="mt-4 flex flex-col gap-2" data-testid="manual-rows">
+          {rows.map((r) => {
+            const side = slotAlliance(r.slot);
+            return (
+              <div key={r.slot} className={cn("flex flex-wrap items-end gap-2 rounded-2xl border p-2.5", side === "red" ? "border-red-400/40 bg-red-500/10" : "border-blue-400/40 bg-blue-500/10")} data-slot={r.slot}>
+                <div className={cn("w-14 shrink-0 pb-3 text-sm font-semibold", side === "red" ? "text-red-300" : "text-blue-300")}>{slotLabel(r.slot)}</div>
+                <div className="w-24 shrink-0">
+                  <Label htmlFor={`manual-team-${r.slot}`} className="text-xs">
+                    Team
+                  </Label>
+                  <Input id={`manual-team-${r.slot}`} inputMode="numeric" value={r.teamNumber ?? ""} onChange={(e) => setRow(r.slot, { teamNumber: digits(e.target.value) })} placeholder="#" />
+                </div>
+                <div className="min-w-40 flex-1">
+                  <Label htmlFor={`manual-scout-${r.slot}`} className="text-xs">
+                    Scout
+                  </Label>
+                  <Select value={r.scoutUid ?? NONE} onValueChange={(v) => setRow(r.slot, { scoutUid: v === NONE ? null : v })}>
+                    <SelectTrigger id={`manual-scout-${r.slot}`}>
+                      <SelectValue>{r.scoutUid ? personName(r.scoutUid, members) : "Nobody"}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>Nobody</SelectItem>
+                      {ordered.map((m) => (
+                        <SelectItem key={m.uid} value={m.uid}>
+                          {m.name}
+                          {attendingUids.includes(m.uid) ? "" : " (not attending)"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {roles.length > 0 && (
+                  <div className="w-36 shrink-0">
+                    <Label htmlFor={`manual-role-${r.slot}`} className="text-xs">
+                      Role
+                    </Label>
+                    <Select value={r.role ?? NONE} onValueChange={(v) => setRow(r.slot, { role: v === NONE ? null : v })}>
+                      <SelectTrigger id={`manual-role-${r.slot}`}>
+                        <SelectValue>{roleLabel(r.role)}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Auto</SelectItem>
+                        {roles.map((role) => (
+                          <SelectItem key={role.id} value={role.id}>
+                            {role.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {roles.length > 0 && <p className="mt-2 text-xs text-[var(--muted-foreground)]">Role: what the scout records for the alliance. Auto lets the form split it between the alliance&apos;s two scouts.</p>}
 
         {error && (
           <p role="alert" className="mt-3 text-sm font-medium text-red-300">
             {error}
+          </p>
+        )}
+        {saved && !error && (
+          <p role="status" className="mt-3 text-sm font-medium text-emerald-300">
+            {saved}
           </p>
         )}
 
@@ -184,7 +232,7 @@ export function AddAssignmentDialog({
             Done
           </Button>
           <Button onClick={() => void save()} disabled={saving} data-testid="manual-save">
-            {saving ? "Saving…" : "Add assignment"}
+            {saving ? "Saving…" : "Save match"}
           </Button>
         </div>
       </DialogContent>
