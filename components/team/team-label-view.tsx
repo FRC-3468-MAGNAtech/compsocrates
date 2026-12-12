@@ -16,7 +16,8 @@ export function TeamLabelView({ label, className, nameLines = 2 }: { label: Team
   }
   return (
     <span className={cn("block min-w-0", className)} data-testid="team-label">
-      <span className="block break-words text-sm font-bold leading-tight" data-testid="team-label-number">
+      {/* A team number never wraps mid-number; only a name standing in for a missing number may. */}
+      <span className={cn("block text-sm font-bold leading-tight", label.number !== null ? "whitespace-nowrap" : "break-words")} data-testid="team-label-number">
         {label.number ?? label.name}
       </span>
       {label.number !== null && label.name && (

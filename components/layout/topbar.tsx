@@ -12,14 +12,15 @@ import { BRAND } from "@/config/brand";
 export function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
   return (
     <div data-topbar className="glass-panel sticky top-[max(0.75rem,env(safe-area-inset-top))] z-[var(--z-topbar)] mb-4 flex items-center justify-between gap-3 p-3 lg:hidden">
-      <Link href="/dashboard" className="flex items-center gap-2">
+      {/* The product name shows from tablet width up only: on a phone it squeezed the team switcher until its number stacked one digit per line (Bug 8). */}
+      <Link href="/dashboard" className="flex shrink-0 items-center gap-2" aria-label={BRAND.name}>
         <span
           className="flex h-8 w-8 items-center justify-center rounded-lg"
           style={{ background: "var(--theme-gradient)" }}
         >
           <Trophy className="h-4 w-4 text-[var(--color-primary-foreground)]" />
         </span>
-        <span className="hidden text-sm font-semibold min-[420px]:inline">{BRAND.name}</span>
+        <span className="hidden text-sm font-semibold sm:inline">{BRAND.name}</span>
       </Link>
       <div className="flex min-w-0 items-center gap-2">
         {/* T-294 / T-299: no connection chip and no program chip here any more; a phone is too narrow for them (the menu button was pushed
