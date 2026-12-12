@@ -351,6 +351,7 @@ export function ScoutingWorkspace({ video, videoNote, form, actions, notice, com
   const formPanel = (overlay?: ReactNode) => (
     // `@container`: the action bar tightens its padding in a narrow form column (below 400px: Cancel + "Next Robot (1/2)" need about 375px at the normal padding,
     // and the column can be as narrow as FORM_MIN_PX = 320px), so no button ever reaches past the bar or the screen (T-064).
+    // Below 520px (a phone, T-313) the bar is also shorter: less padding and 44px buttons; the screens drop button words there with `@max-[519px]:`.
     <div data-testid="workspace-form-panel" className="@container flex h-full min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <div data-testid="workspace-form-scroll" className="h-full overflow-y-auto overscroll-contain pb-2 pr-1">
@@ -359,7 +360,7 @@ export function ScoutingWorkspace({ video, videoNote, form, actions, notice, com
         {overlay}
       </div>
       {notice}
-      <div data-testid="workspace-actions" className="glass-strong mt-2 flex shrink-0 items-center justify-between gap-3 rounded-full px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl @max-[399px]:gap-2 @max-[399px]:px-3 @max-[399px]:[&>button]:shrink @max-[399px]:[&>button]:px-3.5 [&>:only-child]:ml-auto">
+      <div data-testid="workspace-actions" className="glass-strong mt-2 flex shrink-0 items-center justify-between gap-3 rounded-full px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl @max-[519px]:py-1.5 @max-[519px]:pb-[max(0.375rem,env(safe-area-inset-bottom))] @max-[519px]:pl-1.5 @max-[519px]:[&>button]:h-11 @max-[399px]:gap-2 @max-[399px]:px-3 @max-[399px]:[&>button]:shrink @max-[399px]:[&>button]:px-3.5 [&>:only-child]:ml-auto">
         {actions}
       </div>
     </div>
@@ -404,11 +405,12 @@ export function ScoutingWorkspace({ video, videoNote, form, actions, notice, com
         )}
         <div className="relative flex min-h-0 flex-1 flex-col gap-2">
           {hasVideo && (
-            <div className="flex shrink-0 items-center gap-1">
+            // A thin strip (Bug 8): 32px controls, no filled circles; each keeps a 44px touch area through an invisible ::after.
+            <div data-testid="workspace-phone-toolbar" className="-my-1 flex h-8 shrink-0 items-center gap-1.5">
               {hasComments && (
-                <button type="button" data-testid="comments-tab" aria-expanded={commentsOpen} aria-label={commentsOpen ? "Close comments" : "Open comments"} onClick={() => (commentsOpen ? setCommentsOpen(false) : openComments())} className="relative flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.08]">
-                  <MessageSquareText className="h-5 w-5" />
-                  {commentsDot && <span data-testid="comments-dot" className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-[var(--color-primary)] ring-2 ring-[var(--background)]" aria-label="Has comments" />}
+                <button type="button" data-testid="comments-tab" aria-expanded={commentsOpen} aria-label={commentsOpen ? "Close comments" : "Open comments"} onClick={() => (commentsOpen ? setCommentsOpen(false) : openComments())} className="relative flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted-foreground)] after:absolute after:-inset-1.5 hover:bg-white/10 hover:text-[var(--foreground)]">
+                  <MessageSquareText className="h-4 w-4" />
+                  {commentsDot && <span data-testid="comments-dot" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--color-primary)] ring-2 ring-[var(--background)]" aria-label="Has comments" />}
                 </button>
               )}
               <div
@@ -427,12 +429,12 @@ export function ScoutingWorkspace({ video, videoNote, form, actions, notice, com
                 onPointerCancel={onHandleUp}
                 onKeyDown={onHandleKey}
                 onDoubleClick={() => setPhoneSplit(SPLIT_DEFAULT)}
-                className={cn("group flex h-11 flex-1 cursor-row-resize touch-none items-center justify-center rounded-full outline-none hover:bg-white/10 focus-visible:bg-white/10", dragSplit !== null && "bg-white/10 shadow-[0_0_18px_2px_rgba(var(--glow),0.45)]", mini && "cursor-default")}
+                className={cn("group relative flex h-8 flex-1 cursor-row-resize after:absolute after:inset-x-0 after:-inset-y-1.5 touch-none items-center justify-center rounded-full outline-none hover:bg-white/10 focus-visible:bg-white/10", dragSplit !== null && "bg-white/10 shadow-[0_0_18px_2px_rgba(var(--glow),0.45)]", mini && "cursor-default")}
               >
-                <GripHorizontal className="h-5 w-5 text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]" />
+                <GripHorizontal className="h-4 w-4 text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]" />
               </div>
-              <button type="button" data-testid="workspace-mini" aria-pressed={mini} aria-label={mini ? "Expand video" : "Shrink video to a mini player"} onClick={() => setMini((v) => !v)} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.08]">
-                {mini ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
+              <button type="button" data-testid="workspace-mini" aria-pressed={mini} aria-label={mini ? "Expand video" : "Shrink video to a mini player"} onClick={() => setMini((v) => !v)} className="relative flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted-foreground)] after:absolute after:-inset-1.5 hover:bg-white/10 hover:text-[var(--foreground)]">
+                {mini ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
               </button>
             </div>
           )}

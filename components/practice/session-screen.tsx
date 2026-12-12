@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Play, Send, X } from "lucide-react";
+import { CheckCircle2, Info, Play, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -74,6 +74,7 @@ export function SessionScreen({
   const [breakMenuOpen, setBreakMenuOpen] = useState(false);
   const [pendingRobot, setPendingRobot] = useState<PendingRobot | null>(null);
   const [changeMatchConfirmOpen, setChangeMatchConfirmOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [validationError, setValidationError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -251,23 +252,46 @@ export function SessionScreen({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <ChipSummary seasonName={seasonName} mode={session.mode} difficulty={session.difficulty} />
+      {/* T-313: on a phone this is one short line (match, alliance, robot); the breadcrumb, session code and Change Match sit behind the info button. */}
+      <div className="flex flex-wrap items-center justify-between gap-3 max-sm:flex-nowrap max-sm:gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:flex-nowrap">
+          <ChipSummary seasonName={seasonName} mode={session.mode} difficulty={session.difficulty} className="max-sm:hidden" />
           <Badge variant="glass" className="font-mono">
             {MATCH_TYPE_PREFIX[libraryMatch.matchType]}
             {libraryMatch.matchNumber}
           </Badge>
           <span className={cn("text-xs font-semibold uppercase tracking-wide", allianceTextClass)}>{alliance}</span>
-          <Badge variant="outline" className="text-[10px]">
-            Robot {robotIndex + 1} of {session.robots.length}
+          <Badge variant="outline" className="whitespace-nowrap text-[10px]">
+            Robot {robotIndex + 1}<span className="max-sm:hidden">&nbsp;of&nbsp;</span><span className="sm:hidden">/</span>{session.robots.length}
           </Badge>
-          <span className="font-mono text-[11px] text-[var(--muted-foreground)]">{session.id}</span>
+          <span className="font-mono text-[11px] text-[var(--muted-foreground)] max-sm:hidden">{session.id}</span>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => setChangeMatchConfirmOpen(true)}>
+        <Button variant="ghost" size="sm" className="max-sm:hidden" onClick={() => setChangeMatchConfirmOpen(true)}>
           Change Match
         </Button>
+        <button
+          type="button"
+          data-testid="practice-info-toggle"
+          aria-expanded={infoOpen}
+          aria-controls="practice-info-details"
+          aria-label={infoOpen ? "Hide session details" : "Session details"}
+          onClick={() => setInfoOpen((v) => !v)}
+          className={cn("relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--muted-foreground)] after:absolute after:-inset-1.5 hover:bg-white/10 hover:text-[var(--foreground)] sm:hidden", infoOpen && "bg-white/10 text-[var(--foreground)]")}
+        >
+          <Info className="h-4 w-4" />
+        </button>
       </div>
+      {infoOpen && (
+        <div id="practice-info-details" data-testid="practice-info-details" className="flex flex-wrap items-center justify-between gap-2 sm:hidden">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <ChipSummary seasonName={seasonName} mode={session.mode} difficulty={session.difficulty} />
+            <span className="font-mono text-[11px] text-[var(--muted-foreground)]">{session.id}</span>
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => setChangeMatchConfirmOpen(true)}>
+            Change Match
+          </Button>
+        </div>
+      )}
 
       <ScoutingWorkspace
         video={
@@ -321,12 +345,23 @@ export function SessionScreen({
         }
         actions={
           <>
-            <Button variant="ghost" className="gap-1.5 text-red-300" onClick={() => setCancelConfirmOpen(true)}>
-              <X className="h-4 w-4" /> Cancel
+            {/* T-313: on a phone Cancel is the ✕ alone (its name stays "Cancel") and the main button drops "Robot" / "Session". */}
+            <Button variant="ghost" className="gap-1.5 text-red-300 @max-[519px]:w-11 @max-[519px]:px-0!" onClick={() => setCancelConfirmOpen(true)}>
+              <X className="h-4 w-4" /> <span className="@max-[519px]:sr-only">Cancel</span>
             </Button>
             <Button size="lg" className="gap-2" onClick={handleNextOrFinish} disabled={saving} data-testid="practice-submit">
               <Send className="h-4 w-4" />
-              {saving ? "Saving…" : isLastRobot ? "Finish Session" : `Next Robot (${robotIndex + 1}/${session.robots.length})`}
+              {saving ? (
+                "Saving…"
+              ) : isLastRobot ? (
+                <span>
+                  Finish<span className="@max-[519px]:hidden"> Session</span>
+                </span>
+              ) : (
+                <span>
+                  Next<span className="@max-[519px]:hidden"> Robot</span> ({robotIndex + 1}/{session.robots.length})
+                </span>
+              )}
             </Button>
           </>
         }
