@@ -103,8 +103,8 @@ describe("a valid file", () => {
     const { port, docs } = memoryPort();
     await runCsvImport({ port, importer: admin, teamId: "t1", uid: "u", plan, buildInput: buildInput() });
     const [hive, garden] = asEntries(docs);
-    const GARDEN = ["gardenPollenNectar"];
-    const HIVE = ["autoTipHive", "teleTipHive", "flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar"]; // T-066: Flower is recorded by the Hive scout
+    const GARDEN = ["flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar", "gardenPollenNectar"]; // T-290: the second scout records the end-of-match state
+    const HIVE = ["autoTipHive", "teleTipHive"];
     for (const k of GARDEN) expect(k in (hive.values as FormValues)).toBe(false);
     for (const k of HIVE) expect(k in (garden.values as FormValues)).toBe(false);
     expect((hive.values as FormValues).allianceRole).toBe("hive");

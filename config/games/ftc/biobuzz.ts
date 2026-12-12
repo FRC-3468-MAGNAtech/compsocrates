@@ -1,5 +1,5 @@
 import type { GameField, GameFieldPoints, PointTableGameDefinition } from "@/config/games/definition";
-import { rescoutBoolean, rescoutNumber } from "@/config/games/shared";
+import { rescoutBoolean, rescoutNumber, rescoutSum } from "@/config/games/shared";
 import type { AlliancePointers, StatRole } from "@/lib/forms/types";
 
 /**
@@ -27,11 +27,42 @@ const field = (f: Omit<GameField, "path">): GameField => ({ path: f.key, ...f })
 const toggle = (key: string, label: string, points: number, section: string, category: string, group?: string): GameField =>
   field({ key, kind: "toggle", label, section, category, points: whenOn(points), ...(group ? { group } : {}) });
 
-const counter = (key: string, label: string, points: number, section: string, category: string, extra: { group?: string; unrealisticAbove: number; max?: number; statRoles?: readonly StatRole[]; alliancePointers?: AlliancePointers }): GameField =>
+const counter = (key: string, label: string, points: number, section: string, category: string, extra: { group?: string; unrealisticAbove: number; max?: number; statRoles?: readonly StatRole[]; alliancePointers?: AlliancePointers; shareBy?: string }): GameField =>
   field({ key, kind: "counter", label, section, category, points: perTally(points), ...extra });
 
 const incident = (key: string, label: string, statRoles: readonly StatRole[] = []): GameField =>
   field({ key, kind: "toggle", label, section: "general", category: "Incidents", ...(statRoles.length > 0 ? { statRoles } : {}) });
+
+const foul = (key: string, label: string): GameField => field({ key, kind: "toggle", label, section: "general", category: "Fouls" });
+
+/** T-290: one tap per volley into the hive, counted as 4 (the most a robot may hold, G407) until the scout lowers it. */
+const volleys = (key: string, section: string, group: string | undefined, overrideKey: string): GameField =>
+  field({ key, kind: "tallyList", label: "Volleys into the Hive", section, category: "Hive", ...(group ? { group } : {}), itemLabel: "Volley", min: 0, max: 4, overrideKey, helpText: "Tap once per volley; it counts 4, lower it when fewer went in." });
+
+const hiveBalls = (key: string, section: string, group: string | undefined): GameField =>
+  field({ key, kind: "counter", label: "Balls into the Hive (if you counted them)", section, category: "Hive", ...(group ? { group } : {}), helpText: "Above 0, this replaces the volleys' total.", unrealisticAbove: 40 });
+
+/**
+ * T-290: where the four flowers are, as the audience sees the field (x left to right, y from the rear wall to the audience wall; manual TU13, Figure 9-2): one
+ * on each wall, a pinwheel. Numbered clockwise from the rear wall, so every scout's "Flower 2" is the same flower whatever their seat.
+ */
+export const BIOBUZZ_FLOWER_SPOTS = [
+  { x: 1 / 3, y: 0 },
+  { x: 1, y: 1 / 3 },
+  { x: 2 / 3, y: 1 },
+  { x: 0, y: 2 / 3 },
+] as const;
+
+/** For orientation: the alliance areas (red on the audience's left), the gardens and loading zones, and the hive in the middle (Figure 9-2). */
+export const BIOBUZZ_MAP_LANDMARKS = [
+  { x: -0.19, y: 0.16, w: 0.16, h: 0.68, tone: "red", label: "Red drivers" },
+  { x: 1.03, y: 0.16, w: 0.16, h: 0.68, tone: "blue", label: "Blue drivers" },
+  { x: 0, y: 0.97, w: 0.16, h: 0.03, tone: "red", label: "Red garden" },
+  { x: 0.84, y: 0, w: 0.16, h: 0.03, tone: "blue", label: "Blue garden" },
+  { x: 0, y: 0.16, w: 0.08, h: 0.16, tone: "red", label: "Red loading zone" },
+  { x: 0.92, y: 0.68, w: 0.08, h: 0.16, tone: "blue", label: "Blue loading zone" },
+  { x: 0.36, y: 0.38, w: 0.28, h: 0.24, tone: "neutral", label: "Hive" },
+] as const;
 
 /** The values an auto-flag raises "unrealistic scoring" above (the sister app's `BIOBUZZ_UNREALISTIC`). */
 export const BIOBUZZ_UNREALISTIC = { autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40 } as const;
@@ -55,8 +86,8 @@ export const BIOBUZZ_CONFIG = {
       phase: "teleop",
       groups: [
         { id: "hive", title: "Hive" },
-        { id: "flower", title: "Flower" },
         { id: "garden", title: "Garden" },
+        { id: "flower", title: "Flower" },
       ],
     },
     { id: "endgame", title: "Endgame", phase: "endgame" },
@@ -67,10 +98,22 @@ export const BIOBUZZ_CONFIG = {
     // --- autonomous ---
     toggle("autoLeave", "Leave", 3, "autonomous", "Leave"),
     toggle("autoPark", "Park", 5, "autonomous", "Park"),
-    counter("autoTipHive", "Tip Hive", 20, "autonomous", "Hive", { unrealisticAbove: BIOBUZZ_UNREALISTIC.autoTipHive, statRoles: ["primaryScoring"] }),
+    counter("autoTipHive", "Tip Hive", 20, "autonomous", "Hive", { unrealisticAbove: BIOBUZZ_UNREALISTIC.autoTipHive, statRoles: ["primaryScoring"], shareBy: "autoVolleys" }),
+    // T-290: what THIS robot launched into its hive, one tap per volley (4 by default, the G407 carrying limit), and the exact count when the scout has one
+    volleys("autoVolleys", "autonomous", undefined, "autoHiveBalls"),
+    hiveBalls("autoHiveBalls", "autonomous", undefined),
 
-    // --- teleop ---
-    counter("teleTipHive", "Tip Hive", 20, "teleop", "Hive", { group: "hive", unrealisticAbove: BIOBUZZ_UNREALISTIC.teleTipHive, statRoles: ["primaryScoring"] }),
+    // --- teleop: Hive, then Garden, then the Flower map, so the tap controls sit together ---
+    counter("teleTipHive", "Tip Hive", 20, "teleop", "Hive", { group: "hive", unrealisticAbove: BIOBUZZ_UNREALISTIC.teleTipHive, statRoles: ["primaryScoring"], shareBy: "teleVolleys" }),
+    volleys("teleVolleys", "teleop", "hive", "teleHiveBalls"),
+    hiveBalls("teleHiveBalls", "teleop", "hive"),
+    // T-290: this robot's pushes into its garden (each 1 to 4: herding counts as CONTROL, G407), the exact count when the scout has one, and what it cleared out
+    // of the opponent's garden (defense). The alliance's garden count at the end stays with the second scout (`gardenPollenNectar`).
+    field({ key: "gardenPushes", kind: "tallyList", label: "Pushes into the Garden", section: "teleop", category: "Garden", group: "garden", itemLabel: "Push", min: 1, max: 4, overrideKey: "gardenPushedBalls", helpText: "Tap once per push; it counts 4, lower it when fewer went in." }),
+    field({ key: "gardenPushedBalls", kind: "counter", label: "Balls pushed in (if you counted them)", section: "teleop", category: "Garden", group: "garden", helpText: "Above 0, this replaces the pushes' total.", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
+    field({ key: "gardenCleared", kind: "counter", label: "Cleared from the opponent's Garden", section: "teleop", category: "Garden", group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
+    // T-290: the overhead map: what this robot put in each flower (every scout), with the alliance's end-of-match record of each flower in the same panel
+    field({ key: "flowerPlaced", kind: "fieldMap", label: "Flowers", section: "teleop", category: "Flower", group: "flower", itemLabel: "Flower", mapItems: BIOBUZZ_FLOWER_SPOTS, mapLandmarks: BIOBUZZ_MAP_LANDMARKS }),
     // T-043: Bottom Nectar is worth 5 for EACH flower the scouted alliance owns that has it (before: one on/off toggle worth 5 once; an old entry's `true` is read as
     // a count of 1 by `data/ftc/legacy-values.ts`, so it keeps scoring 5). `flowerOwnedCount` is how many flowers the alliance owns (no points).
     field({ key: "flowerOwnedCount", kind: "counter", label: "Flowers Owned", section: "teleop", category: "Flower", group: "flower", max: BIOBUZZ_FLOWERS, unrealisticAbove: BIOBUZZ_FLOWERS }),
@@ -89,7 +132,7 @@ export const BIOBUZZ_CONFIG = {
         detailKeys: { owner: "flowerOwner", count: "flowerPollen", toggle: "flowerBottom" },
       },
     }),
-    counter("gardenPollenNectar", "Pollen and Nectar", 1, "teleop", "Garden", { group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
+    counter("gardenPollenNectar", "In your Garden at the end", 1, "teleop", "Garden", { group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
 
     // --- endgame ---
     toggle("endgamePark", "Park", 5, "endgame", "Park"),
@@ -102,6 +145,12 @@ export const BIOBUZZ_CONFIG = {
     incident("tippedOver", "Tipped Over", ["reliability"]),
     incident("yellowCard", "Yellow Card"),
     incident("redCard", "Red Card"),
+    // T-290: one tap per foul seen, by rule (no points: the foul points go to the opponent and come from the official results)
+    foul("foulG407", "Held more than 4 (G407)"),
+    foul("foulG410", "Nectar in a Flower before 1:00 (G410)"),
+    foul("foulG417", "Interfered with the Hive (G417)"),
+    foul("foulG418", "Interfered with a Flower (G418)"),
+    foul("foulG409", "Caught balls from a tipping Hive (G409)"),
     field({
       key: "comments",
       kind: "textarea",
@@ -114,26 +163,27 @@ export const BIOBUZZ_CONFIG = {
   ],
 
   /**
-   * Hive, Flower and Garden are scored by the alliance, so only one scout per alliance records each (see `lib/forms/alliance-role.ts`). Two scouts, two roles:
-   * the Hive scout records Tip Hive (auto and teleop) and Flower; the Garden scout records Garden (owner decision 2026-12-05, T-066: Flower moved from the
-   * Garden scout to the Hive scout). The other role's fields are stored absent. Entries stored before the move keep their values: a present value always counts.
+   * What the ALLIANCE scores is recorded by one scout per alliance (see `lib/forms/alliance-role.ts`), so it is never counted twice. T-290 (owner, 2026-12-11):
+   * the tip scout records the hive tips (auto and teleop); the second scout records the end-of-match state: each flower's owner, contents and bottom nectar
+   * (in the field map panel) and the garden count. Both scouts record their own robot's volleys, pushes, flower placements and fouls. The role ids stay
+   * "hive" and "garden" so stored entries and assignments keep their meaning. The other role's fields are stored absent.
    */
   allianceRoles: [
-    { id: "hive", label: "Hive", fieldKeys: ["autoTipHive", "teleTipHive", "flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar"] },
-    { id: "garden", label: "Garden", fieldKeys: ["gardenPollenNectar"] },
+    { id: "hive", label: "Hive tips", fieldKeys: ["autoTipHive", "teleTipHive"] },
+    { id: "garden", label: "Flowers and Garden at the end", fieldKeys: ["flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar", "gardenPollenNectar"] },
   ],
 
   /**
-   * The Robot Radar: five axes from the fields above. Auto and Endgame are the robot's own points (Leave and Park out of 8, Park out of 5). Hive (with Flower) and
-   * Garden are ALLIANCE objectives (one scout per alliance records them): each is the mean over the entries that recorded it, relative to the best team,
-   * and labelled as an alliance stat. Reliability is the share of matches with none of the reliability incidents (died, never started, disabled, ...).
-   * There is no Agility axis (no lead-scout skill rating exists for this program) and no climb box plot (no climb).
+   * The Robot Radar. Auto and Endgame are the robot's own points (Leave and Park out of 8, Park out of 5). T-290: Hive, Flower and Garden are what THIS robot
+   * did (balls launched into the hive, elements placed in flowers, balls pushed into the garden), each relative to the best team. Reliability is the share of
+   * matches with none of the reliability incidents (died, never started, disabled, ...). No Agility axis (no lead-scout skill rating for this program), no climb.
    */
   radar: {
     axes: [
       { key: "auto", label: "Auto", full: "Auto (Leave and Park)", help: "Average autonomous Leave and Park points, out of 8.", metric: { kind: "points", fieldKeys: ["autoLeave", "autoPark"], scale: { max: 8 } } },
-      { key: "hive", label: "Hive", full: "Hive and Flower points", help: "Average Tip Hive and Flower points of the alliance, over the matches where they were recorded, relative to the best team.", alliance: true, metric: { kind: "points", fieldKeys: ["autoTipHive", "teleTipHive", "flowerBottomNectarCount", "flowerPollenNectar"], scale: "best" } },
-      { key: "garden", label: "Garden", full: "Garden points", help: "Average Garden points of the alliance, over the matches where they were recorded, relative to the best team.", alliance: true, metric: { kind: "points", fieldKeys: ["gardenPollenNectar"], scale: "best" } },
+      { key: "hive", label: "Hive", full: "Balls into the Hive", help: "Average balls this robot launched into its hive (auto and teleop), relative to the best team.", metric: { kind: "count", fieldKeys: ["autoVolleys", "teleVolleys"], scale: "best" } },
+      { key: "flower", label: "Flower", full: "Flower placements", help: "Average elements this robot placed in flowers, relative to the best team.", metric: { kind: "count", fieldKeys: ["flowerPlaced"], scale: "best" } },
+      { key: "garden", label: "Garden", full: "Balls pushed into the Garden", help: "Average balls this robot pushed into its garden, relative to the best team.", metric: { kind: "count", fieldKeys: ["gardenPushes"], scale: "best" } },
       { key: "reliability", label: "Reliability", full: "Reliability", help: "Share of matches with no died, never started, disabled, recovered-from-freeze or tipped-over incident.", metric: { kind: "clean" } },
       { key: "endgame", label: "Endgame", full: "Endgame Park", help: "How often the robot parked in the endgame, scaled to 10.", metric: { kind: "points", fieldKeys: ["endgamePark"], scale: { max: 5 } } },
     ],
@@ -151,6 +201,11 @@ export const BIOBUZZ_CONFIG = {
     rescoutBoolean("autoLeave", "Auto Leave"),
     rescoutBoolean("autoPark", "Auto Park"),
     { ...rescoutNumber("autoTipHive", "Auto Tip Hive"), skipWhenAbsent: true },
+    rescoutSum("autoVolleys", "Auto Volleys (balls)"),
+    rescoutSum("teleVolleys", "Teleop Volleys (balls)"),
+    rescoutSum("flowerPlaced", "Flower placements"),
+    rescoutSum("gardenPushes", "Garden pushes (balls)"),
+    rescoutNumber("gardenCleared", "Cleared from opponent Garden"),
     { ...rescoutNumber("teleTipHive", "Teleop Tip Hive"), skipWhenAbsent: true },
     { ...rescoutNumber("flowerOwnedCount", "Flowers Owned"), skipWhenAbsent: true },
     { ...rescoutNumber("flowerBottomNectarCount", "Bottom Nectar"), skipWhenAbsent: true },
@@ -164,6 +219,11 @@ export const BIOBUZZ_CONFIG = {
     rescoutBoolean("tippedOver", "Tipped Over", 0.1),
     rescoutBoolean("yellowCard", "Yellow Card", 0.1),
     rescoutBoolean("redCard", "Red Card", 0.1),
+    rescoutBoolean("foulG407", "Foul G407", 0.1),
+    rescoutBoolean("foulG410", "Foul G410", 0.1),
+    rescoutBoolean("foulG417", "Foul G417", 0.1),
+    rescoutBoolean("foulG418", "Foul G418", 0.1),
+    rescoutBoolean("foulG409", "Foul G409", 0.1),
   ],
 
   /**
@@ -178,6 +238,7 @@ export const BIOBUZZ_CONFIG = {
       { key: "flowerBottomNectarCount", label: "Bottom Nectar", tolerance: 1 },
       { key: "flowerPollenNectar", label: "Flower Pollen and Nectar", tolerance: 1 },
       { key: "gardenPollenNectar", label: "Garden Pollen and Nectar", tolerance: 1 },
+      { key: "gardenCleared", label: "Cleared from opponent Garden", tolerance: 1 },
       { key: "autoLeave", label: "Auto Leave", tolerance: 0 },
       { key: "autoPark", label: "Auto Park", tolerance: 0 },
       { key: "endgamePark", label: "Endgame Park", tolerance: 0 },
@@ -200,7 +261,7 @@ export const BIOBUZZ_CONFIG = {
   /** The sister app's practice difficulty cut-offs (`lib/difficulty.ts`): an alliance scoring up to 40 is easy, up to 79 medium. */
   thresholds: { difficulty: { easyMax: 40, mediumMax: 79 } },
   strings: {
-    formDescription: "The 2026 BIOBUZZ season's match scouting form: Hive, Flower and Garden scoring, parking, and incident flags.",
+    formDescription: "The 2026 BIOBUZZ season's match scouting form: each robot's hive volleys, garden pushes and flower placements, the alliance's tips and end-of-match state, parking, fouls and incident flags.",
     startingPositionPlaceholder: "",
     notesPlaceholder: "Anything notable — robot issues, standout driving, penalties...",
     penaltyHelp: "",
