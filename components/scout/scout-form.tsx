@@ -1034,7 +1034,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
         return (
           <section key={section.id} id={section.id} className="scroll-mt-20">
             <GlassPanel className="flex flex-col gap-4" style={section.accent && section.accent !== "default" ? { borderLeft: `4px solid ${ACCENT_TOKENS[section.accent]}` } : undefined}>
-              <h2 className={compact ? "glass-strong sticky top-0 z-10 -mx-2 -mt-2 rounded-xl px-3 py-2 text-base font-bold" : "text-lg font-bold"}>{section.title}</h2>
+              <h2 className={compact ? "glass-strong sticky top-0 z-10 -mx-2 -mt-2 rounded-xl bg-[var(--surface-solid)]! px-3 py-2 text-base font-bold" : "text-lg font-bold"}>{section.title}</h2>
               {showFlagNote && <p className="text-xs text-[var(--muted-foreground)]">{FLAG_SECTION_NOTE}</p>}
               {renderBlocks(ungrouped)}
               {endRecordPanel(section.id)}

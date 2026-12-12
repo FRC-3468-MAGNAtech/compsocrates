@@ -7,7 +7,7 @@ import { pointerCountKey, pointerItems, pointerOwnerKey, pointerToggleKey, type 
 import { FIELD_MAP_MAX_COUNT, SEATS, turnPoint, turnRect, type Seat } from "@/lib/forms/field-map";
 import type { AlliancePointers, FormValue, FormValues, MapLandmark, MapPoint } from "@/lib/forms/types";
 import { cn } from "@/lib/utils";
-import { PHONE_QUERY, useMediaQuery } from "@/lib/use-media-query";
+import { isNarrowWidth, useElementWidth } from "@/lib/use-element-width";
 
 const OWNERS: { id: PointerAlliance | ""; label: string; on: string }[] = [
   { id: "red", label: "Red", on: "border-red-400/60 bg-red-500/25 text-red-100" },
@@ -299,7 +299,7 @@ function EndRecord({
   );
 }
 
-/** T-300: on a phone, which item's card shows ("Show all", off by default, shows every card). */
+/** T-300: in a narrow panel (a phone, the practice form column), which item's card shows ("Show all", off by default, shows every card). */
 function PickRow({ itemLabel, count, selected, showAll, onShowAll }: { itemLabel: string; count: number; selected: number | null; showAll: boolean; onShowAll: (v: boolean) => void }) {
   return (
     <div className="flex items-center justify-between gap-3">
@@ -339,7 +339,8 @@ function ItemCard({ item, selected, onPick, children }: { item: number; selected
  * T-290: an overhead map of the field with numbered items (a game's flowers), turned so the scout's own side is at the bottom. Under it, one card per item
  * with what the scouted robot put there; with `endState` (a form that shows the end-of-match record here, not in a later section), each card also holds
  * the item's end-of-match record. The numbers stay with the items whatever the seat.
- * T-300: tapping an item on the map picks its card. On a phone only the picked card shows (all four at once meant too much scrolling); "Show all",
+ * T-300: tapping an item on the map picks its card. In a narrow panel (a phone, or the practice form column on a computer, T-308) only the picked
+ * card shows (all four at once meant too much scrolling); "Show all",
  * off by default, shows every card.
  */
 export function FieldMap({
@@ -366,13 +367,15 @@ export function FieldMap({
 }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const phone = useMediaQuery(PHONE_QUERY);
+  // T-308: phone-like by the panel's own width, so the practice workspace's narrow form column on a computer behaves like a phone
+  const { ref: rootRef, width } = useElementWidth<HTMLDivElement>();
+  const narrow = isNarrowWidth(width);
   const owners = endState ? pointerItems(endState.values, endState.fieldKey, endState.config.items) : [];
   const seatLabel = SEATS.find((s) => s.id === seat)?.label ?? "";
-  const onlyPicked = phone && !showAll;
+  const onlyPicked = narrow && !showAll;
 
   return (
-    <div className={cn("glass-card flex flex-col gap-3 p-4", disabled && "opacity-60")} role="group" aria-label={label} data-testid="field-map">
+    <div ref={rootRef} className={cn("glass-card @container flex flex-col gap-3 p-4", disabled && "opacity-60")} role="group" aria-label={label} data-testid="field-map">
       <div className="flex items-baseline justify-between gap-3">
         <div className="text-sm font-semibold">{label}</div>
         <div className="text-xs text-[var(--muted-foreground)]" data-testid="field-map-seat">
@@ -392,9 +395,9 @@ export function FieldMap({
         className="mx-auto w-full max-w-72"
       />
 
-      {phone && <PickRow itemLabel={itemLabel} count={items.length} selected={selected} showAll={showAll} onShowAll={setShowAll} />}
+      {narrow && <PickRow itemLabel={itemLabel} count={items.length} selected={selected} showAll={showAll} onShowAll={setShowAll} />}
 
-      <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2", onlyPicked && selected === null && "hidden")}>
+      <div className={cn("grid grid-cols-1 gap-3 @xl:grid-cols-2", onlyPicked && selected === null && "hidden")}>
         {items.map((_, i) => {
           const item = i + 1;
           const own = owners[i];
@@ -420,7 +423,7 @@ export function FieldMap({
  * as the Teleop panel, plus:
  * - T-304: "All Red" / "All Blue" set every item's owner in one tap (often one alliance owns them all), then the odd one out is fixed by hand;
  * - T-305: an item that scores nothing for the scouted alliance (Nobody's, or the opponent's) asks for no fill or count;
- * - T-306: on a phone, once an item is answered (a non-scoring owner, or a fill), the next item is picked.
+ * - T-306: in a narrow panel (a phone, the practice form column), once an item is answered (a non-scoring owner, or a fill), the next item is picked.
  */
 export function FieldMapEndRecord({
   label,
@@ -441,10 +444,11 @@ export function FieldMapEndRecord({
 }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const phone = useMediaQuery(PHONE_QUERY);
+  const { ref: rootRef, width } = useElementWidth<HTMLDivElement>();
+  const narrow = isNarrowWidth(width);
   const owners = pointerItems(endState.values, endState.fieldKey, endState.config.items);
   const seatLabel = SEATS.find((s) => s.id === seat)?.label ?? "";
-  const onlyPicked = phone && !showAll;
+  const onlyPicked = narrow && !showAll;
   const advance = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (advance.current) clearTimeout(advance.current);
@@ -465,7 +469,7 @@ export function FieldMapEndRecord({
   };
 
   return (
-    <div className={cn("glass-card flex flex-col gap-3 p-4", disabled && "opacity-60")} role="group" aria-label={label} data-testid="field-map-end">
+    <div ref={rootRef} className={cn("glass-card @container flex flex-col gap-3 p-4", disabled && "opacity-60")} role="group" aria-label={label} data-testid="field-map-end">
       <div className="flex items-baseline justify-between gap-3">
         <div className="text-sm font-semibold">{label}</div>
         <div className="text-xs text-[var(--muted-foreground)]">Seen from: {seatLabel}</div>
@@ -498,9 +502,9 @@ export function FieldMapEndRecord({
         ))}
       </div>
 
-      {phone && <PickRow itemLabel={itemLabel} count={items.length} selected={selected} showAll={showAll} onShowAll={setShowAll} />}
+      {narrow && <PickRow itemLabel={itemLabel} count={items.length} selected={selected} showAll={showAll} onShowAll={setShowAll} />}
 
-      <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2", onlyPicked && selected === null && "hidden")}>
+      <div className={cn("grid grid-cols-1 gap-3 @xl:grid-cols-2", onlyPicked && selected === null && "hidden")}>
         {items.map((_, i) => {
           const item = i + 1;
           const own = owners[i];
@@ -534,13 +538,13 @@ export function SeatPicker({
 }) {
   const seatLabel = SEATS.find((s) => s.id === seat)?.label ?? "";
   return (
-    <div className="glass-card flex flex-col gap-2 p-3" data-testid="seat-picker">
+    <div className="glass-card @container flex flex-col gap-2 p-3" data-testid="seat-picker">
       <div className="text-sm font-semibold">
         Where are you sitting?
         <span className="block text-xs font-normal text-[var(--muted-foreground)]">The field map turns so your side is at the bottom. This device remembers it.</span>
       </div>
-      {/* the preview sits beside the seats, or under them on a phone so the seat names keep their room */}
-      <div className="flex flex-col items-center gap-3 sm:flex-row">
+      {/* the preview sits beside the seats, or under them in a narrow card (a phone, the practice form column) so the seat names keep their room */}
+      <div className="flex flex-col items-center gap-3 @md:flex-row">
       <div role="radiogroup" aria-label="Where are you sitting?" className="grid w-full flex-1 grid-cols-2 gap-2">
         {SEATS.map((s) => (
           <button
@@ -560,7 +564,7 @@ export function SeatPicker({
       </div>
       {preview && preview.items.length > 0 && (
         <div className="shrink-0" data-testid="seat-preview">
-          <FieldMapDrawing items={preview.items} landmarks={preview.landmarks} seat={seat} label={`Field preview, seen from the ${seatLabel.toLowerCase()}`} you className="h-24 w-24 sm:h-28 sm:w-28" />
+          <FieldMapDrawing items={preview.items} landmarks={preview.landmarks} seat={seat} label={`Field preview, seen from the ${seatLabel.toLowerCase()}`} you className="h-24 w-24 @md:h-28 @md:w-28" />
         </div>
       )}
       </div>
