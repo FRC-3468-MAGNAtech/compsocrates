@@ -133,6 +133,8 @@ export type ScoutFormProps = {
   allianceRole?: string | null;
   /** T-336: the role an assignment gives the scout for this match and robot (set by hand on Assignments); it wins over the worked-out role. */
   assignedRoleFor?: (match: AssignedMatch | null, teamNumber: number | null) => string | null;
+  /** T-348: problems with the picked match and robot (checked against the Match List, else the assignments, and the scout's own assignment). Shown under the team picker; Submit asks "Submit anyway?". */
+  matchCheck?: (match: AssignedMatch | null, teamNumber: number | null) => string[];
 };
 
 const FLAG_SECTION_NOTE = "These don't affect score but are saved with the submission.";
@@ -415,6 +417,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     subInControl,
     allianceRole: allianceRoleProp,
     assignedRoleFor,
+    matchCheck,
   },
   ref
 ) {
@@ -483,7 +486,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   const [matchDialogOpen, setMatchDialogOpen] = useState(false);
   const [teamDialogOpen, setTeamDialogOpen] = useState(false);
   /** Which "Submit anyway?" question is open (CS asked them with window.confirm, one after the other). */
-  const [confirming, setConfirming] = useState<"duplicate" | "pit" | null>(null);
+  const [confirming, setConfirming] = useState<"duplicate" | "match" | "pit" | null>(null);
   /** The team whose pit numbers already filled the sliders (so a live pit update or a re-render does not overwrite the scout's own changes). */
   const pitAppliedFor = useRef<number | null>(null);
   const [validation, setValidation] = useState<{ match?: boolean; team?: boolean }>({});
@@ -647,6 +650,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   const pitSynced = pitValues !== null;
   const matchMarks = useMemo(() => teamMarks?.(assignedMatch) ?? null, [teamMarks, assignedMatch]);
   const alreadyScouted = teamNumber !== null && matchMarks?.get(teamNumber) === "scouted";
+  const matchProblems = useMemo(() => (assignedMatch && teamNumber !== null ? (matchCheck?.(assignedMatch, teamNumber) ?? []) : []), [matchCheck, assignedMatch, teamNumber]);
   const locked = !!lockout?.locked;
 
   const runValidation = () => {
@@ -737,8 +741,8 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     if (mine !== null) setTeamNumber(mine);
   };
 
-  /** CS order: lockout, validation, "already scouted" confirm, pit-mismatch confirm, then save. */
-  const handleSubmit = (acknowledged: { duplicate?: boolean; pit?: boolean } = {}) => {
+  /** CS order: lockout, validation, "already scouted" confirm, T-348 match check confirm, pit-mismatch confirm, then save. */
+  const handleSubmit = (acknowledged: { duplicate?: boolean; match?: boolean; pit?: boolean } = {}) => {
     if (locked) return;
     if (!runValidation()) {
       // Scroll to the first problem: the match picker, else the team, else the first field with an error.
@@ -749,6 +753,10 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     }
     if (!acknowledged.duplicate && alreadyScouted) {
       setConfirming("duplicate");
+      return;
+    }
+    if (!acknowledged.match && matchProblems.length > 0) {
+      setConfirming("match");
       return;
     }
     if (!acknowledged.pit && pitWarnings.length > 0) {
@@ -883,6 +891,17 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
           <p role="status" data-testid="already-scouted-note" className="mt-2 text-xs font-medium text-amber-300">
             Team {teamNumber} is already scouted for this match.
           </p>
+        )}
+        {matchProblems.length > 0 && (
+          <div role="alert" data-testid="match-check" className="mt-2 flex items-start gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <div>
+              <p className="font-semibold">Check the match and robot before scouting.</p>
+              {matchProblems.map((message) => (
+                <p key={message}>{message}</p>
+              ))}
+            </div>
+          </div>
         )}
         {pit && teamNumber !== null && (
           <div className="mt-2 flex flex-col gap-2" data-testid="pit-sync">
@@ -1097,12 +1116,27 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
         testId="confirm-duplicate"
       />
       <ConfirmDialog
+        open={confirming === "match"}
+        onOpenChange={(o) => !o && setConfirming((c) => (c === "match" ? null : c))}
+        title="Is this the right match?"
+        description="The match or robot does not agree with the Match List or the assignments. Submit anyway?"
+        confirmLabel="Submit anyway"
+        onConfirm={() => handleSubmit({ duplicate: true, match: true })}
+        testId="confirm-match"
+      >
+        <ul className="list-disc space-y-1 pl-5 text-[var(--muted-foreground)]">
+          {matchProblems.map((message) => (
+            <li key={message}>{message}</li>
+          ))}
+        </ul>
+      </ConfirmDialog>
+      <ConfirmDialog
         open={confirming === "pit"}
         onOpenChange={(o) => !o && setConfirming((c) => (c === "pit" ? null : c))}
         title="Scales don't match the pit scout"
         description="Match scout scales do not match the synced pit scout values for this event. Submit anyway?"
         confirmLabel="Submit anyway"
-        onConfirm={() => handleSubmit({ duplicate: true, pit: true })}
+        onConfirm={() => handleSubmit({ duplicate: true, match: true, pit: true })}
         testId="confirm-pit"
       >
         <ul className="list-disc space-y-1 pl-5 text-[var(--muted-foreground)]">
