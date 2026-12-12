@@ -1,3 +1,4 @@
+import { coerceFieldMap } from "@/lib/forms/field-map";
 import { normalizeSequence } from "@/lib/forms/sequence";
 import { parseSlotKey, slotKey, valueSlots } from "@/lib/forms/repeat";
 import { type Form, type FormField, type FormValues, type FormValue, type FieldValue, type ImageValue } from "@/lib/forms/types";
@@ -37,6 +38,8 @@ export function defaultFieldValue(field: FormField): FormValue {
     case "timerList":
     case "tallyList":
       return [];
+    case "fieldMap":
+      return coerceFieldMap(field, []);
     case "matrix":
       return Object.fromEntries(matrixCells(field).map((c) => [c, false]));
     case "number":
@@ -204,6 +207,8 @@ export function coerceFieldValue(field: FormField, raw: unknown): FormValue {
       return coerceTimerList(field, raw);
     case "tallyList":
       return coerceTallyList(field, raw);
+    case "fieldMap":
+      return coerceFieldMap(field, raw);
     case "sequence":
       return normalizeSequence(field.steps ?? [], Array.isArray(raw) ? raw : []);
     case "matrix": {
@@ -252,6 +257,7 @@ export function isAnswered(field: FormField, value: unknown): boolean {
       return Array.isArray(value) && value.length > 0;
     // T-290: no taps is a real answer (the robot never shot), as a counter's 0 is
     case "tallyList":
+    case "fieldMap":
       return true;
     case "notice":
       return false; // an info line holds no answer

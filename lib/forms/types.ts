@@ -45,6 +45,9 @@ export type FieldType =
   | "notice"
   // T-290: a list of taps, each an estimate from `min` to `max` (a volley's balls, a push's balls); a new tap starts at `max`
   | "tallyList"
+  // T-290: an overhead map of the field with numbered items (a game's flowers); stores one count per item (what this robot put there). Drawn from the
+  // game config, turned to where the scout sits; not offered in the builder's palette
+  | "fieldMap"
   // system fields: required where the form type needs them, locked, can be moved within Pre-Match but never deleted or retyped
   | "matchPicker"
   | "teamPicker"
@@ -56,8 +59,10 @@ export type FieldType =
 export const SYSTEM_FIELD_TYPES = ["matchPicker", "teamPicker", "scoutName", "eventPicker", "alliancePicker"] as const;
 export type SystemFieldType = (typeof SYSTEM_FIELD_TYPES)[number];
 
-export const USER_FIELD_TYPES = ["toggle", "counter", "checkbox", "number", "text", "textarea", "select", "radio", "rating", "slider", "image", "sequence", "matrix", "timerList", "notice", "tallyList"] as const;
+export const USER_FIELD_TYPES = ["toggle", "counter", "checkbox", "number", "text", "textarea", "select", "radio", "rating", "slider", "image", "sequence", "matrix", "timerList", "notice", "tallyList", "fieldMap"] as const;
 export type UserFieldType = (typeof USER_FIELD_TYPES)[number];
+/** The types an author can add or switch a field to in the builder: every user type but the field map, which only a game config describes (T-290). */
+export const PALETTE_FIELD_TYPES: readonly UserFieldType[] = USER_FIELD_TYPES.filter((t) => t !== "fieldMap");
 
 /** The fixed storage key of each system field (it lives on the entry itself: `match`, `teamNumber`, ...). */
 export const SYSTEM_FIELD_KEYS: Record<SystemFieldType, string> = {
@@ -115,6 +120,11 @@ export type AlliancePointers = {
   ownedKey?: string;
   detailKeys?: { owner: string; count: string; toggle: string };
 };
+
+/** A point on a field map (T-290): fractions 0 to 1 of the field as the audience sees it (x left to right, y from the rear wall to the audience wall). */
+export type MapPoint = { x: number; y: number };
+/** A rectangle drawn on a field map for orientation (an alliance area, a garden, the center structure), in the same fractions; may reach outside 0 to 1. */
+export type MapLandmark = { x: number; y: number; w: number; h: number; tone: "red" | "blue" | "neutral"; label?: string };
 
 export type FormValue = FieldValue | string[] | number[] | Record<string, boolean> | ImageValue[];
 /** Values keyed by field `key`: what an entry stores, what the form edits, what scoring reads. */
@@ -244,8 +254,11 @@ export type FormField = {
    * tallyList (T-290): each tap is a whole number from `min` (default 0) to `max` (default 4) and starts at `max`; `maxCycles` is how many taps one list holds (default 100).
    */
   maxCycles?: number;
-  /** tallyList: what one tap is called ("Volley", "Push"); the button reads "+ Volley". */
+  /** tallyList: what one tap is called ("Volley", "Push"); the button reads "+ Volley". fieldMap: what one item is called ("Flower"). */
   itemLabel?: string;
+  /** fieldMap: where each numbered item sits and what else is drawn, as fractions of the field seen from the audience (x left to right, y rear to audience). */
+  mapItems?: MapPoint[];
+  mapLandmarks?: MapLandmark[];
   /** image: how many photos (default 1) and whether a phone opens its camera. */
   maxCount?: number;
   capture?: boolean;

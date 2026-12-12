@@ -109,6 +109,7 @@ function fieldColumnType(f: FormField): ColumnType | null {
     case "sequence":
     case "timerList":
     case "tallyList":
+    case "fieldMap":
       return "text";
     case "image":
       return "photos";
@@ -135,7 +136,7 @@ function fieldColumn(form: Form, section: FormSection, field: FormField, type: C
     if (field.type === "select" || field.type === "radio") return field.options?.find((o) => o.value === v)?.label ?? String(v);
     if (field.type === "sequence") return Array.isArray(v) ? summarizeSequence(field.steps ?? [], v as string[]) : "";
     // cycle timers: the recorded seconds joined with " | " ("12.5 | 8.25"), which CSV import reads back
-    if (field.type === "timerList" || field.type === "tallyList") return Array.isArray(v) ? (v as unknown[]).join(" | ") : "";
+    if (field.type === "timerList" || field.type === "tallyList" || field.type === "fieldMap") return Array.isArray(v) ? (v as unknown[]).join(" | ") : "";
     if (field.type === "image") return Array.isArray(v) ? (v as ImageValue[]).map((p) => p.url).join(" | ") : "";
     return typeof v === "string" ? v : String(v);
   };

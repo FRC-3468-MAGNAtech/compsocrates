@@ -15,7 +15,9 @@ import { CheckboxTile } from "@/components/scout/checkbox-tile";
 import { ACCENT_TOKENS, FieldIcon } from "@/components/scout/field-icons";
 import { FieldLabel, FieldTip, MatrixField, NumberField, RadioTiles, RatingStars, SelectField, SliderField } from "@/components/scout/field-inputs";
 import { SequenceField } from "@/components/scout/sequence-field";
+import { FieldMap, SeatPicker } from "@/components/scout/field-map";
 import { TallyList } from "@/components/scout/tally-list";
+import { fieldMapOf, readSeat, withMapCount, writeSeat, type Seat } from "@/lib/forms/field-map";
 import { TimerList } from "@/components/scout/timer-list";
 import { PhotoField } from "@/components/forms/photo-field";
 import { PlanDiffIcon } from "@/components/forms/plan-diff-icon";
@@ -440,7 +442,20 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     setPointersPref(next);
     writePointersPreference(browserDraftStorage(), next);
   };
-  const pointersOn = pointersPref && scoutedAlliance !== null;
+  // T-290: a form with a field map records the items there, always per item (no switch): the map panel carries the owners, contents and toggles
+  const mapField = useMemo(() => fieldMapOf(schema), [schema]);
+  const mapHandlesPointers = mapField !== null && pointersField !== null;
+  const [seat, setSeat] = useState<Seat>("audience");
+  useEffect(() => {
+    if (!mapField) return;
+    // Deliberate: reads a device preference (localStorage) after mount so server and client render the same first frame.
+    setSeat(readSeat(browserDraftStorage()));
+  }, [mapField]);
+  const changeSeat = (next: Seat) => {
+    setSeat(next);
+    writeSeat(browserDraftStorage(), next);
+  };
+  const pointersOn = (mapHandlesPointers || pointersPref) && scoutedAlliance !== null;
   useEffect(() => {
     if (pointersField) setValues((v) => withPointerTotal(v, pointersField, scoutedAlliance, pointersOn));
   }, [pointersField, scoutedAlliance, pointersOn, rawValues]);
@@ -850,6 +865,40 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     // the Bottom Nectar count and the owned count follow the per-flower owners and toggles while pointers mode is on, so their own tiles are hidden then
     if (pointersOn && pointerToggle && field.key === pointerToggle.key) return null;
     if (pointersOn && pointersField?.alliancePointers?.ownedKey === field.key) return null;
+    // T-290: with a field map, the per-item record lives in the map panel, so the item total and its two derived tallies have no tiles of their own
+    if (mapHandlesPointers && (field.key === pointersField?.key || field.key === pointersField?.alliancePointers?.ownedKey || field.key === pointersField?.alliancePointers?.toggleKey)) return null;
+    if (field.type === "fieldMap") {
+      // the end-of-match record shows only to the scout whose role records it (its total field is visible to this scout)
+      const recordsEnd = mapHandlesPointers && pointersField !== null && visible.has(pointersField.key);
+      return (
+        <div key={field.id} data-field-key={field.key}>
+          <FieldMap
+            label={field.label}
+            itemLabel={field.itemLabel}
+            items={field.mapItems ?? []}
+            landmarks={field.mapLandmarks}
+            seat={seat}
+            placed={Array.isArray(values[field.key]) ? (values[field.key] as number[]) : []}
+            onPlaced={(item, count) => setFieldValue(field.key, withMapCount(values, field, item, count)[field.key])}
+            disabled={isLocked(field.key)}
+            endState={
+              recordsEnd && pointersField?.alliancePointers
+                ? {
+                    fieldKey: pointersField.key,
+                    config: pointersField.alliancePointers,
+                    values,
+                    scouted: scoutedAlliance,
+                    pointsPer: tilePoints(schema, pointersField),
+                    toggleLabel: pointerToggle?.label,
+                    togglePoints: pointerToggle ? tilePoints(schema, pointerToggle) : undefined,
+                    onChange: setFieldValue,
+                  }
+                : null
+            }
+          />
+        </div>
+      );
+    }
     const plain = <RenderedField key={field.id} form={schema} field={field} value={values[field.key]} locked={isLocked(field.key)} error={fieldErrors[field.key]} onChange={setFieldValue} />;
     if (!field.alliancePointers || field.key !== pointersField?.key) return plain;
     return (
@@ -881,6 +930,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
           <div key={`half-${i}`} className="flex flex-col gap-2">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{block.fields.map(renderField)}</div>
             {roleNote && block.fields.some(isTeamField) && roleNote}
+            {mapField && block.fields.some(isTeamField) && <SeatPicker seat={seat} onChange={changeSeat} />}
           </div>
         );
       }

@@ -121,6 +121,11 @@ const fieldSchema = z
     stepLabels: z.array(text(FORM_LIMITS.stepLabel)).max(FORM_LIMITS.sliderSteps + 1).optional(),
     maxCycles: z.number().int().min(1).max(FORM_LIMITS.timerCycles).optional(),
     itemLabel: text(FORM_LIMITS.label).optional(),
+    mapItems: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict()).max(12).optional(),
+    mapLandmarks: z
+      .array(z.object({ x: z.number().min(-1).max(2), y: z.number().min(-1).max(2), w: z.number().min(0).max(3), h: z.number().min(0).max(3), tone: z.enum(["red", "blue", "neutral"]), label: text(40).optional() }).strict())
+      .max(12)
+      .optional(),
     maxCount: z.number().int().min(1).max(FORM_LIMITS.imagesPerField).optional(),
     capture: z.boolean().optional(),
     steps: z
@@ -378,6 +383,10 @@ export function checkForm(form: Form): FormIssue[] {
       if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || !(min < max)) err("tally-range", `"${f.label}": each tap's lowest and highest values must be whole numbers, the lowest 0 or more and below the highest.`, ctx);
       else if (max - min > FORM_LIMITS.sliderSteps) err("tally-range", `"${f.label}": a tap can range over at most ${FORM_LIMITS.sliderSteps} values.`, ctx);
       if (f.scoring && f.scoring.mode !== "none") err("scoring-mode", `"${f.label}": tally lists can't score points by themselves.`, ctx);
+    }
+    if (f.type === "fieldMap") {
+      if ((f.mapItems?.length ?? 0) === 0) err("map-items", `"${f.label}" needs at least one numbered item on the map.`, ctx);
+      if (f.scoring && f.scoring.mode !== "none") err("scoring-mode", `"${f.label}": a field map can't score points by itself.`, ctx);
     }
     if (f.type === "notice") {
       if (f.required) err("notice-required", `"${f.label}" is an info line: it holds no answer, so it can't be required.`, ctx);

@@ -13,7 +13,7 @@ import { useBuilder } from "@/components/forms/builder/context";
 import { addField, addSection, defaultField, duplicateField, FIELD_TYPE_LABEL, isSystemField, layoutOf, moveFieldBy, moveSectionBy, removeField } from "@/lib/forms/edit";
 import { describeScoring } from "@/lib/forms/diff";
 import { ACCENT_TOKENS } from "@/components/scout/field-icons";
-import { phaseLabel, USER_FIELD_TYPES, type FormField, type FormSection, type UserFieldType } from "@/lib/forms/types";
+import { PALETTE_FIELD_TYPES, phaseLabel, type FormField, type FormSection, type UserFieldType } from "@/lib/forms/types";
 import { cn } from "@/lib/utils";
 
 // P22: the canvas: categories as cards, fields as rows (with their key, type and points at a glance), optional groups inside. Rows are draggable
@@ -75,7 +75,7 @@ function AddFieldMenu({ sectionId, groupId, label = "Add field" }: { sectionId: 
         />
       </SelectTrigger>
       <SelectContent>
-        {USER_FIELD_TYPES.map((t) => (
+        {PALETTE_FIELD_TYPES.map((t) => (
           <SelectItem key={t} value={t}>
             {FIELD_TYPE_LABEL[t]}
           </SelectItem>

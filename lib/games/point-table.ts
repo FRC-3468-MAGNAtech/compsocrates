@@ -64,6 +64,7 @@ function coerce(kind: GameField["kind"], value: unknown): unknown {
     case "toggle":
       return Boolean(value);
     case "tallyList":
+    case "fieldMap":
       return Array.isArray(value) ? value.map((v) => Number(v)).filter((n) => Number.isFinite(n)) : [];
     default:
       return String(value ?? "");
@@ -73,7 +74,7 @@ function coerce(kind: GameField["kind"], value: unknown): unknown {
 const fill = (template: string, figures: Record<string, number>): string => template.replace(/\{(\w+)\}/g, (_, key: string) => String(figures[key] ?? ""));
 
 /** The default form value of a field: 0 for a tally or number, off for a toggle, no taps for a tally list, empty text for the rest. */
-const defaultFor = (kind: GameField["kind"]): unknown => (kind === "counter" || kind === "number" ? 0 : kind === "toggle" ? false : kind === "tallyList" ? [] : "");
+const defaultFor = (kind: GameField["kind"]): unknown => (kind === "counter" || kind === "number" ? 0 : kind === "toggle" ? false : kind === "tallyList" || kind === "fieldMap" ? [] : "");
 
 export function createPointTablePlugin<Id extends string = GameId>(def: PointTableGameDefinition<Id>): FullGamePlugin<Id> {
   const phaseOf = new Map(def.sections.map((s) => [s.id, s.phase]));

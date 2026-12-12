@@ -12,7 +12,7 @@ import { ImageSettings, MatrixSettings, ScaleLabelsSettings, SequenceSettings, S
 import { useBuilder } from "@/components/forms/builder/context";
 import { changeFieldType, duplicateField, FIELD_TYPE_LABEL, findField, isSystemField, keyFromLabel, keyProblem, moveFieldBy, removeField, setFieldKey, uniqueKey, updateField } from "@/lib/forms/edit";
 import { scoringModesFor, FORM_LIMITS } from "@/lib/forms/validate";
-import { STAT_ROLES, USER_FIELD_TYPES, type AggregateKind, type FieldUi, type FormField, type ScoringMode, type StatRole, type UserFieldType } from "@/lib/forms/types";
+import { PALETTE_FIELD_TYPES, STAT_ROLES, type AggregateKind, type FieldUi, type FormField, type ScoringMode, type StatRole, type UserFieldType } from "@/lib/forms/types";
 import { cn } from "@/lib/utils";
 
 const SCORING_LABEL: Record<ScoringMode, string> = {
@@ -172,7 +172,7 @@ export function FieldInspector({ field }: { field: FormField }) {
             label="Field type"
             value={field.type as UserFieldType}
             onChange={(t) => t && update((f) => changeFieldType(f, field.id, t))}
-            options={USER_FIELD_TYPES.map((t) => ({ value: t, label: FIELD_TYPE_LABEL[t] }))}
+            options={(field.type === "fieldMap" ? [...PALETTE_FIELD_TYPES, "fieldMap" as const] : PALETTE_FIELD_TYPES).map((t) => ({ value: t, label: FIELD_TYPE_LABEL[t] }))}
             hint="Changing the type keeps the label, key and condition, and drops settings that don't fit."
           />
         )}
@@ -208,6 +208,7 @@ export function FieldInspector({ field }: { field: FormField }) {
       {field.type === "slider" && <ScaleLabelsSettings field={field} patch={patch} />}
       {field.type === "timerList" && <TimerSettings field={field} patch={patch} />}
       {field.type === "tallyList" && <TallySettings field={field} patch={patch} />}
+      {field.type === "fieldMap" && <p className="text-xs text-[var(--muted-foreground)]">The map and its numbered items come from the game config; scouts see it turned to the seat they pick.</p>}
       {field.type === "image" && <ImageSettings field={field} patch={patch} />}
       {field.type === "sequence" && <SequenceSettings field={field} patch={patch} />}
       {field.type === "matrix" && <MatrixSettings field={field} patch={patch} />}
