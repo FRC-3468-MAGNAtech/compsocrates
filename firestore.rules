@@ -212,7 +212,7 @@ service cloud.firestore {
 
     function validOpenRestrictions(m) {
       return m is map
-        && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest'])
+        && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest', 'test-account'])
         && openRestrictionListOk(m, 'match-scout') && openRestrictionListOk(m, 'pit-scout') && openRestrictionListOk(m, 'pit-team')
         && openRestrictionListOk(m, 'drive-team') && openRestrictionListOk(m, 'lead-scout') && openRestrictionListOk(m, 'lead-strategist')
         && openRestrictionListOk(m, 'team-coach') && openRestrictionListOk(m, 'team-mentor') && openRestrictionListOk(m, 'media') && openRestrictionListOk(m, 'judge-awards') && openRestrictionListOk(m, 'guest');
@@ -1222,7 +1222,7 @@ service cloud.firestore {
       // FIX1: the ids in lib/roles.ts's ROLES — keep in sync when a role is added.
       function ftc_validRoleIds() {
         return ['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout',
-                'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest'];
+                'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest', 'test-account'];
       }
 
       // FIX1: a team can have several active events. `activeEventCode` stays
@@ -1348,7 +1348,7 @@ service cloud.firestore {
 
       function ftc_validOpenRestrictions(m) {
         return m is map
-          && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest'])
+          && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest', 'test-account'])
           && ftc_openRestrictionListOk(m, 'match-scout') && ftc_openRestrictionListOk(m, 'pit-scout') && ftc_openRestrictionListOk(m, 'pit-team')
           && ftc_openRestrictionListOk(m, 'drive-team') && ftc_openRestrictionListOk(m, 'lead-scout') && ftc_openRestrictionListOk(m, 'lead-strategist')
           && ftc_openRestrictionListOk(m, 'team-coach') && ftc_openRestrictionListOk(m, 'team-mentor') && ftc_openRestrictionListOk(m, 'media') && ftc_openRestrictionListOk(m, 'judge-awards') && ftc_openRestrictionListOk(m, 'guest');

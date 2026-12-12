@@ -96,7 +96,8 @@ export const ROLE_DEFAULT_OPEN_RESTRICTIONS: Readonly<Partial<Record<RoleId, rea
 export const isRestrictableOpenPage = (id: string): boolean => RESTRICTABLE_IDS.has(id);
 
 /** Role ids that can never be restricted, whatever is stored (admins and owners are flags today; this keeps it true if either ever becomes a role id). */
-export const NEVER_RESTRICTED_ROLES: readonly string[] = ["admin", "owner"];
+// T-268: the Test Account role carries no open-page restrictions until its own permissions are built (a later release).
+export const NEVER_RESTRICTED_ROLES: readonly string[] = ["admin", "owner", "test-account"];
 
 const BY_ID = new Map(PAGES.map((p) => [p.id, p]));
 
