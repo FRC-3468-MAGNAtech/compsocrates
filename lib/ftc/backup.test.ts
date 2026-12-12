@@ -37,7 +37,7 @@ describe("what the FTC backup file never contains", () => {
 
 describe("the file's collections", () => {
   it("are team-scoped lists the FTC rules let an admin read with an equality query", () => {
-    expect([...FTC_BACKUP_TEAM_COLLECTIONS]).toEqual(["scoutEntries", "formEntries", "practiceSessions", "assignments", "eventAttendance", "auditLog", "forms"]);
+    expect([...FTC_BACKUP_TEAM_COLLECTIONS]).toEqual(["scoutEntries", "formEntries", "practiceSessions", "assignments", "eventAttendance", "auditLog", "forms", "officialScores"]);
     expect(FTC_BACKUP_TEMPLATE_COLLECTION).toBe("formTemplates");
     expect([...FTC_BACKUP_LIBRARY_COLLECTIONS]).toEqual(["libraryEvents", "libraryMatches"]);
   });

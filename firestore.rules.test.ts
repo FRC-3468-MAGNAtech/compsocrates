@@ -1418,11 +1418,12 @@ describe("officialScores/{teamId}_{eventKey} (T-339 hand-entered official scores
     });
   });
 
-  it("is read by the team (a missing one too), written only by the team's admins, never listed or deleted", async () => {
+  it("is read and listed by the team (a missing one too), written only by the team's admins, never deleted", async () => {
     await assertSucceeds(getDoc(doc(as(SCOUT), "officialScores", ID)));
     await assertSucceeds(getDoc(doc(as(SCOUT), "officialScores", `${TEAM1}_missing`)));
     await assertFails(getDoc(doc(as(OTHER_SCOUT), "officialScores", ID)));
-    await assertFails(getDocs(query(collection(as(SCOUT), "officialScores"), where("teamId", "==", TEAM1))));
+    await assertSucceeds(getDocs(query(collection(as(SCOUT), "officialScores"), where("teamId", "==", TEAM1))));
+    await assertFails(getDocs(query(collection(as(OTHER_SCOUT), "officialScores"), where("teamId", "==", TEAM1))));
     await assertSucceeds(setDoc(doc(as(ADMIN), "officialScores", ID), body({ scores: [] })));
     await assertFails(setDoc(doc(as(LEAD), "officialScores", ID), body()));
     await assertFails(setDoc(doc(as(SCOUT), "officialScores", ID), body()));

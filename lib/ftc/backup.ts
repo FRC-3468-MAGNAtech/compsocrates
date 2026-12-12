@@ -5,7 +5,7 @@
 // this one: restoring would be a bulk write of every collection under `programs/ftc/`, which the FTC rules (rightly) do not allow in one piece.
 
 /** A collection read with `teamId == <team>`. */
-export const FTC_BACKUP_TEAM_COLLECTIONS = ["scoutEntries", "formEntries", "practiceSessions", "assignments", "eventAttendance", "auditLog", "forms"] as const;
+export const FTC_BACKUP_TEAM_COLLECTIONS = ["scoutEntries", "formEntries", "practiceSessions", "assignments", "eventAttendance", "auditLog", "forms", "officialScores"] as const;
 /** A collection read with `ownerTeamId == <team>`: the team's own form templates (never another team's, never a public one). */
 export const FTC_BACKUP_TEMPLATE_COLLECTION = "formTemplates";
 /** The shared library: the imported docs (`origin == "api"`) and the team's hand-made ones (`teamId ==`). */
