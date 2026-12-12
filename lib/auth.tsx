@@ -37,11 +37,6 @@ import type { CustomTheme } from "@/lib/custom-themes";
 
 const googleProvider = new GoogleAuthProvider();
 
-function isMobileUserAgent(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-}
-
 /**
  * Mints/clears the HttpOnly session cookie Server Actions check (see
  * lib/server/require-user.ts) before serving FIRST API data — Server
@@ -208,7 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return unsubscribe;
   }, []);
 
-  // Catches the result of signInWithRedirect (the mobile/popup-blocked
+  // Catches the result of signInWithRedirect (the popup-blocked
   // fallback) once the page reloads after bouncing to Google and back —
   // signInWithPopup resolves inline at its call site instead, so this only
   // ever fires for the redirect path.
@@ -279,11 +274,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await onSignedIn(credential.user);
   };
 
+  // A popup on every device, phones included (as the live CS app does). signInWithRedirect is only the popup-blocked
+  // fallback: on phones it lands back signed out, because the browser keeps the auth domain's storage apart from this
+  // site's (Safari's tracking prevention, Chrome's storage partitioning), so getRedirectResult finds nothing.
   const loginWithGoogle = async () => {
-    if (isMobileUserAgent()) {
-      await signInWithRedirect(auth, googleProvider);
-      return; // result is picked up by the getRedirectResult effect above after the page reloads
-    }
     try {
       const credential = await signInWithPopup(auth, googleProvider);
       await onSignedIn(credential.user);
