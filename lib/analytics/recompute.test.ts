@@ -192,3 +192,38 @@ describe("hand-entered official scores (T-339 / T-341 to T-344)", () => {
     expect(written).toEqual(["e1", "e2"]);
   });
 });
+
+describe("T-356: the automatic recompute never overwrites accuracy when the official scores could not be read", () => {
+  const scored = (id: string, teamNumber: number, total: number): ScoutEntry => ({
+    ...entry(id, teamNumber, total),
+    accuracy: { status: "complete", value: 1, scoutedTotal: 50, penaltyPoints: 0, officialScore: 50 },
+  });
+  beforeEach(() => mocks.getEventEntries.mockResolvedValue([scored("e1", 100, 30), scored("e2", 200, 20)]));
+
+  it("a failed match read leaves every recorded accuracy as it was (no write)", async () => {
+    mocks.getMatchesForEvent.mockImplementation(async () => ({ ok: false, error: "rate limited" }));
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.updateEntry).not.toHaveBeenCalled();
+  });
+
+  it("a failed read of the hand-entered scores leaves a hand-scored match as it was", async () => {
+    mocks.getMatchesForEvent.mockImplementation(async () => ({ ok: true, data: [] }));
+    mocks.getHandScores.mockRejectedValue(new Error("unavailable"));
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.updateEntry).not.toHaveBeenCalled();
+  });
+
+  it("when the reads succeed, a match with no score yet is still written (awaiting results)", async () => {
+    mocks.getMatchesForEvent.mockImplementation(async (_c: string, type: string) => ({ ok: true, data: type === "Qualification" ? [{ ...match, redScore: null, blueScore: null }] : [] }));
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.updateEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.updateEntry).toHaveBeenCalledWith("e1", expect.objectContaining({ accuracy: expect.objectContaining({ status: "awaiting-results" }) }), {}, "frc");
+  });
+
+  it("a failed read of one level only protects that level's entries", async () => {
+    mocks.getEventEntries.mockResolvedValue([scored("e1", 100, 30), scored("e2", 200, 20), { ...scored("p1", 100, 30), matchType: "Playoff" }]);
+    mocks.getMatchesForEvent.mockImplementation(async (_c: string, type: string) => (type === "Playoff" ? { ok: false, error: "down" } : { ok: true, data: [match] }));
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.updateEntry.mock.calls.map((c) => (c as unknown[])[0])).toEqual(["e1", "e2"]);
+  });
+});

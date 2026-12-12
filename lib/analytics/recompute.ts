@@ -15,30 +15,33 @@ function matchKey(type: MatchType, number: number) {
   return `${type}-${number}`;
 }
 
+/** The API's matches of the event (qualification and playoff), by `matchKey`, and the levels whose read failed (T-356). */
+async function readApiMatches(eventCode: string, season: number, program: ProgramId): Promise<{ lookup: Map<string, EventMatch>; failed: Set<MatchType> }> {
+  const lookup = new Map<string, EventMatch>();
+  const failed = new Set<MatchType>();
+  const levels: MatchType[] = ["Qualification", "Playoff"];
+  const results = await Promise.all(levels.map((level) => getMatchesForEvent(eventCode, level, season, program)));
+  results.forEach((res, i) => {
+    if (!res.ok) failed.add(levels[i]);
+    else for (const m of res.data) lookup.set(matchKey(m.type, m.matchNumber), m);
+  });
+  return { lookup, failed };
+}
+
 /** The API's matches of the event (qualification and playoff), by `matchKey`. */
 export async function buildApiMatchLookup(eventCode: string, season: number, program: ProgramId): Promise<Map<string, EventMatch>> {
-  const lookup = new Map<string, EventMatch>();
-  const [qual, playoff] = await Promise.all([
-    getMatchesForEvent(eventCode, "Qualification", season, program),
-    getMatchesForEvent(eventCode, "Playoff", season, program),
-  ]);
-  for (const res of [qual, playoff]) {
-    if (res.ok) {
-      for (const m of res.data) lookup.set(matchKey(m.type, m.matchNumber), m);
-    }
-  }
-  return lookup;
+  return (await readApiMatches(eventCode, season, program)).lookup;
 }
 
 /**
  * T-341: the team's hand-entered official scores for the event (1 document). A read that fails (for one, before the owner deploys the rule) leaves accuracy
  * exactly as it was without them: it never stops a recompute. Admin Panel > Rescore reads them itself and reports a failure there.
  */
-async function handScoresOrNone(teamId: string, eventCode: string, program: ProgramId): Promise<HandScore[]> {
+async function handScoresOrNone(teamId: string, eventCode: string, program: ProgramId): Promise<HandScore[] | null> {
   try {
     return await getHandScores(teamId, eventCode, program);
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -52,6 +55,11 @@ export type EventRescorePatch = {
   before: AccuracyResult;
   after: AccuracyResult;
   autoFlags: AutoFlag[];
+  /**
+   * T-356: the entry's alliance has no official score here AND a read that could have given one failed (the API's level, or the hand-entered
+   * scores), so `after` says only that the data was not reachable. The automatic recompute after a save does not write these.
+   */
+  scoreUnavailable?: boolean;
 };
 
 /** True when applying a patch would actually change anything a reader would notice. */
@@ -79,8 +87,8 @@ export async function computeEventRescorePlan(
   handScores?: readonly HandScore[]
 ): Promise<EventRescorePatch[]> {
   // T-341: a match the API has no score for takes its hand-entered score; an API score wins
-  const [apiLookup, hand] = await Promise.all([buildApiMatchLookup(eventCode, season, program), handScores ?? handScoresOrNone(teamId, eventCode, program)]);
-  const matchLookup = withHandScores(apiLookup, hand);
+  const [api, hand] = await Promise.all([readApiMatches(eventCode, season, program), handScores ?? handScoresOrNone(teamId, eventCode, program)]);
+  const matchLookup = withHandScores(api.lookup, hand ?? []);
   const entries = await getEventEntries(teamId, eventCode, program);
 
   const patches: EventRescorePatch[] = [];
@@ -118,7 +126,9 @@ export async function computeEventRescorePlan(
     const previouslyDismissed = new Set(entry.autoFlags.filter((f) => f.dismissed).map((f) => f.ruleId));
     const autoFlags = triggeredIds.map((ruleId) => ({ ruleId, dismissed: previouslyDismissed.has(ruleId) }));
 
+    const scoreUnavailable = officialAllianceScore === null && (api.failed.has(entry.matchType) || hand === null);
     patches.push({
+      ...(scoreUnavailable ? { scoreUnavailable: true } : {}),
       entryId: entry.id,
       matchLabel: formatMatch(entry),
       matchType: entry.matchType,
@@ -185,7 +195,8 @@ export async function recalculateMatch(args: {
  */
 export async function recomputeForEvent(teamId: string, eventCode: string, season: number, resolveForm: FormResolver = builtinFormResolver, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
   const patches = await computeEventRescorePlan(teamId, eventCode, season, resolveForm, program);
-  await applyEventRescorePlan(patches, program);
+  // T-356: a failed read (the API or the hand-entered scores) never turns recorded accuracy into "n/a" until the next save: those entries are left as they are
+  await applyEventRescorePlan(patches.filter((p) => !p.scoreUnavailable), program);
 }
 
 /**
