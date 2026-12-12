@@ -4,8 +4,8 @@ import type { ChangeType } from "@/lib/changelog";
 import type { EntryInput, PlatformItem } from "@/lib/platform-changelog/model";
 
 // The approved "CompSocrates v2.1.0" changelog entry (the owner's final wording; first approved as v2.0.0, relabelled v2.1.0 by the owner on
-// 2026-12-08, T-219), in ONE module. The editor's "Start from the v2.1.0 template" button
-// (`template.ts`) and the seed script (`seed.ts`, `scripts/seed-changelog-draft.ts`) both import it, so they cannot diverge. Program tags are explicit
+// 2026-12-08, T-219), in ONE module, used by the seed script (`seed.ts`, `scripts/seed-changelog-draft.ts`); its editor template was removed (T-325, a published version).
+// The later entries import its `V2Item` type. Program tags are explicit
 // DATA on each item (not computed): a program id here is a tag value, never something a component compares. `proof` is a repository path that shows the
 // feature in the code (the test checks the file exists); it is NOT part of the stored entry.
 

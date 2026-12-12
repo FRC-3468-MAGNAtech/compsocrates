@@ -11,7 +11,7 @@ export const ROOT_NAMES = [
   "accuracyRescouts", "scoutingFlagStates", "teamAnnouncements", "subInRequests", "judgeBookCards", "versionReleases", "profiles", "appSettings",
   "rateLimits", "teamTransfers", "teamApplications", "applicationPrivate", "applicationBlocks", "platformAuditLog", "libraryMatches",
   "libraryEvents", "eventAttendance", "auditLog", "formEntries", "forms", "formTemplates", "pickLists", "changelog", "credits", "scoutTargets",
-  "assignments", "liveMatches", "notifications", "lobbies", "scoutEntries", "platformChangelog", "platformCredits",
+  "assignments", "liveMatches", "notifications", "lobbies", "scoutEntries", "platformChangelog", "platformCredits", "officialScores",
 ] as const;
 
 /** parent collection name -> its subcollection names (the same names under every program prefix). */

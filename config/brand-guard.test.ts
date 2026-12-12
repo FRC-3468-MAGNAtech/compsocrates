@@ -59,7 +59,7 @@ const FTC_ALLOWED: Record<string, string> = {
   "lib/server/application-decisions.ts": "memberships build 3: the one approval; it passes the owner's robot-team list (a field of the program's membership shape) to the verified membership",
   "lib/events/actions.ts": "dispatches event data calls to the FTC provider",
   "lib/events/matches-internal.ts": "the session-less match fetch: dispatches to the FTC provider like actions.ts (live-score poller)",
-  "lib/platform-changelog/v2-entry.ts": "the approved v2.1.0 release notes: user-facing text that names both programs and the games on purpose (one module shared by the editor template and the seed script)",
+  "lib/platform-changelog/v2-entry.ts": "the approved v2.1.0 release notes: user-facing text that names both programs and the games on purpose (the seed script's data module)",
   "lib/memberships/model.ts": "the membership model: names the stored per-member robot-team list once (the stored field is part of the membership document); every other shared file goes through this model and the program config",
   "lib/memberships/flows.ts": "the pure membership rules: copy the stored per-member robot-team list between a user document and a membership through the program config (`userFields`); the same single named field as the membership model",
   "lib/server/membership-flows.ts": "the server membership flows: read and write that stored robot-team list when a membership is created, restored or ended, through the program config",

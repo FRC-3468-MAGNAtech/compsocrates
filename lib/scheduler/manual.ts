@@ -61,6 +61,17 @@ export function manualRowsFor(
   });
 }
 
+/** T-346: what was typed in the dialog, per position and field (an explicit `null` is a field cleared on purpose). */
+export type ManualRowEdits = Partial<Record<SlotId, Partial<Omit<ManualRow, "slot">>>>;
+
+/**
+ * The rows the dialog shows: the match's starting rows (`manualRowsFor`) with the typed fields on top. The edits are kept when the match type or number
+ * changes, so a draft typed before the number was set is not lost; a field never typed follows the match picked (its schedule or assigned teams).
+ */
+export function withRowEdits(base: readonly ManualRow[], edits: ManualRowEdits): ManualRow[] {
+  return base.map((r) => ({ ...r, ...edits[r.slot] }));
+}
+
 /** Assigned-slot count per scout, and whether the counts are within one of each other (the version's summary fields). */
 export function slotCounts(slots: readonly ScheduleSlot[]): { counts: Record<string, number>; fair: boolean } {
   const counts: Record<string, number> = {};

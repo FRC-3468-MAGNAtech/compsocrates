@@ -182,6 +182,11 @@ export const SHARED_ENTRIES: readonly RegistryEntry[] = [
     id: "pickLists", collection: "pickLists", action: "rewrite", fields: ["updatedBy", "updatedByName"],
     finders: [{ kind: "equals", field: "updatedBy" }], rewrite: { pairs: [{ uid: "updatedBy", name: "updatedByName" }] }, note: "pick list documents",
   },
+  {
+    id: "officialScores", collection: "officialScores", action: "rewrite", fields: ["scores[].enteredBy"],
+    finders: [{ kind: "teamScan", teamField: "teamId" }], rewrite: { embedded: [{ path: "scores", spec: { pairs: [{ uid: "enteredBy" }] } }] },
+    note: "T-339 hand-entered official scores stay with the team; the admin who entered one becomes the opaque id (found by reading the team's documents: uids inside the list cannot be queried)",
+  },
   { id: "eventAttendance", collection: "eventAttendance", action: "rewrite", fields: ["uids"], finders: [{ kind: "arrayContains", field: "uids" }], rewrite: { uidArrays: ["uids"] }, note: "attendance is kept; the uid in the list becomes the opaque id (one atomic write per document)" },
   { id: "changelog", collection: "changelog", action: "rewrite", fields: ["createdBy"], finders: [{ kind: "equals", field: "createdBy" }], rewrite: uidOnly("createdBy"), note: "older per-team changelog documents (no longer written)" },
   { id: "credits", collection: "credits", action: "rewrite", fields: ["updatedBy", "updatedByName"], finders: [{ kind: "equals", field: "updatedBy" }], rewrite: { pairs: [{ uid: "updatedBy", name: "updatedByName" }] }, note: "older per-team credits documents (no longer written)" },

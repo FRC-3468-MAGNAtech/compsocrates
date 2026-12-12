@@ -8,12 +8,15 @@ import { builtinFormResolver, type FormResolver } from "@/lib/forms/resolver";
 import { DEFAULT_PROGRAM, type ProgramId } from "@/config/programs/types";
 import { recomputeQuietly, shouldRecomputeAfterSave } from "@/lib/analytics/recompute-policy";
 import { runRescoreWrites } from "@/lib/admin/rescore-apply";
+import { withHandScores, type HandScore } from "@/lib/analytics/official-scores";
+import { getHandScores } from "@/lib/official-scores";
 
 function matchKey(type: MatchType, number: number) {
   return `${type}-${number}`;
 }
 
-async function buildMatchLookup(eventCode: string, season: number, program: ProgramId): Promise<Map<string, EventMatch>> {
+/** The API's matches of the event (qualification and playoff), by `matchKey`. */
+export async function buildApiMatchLookup(eventCode: string, season: number, program: ProgramId): Promise<Map<string, EventMatch>> {
   const lookup = new Map<string, EventMatch>();
   const [qual, playoff] = await Promise.all([
     getMatchesForEvent(eventCode, "Qualification", season, program),
@@ -27,9 +30,24 @@ async function buildMatchLookup(eventCode: string, season: number, program: Prog
   return lookup;
 }
 
+/**
+ * T-341: the team's hand-entered official scores for the event (1 document). A read that fails (for one, before the owner deploys the rule) leaves accuracy
+ * exactly as it was without them: it never stops a recompute. Admin Panel > Rescore reads them itself and reports a failure there.
+ */
+async function handScoresOrNone(teamId: string, eventCode: string, program: ProgramId): Promise<HandScore[]> {
+  try {
+    return await getHandScores(teamId, eventCode, program);
+  } catch {
+    return [];
+  }
+}
+
 export type EventRescorePatch = {
   entryId: string;
   matchLabel: string;
+  /** The entry's match (T-344: a one-match recalculation picks its patches by these). */
+  matchType: MatchType;
+  matchNumber: number;
   teamNumber: number;
   before: AccuracyResult;
   after: AccuracyResult;
@@ -51,8 +69,18 @@ export function eventRescorePatchChanges(patch: EventRescorePatch): boolean {
  * P21: `resolveForm` says which form each entry was scouted with (default: the built-in with its `formId`), because accuracy needs scoring: an
  * entry whose form has `scoringEnabled: false` is simply "n/a" (never an error), and its automatic flags are evaluated against its own form.
  */
-export async function computeEventRescorePlan(teamId: string, eventCode: string, season: number, resolveForm: FormResolver = builtinFormResolver, program: ProgramId = DEFAULT_PROGRAM): Promise<EventRescorePatch[]> {
-  const matchLookup = await buildMatchLookup(eventCode, season, program);
+export async function computeEventRescorePlan(
+  teamId: string,
+  eventCode: string,
+  season: number,
+  resolveForm: FormResolver = builtinFormResolver,
+  program: ProgramId = DEFAULT_PROGRAM,
+  /** T-339: the event's hand-entered scores when the caller has them already (Admin Panel > Rescore); read here otherwise. */
+  handScores?: readonly HandScore[]
+): Promise<EventRescorePatch[]> {
+  // T-341: a match the API has no score for takes its hand-entered score; an API score wins
+  const [apiLookup, hand] = await Promise.all([buildApiMatchLookup(eventCode, season, program), handScores ?? handScoresOrNone(teamId, eventCode, program)]);
+  const matchLookup = withHandScores(apiLookup, hand);
   const entries = await getEventEntries(teamId, eventCode, program);
 
   const patches: EventRescorePatch[] = [];
@@ -93,6 +121,8 @@ export async function computeEventRescorePlan(teamId: string, eventCode: string,
     patches.push({
       entryId: entry.id,
       matchLabel: formatMatch(entry),
+      matchType: entry.matchType,
+      matchNumber: entry.matchNumber,
       teamNumber: entry.teamNumber,
       before: entry.accuracy ?? notApplicableAccuracy,
       after: accuracy,
@@ -122,6 +152,28 @@ export async function applyEventRescorePlan(patches: EventRescorePatch[], progra
     patches.map((p) => () => updateEntry(p.entryId, { accuracy: p.after, autoFlags: p.autoFlags }, {}, program)),
     onProgress
   );
+}
+
+/**
+ * T-344: recalculates one match's entries now: after its hand-entered score is saved, excluded or removed, and from the score's Recalculate button.
+ * Unlike an event rescore every changed entry is written, also on a program that otherwise never replaces a recorded accuracy with a missing one:
+ * removing or excluding a score has to take back the accuracy it gave (T-343).
+ */
+export async function recalculateMatch(args: {
+  teamId: string;
+  eventCode: string;
+  season: number;
+  matchType: MatchType;
+  matchNumber: number;
+  resolveForm: FormResolver;
+  program: ProgramId;
+  handScores: readonly HandScore[];
+}): Promise<{ written: number; entries: number }> {
+  const { teamId, eventCode, season, matchType, matchNumber, resolveForm, program, handScores } = args;
+  const plan = await computeEventRescorePlan(teamId, eventCode, season, resolveForm, program, handScores);
+  const mine = plan.filter((p) => p.matchType === matchType && p.matchNumber === matchNumber);
+  const { written } = await applyEventRescorePlan(mine.filter(eventRescorePatchChanges), program);
+  return { written, entries: mine.length };
 }
 
 /**

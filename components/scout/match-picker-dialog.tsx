@@ -17,6 +17,8 @@ import { useProgram } from "@/lib/program/context";
 import { scopedKey } from "@/lib/program/paths";
 import type { EventInfo, EventMatch, MatchType } from "@/lib/events/types";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
+import { withAssignedMatches } from "@/lib/scheduler/known-matches";
+import type { ScheduleSlot } from "@/lib/scheduler/types";
 
 export type AssignedMatch = { type: MatchType; match: EventMatch };
 
@@ -37,6 +39,7 @@ export function MatchPickerDialog({
   marks,
   scoutedLabel = "Scouted",
   onlyMatches,
+  knownSlots,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -48,6 +51,8 @@ export function MatchPickerDialog({
   scoutedLabel?: string;
   /** T-329 / T-331: when set, the practice and qualification lists show only the matches it keeps (the account's own teams' matches), with a line saying so. */
   onlyMatches?: { keep: (match: EventMatch) => boolean; note: string };
+  /** T-340: the team's assignments for the event; the practice and qualification lists also show the matches assigned by hand (with their teams), even when the schedule cannot be loaded. */
+  knownSlots?: readonly ScheduleSlot[];
 }) {
   const [tab, setTab] = useState<MatchType>("Qualification");
   const [manualMode, setManualMode] = useState(false);
@@ -177,6 +182,7 @@ export function MatchPickerDialog({
                 marks={marks}
                 scoutedLabel={scoutedLabel}
                 onlyMatches={onlyMatches}
+                knownSlots={knownSlots}
                 onSelect={(match) => choose({ type: "Practice", match })}
               />
             </TabsContent>
@@ -188,6 +194,7 @@ export function MatchPickerDialog({
                 marks={marks}
                 scoutedLabel={scoutedLabel}
                 onlyMatches={onlyMatches}
+                knownSlots={knownSlots}
                 onSelect={(match) => choose({ type: "Qualification", match })}
               />
             </TabsContent>
@@ -232,7 +239,7 @@ function NoActiveEvent() {
   );
 }
 
-function MatchList({
+export function MatchList({
   eventCode,
   season,
   type,
@@ -240,6 +247,7 @@ function MatchList({
   marks,
   scoutedLabel = "Scouted",
   onlyMatches,
+  knownSlots,
 }: {
   eventCode: string;
   season: number;
@@ -248,6 +256,7 @@ function MatchList({
   marks?: (type: MatchType, matchNumber: number) => MatchMark | null;
   scoutedLabel?: string;
   onlyMatches?: { keep: (match: EventMatch) => boolean; note: string };
+  knownSlots?: readonly ScheduleSlot[];
 }) {
   const program = useProgram();
   const query = useEventQuery(scopedKey(program, `matches:${eventCode}:${season}:${type}`), () => getMatchesForEvent(eventCode, type, season, program));
@@ -258,6 +267,19 @@ function MatchList({
         <GlassSkeletonCard className="h-14 p-3" />
         <GlassSkeletonCard className="h-14 p-3" />
         <GlassSkeletonCard className="h-14 p-3" />
+      </div>
+    );
+  }
+  // T-340: the matches assigned by hand stand in for a schedule that could not be loaded or has none yet
+  const unavailable = query.status === "error" || query.status === "empty";
+  const assignedOnly = knownSlots && unavailable ? withAssignedMatches([], knownSlots, type) : [];
+  if (unavailable && assignedOnly.length > 0) {
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="px-1 text-xs text-[var(--muted-foreground)]" data-testid="assigned-matches-note">
+          {query.status === "error" ? "Couldn't load the schedule" : "The schedule has no matches yet"}: showing the matches assigned to your team by hand.
+        </p>
+        <MatchRows type={type} matches={assignedOnly} onSelect={onSelect} marks={marks} scoutedLabel={scoutedLabel} />
       </div>
     );
   }
@@ -278,7 +300,7 @@ function MatchList({
     );
   }
 
-  const all = query.data ?? [];
+  const all = knownSlots ? withAssignedMatches(query.data ?? [], knownSlots, type) : (query.data ?? []);
   const shown = onlyMatches ? all.filter(onlyMatches.keep) : all;
   return (
     <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto pr-1">
@@ -287,7 +309,28 @@ function MatchList({
           {shown.length === 0 ? `No ${type.toLowerCase()} matches with your team at this event. Enter one manually below if needed.` : onlyMatches.note}
         </p>
       )}
-      {shown.map((m) => (
+      <MatchRows type={type} matches={shown} onSelect={onSelect} marks={marks} scoutedLabel={scoutedLabel} />
+    </div>
+  );
+}
+
+/** The list's match buttons: number, mark, start time and the alliances' teams. */
+function MatchRows({
+  type,
+  matches,
+  onSelect,
+  marks,
+  scoutedLabel,
+}: {
+  type: MatchType;
+  matches: readonly EventMatch[];
+  onSelect: (match: EventMatch) => void;
+  marks?: (type: MatchType, matchNumber: number) => MatchMark | null;
+  scoutedLabel: string;
+}) {
+  return (
+    <>
+      {matches.map((m) => (
         <button
           key={m.id}
           type="button"
@@ -323,6 +366,6 @@ function MatchList({
           </div>
         </button>
       ))}
-    </div>
+    </>
   );
 }

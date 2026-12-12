@@ -9,7 +9,7 @@ import { slotAlliance, slotLabel } from "@/config/alliance";
 import { personName } from "@/lib/people/display-name";
 import type { MatchType } from "@/lib/events/types";
 import type { TeamMember } from "@/lib/team-members";
-import { manualMatchProblem, manualRowsFor, type ManualMatchInput, type ManualRow } from "@/lib/scheduler/manual";
+import { manualMatchProblem, manualRowsFor, withRowEdits, type ManualMatchInput, type ManualRow, type ManualRowEdits } from "@/lib/scheduler/manual";
 import type { MatchInput, ScheduleSlot, SlotId } from "@/lib/scheduler/types";
 import { cn } from "@/lib/utils";
 
@@ -60,26 +60,26 @@ export function AddAssignmentDialog({
 }) {
   const [matchType, setMatchType] = useState<MatchType>("Qualification");
   const [matchText, setMatchText] = useState("");
-  const [edited, setEdited] = useState<{ key: string; rows: ManualRow[] } | null>(null);
+  // T-346: what was typed, kept across a change of the match type or number (cleared after a save, or when the dialog closes)
+  const [edits, setEdits] = useState<ManualRowEdits>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
   const matchNumber = digits(matchText);
-  const key = `${matchType}|${matchNumber ?? ""}`;
   const known = matchNumber ? (scheduled.find((m) => m.matchType === matchType && m.matchNumber === matchNumber) ?? null) : null;
   const schedule = known ? { red: known.red ?? [], blue: known.blue ?? [] } : null;
-  const rows = edited?.key === key ? edited.rows : manualRowsFor(slots, matchType, matchNumber, schedule, slotIds);
-  const setRow = (slot: SlotId, patch: Partial<ManualRow>) => {
+  const rows = withRowEdits(manualRowsFor(slots, matchType, matchNumber, schedule, slotIds), edits);
+  const setRow = (slot: SlotId, patch: Partial<Omit<ManualRow, "slot">>) => {
     setSaved(null);
-    setEdited({ key, rows: rows.map((r) => (r.slot === slot ? { ...r, ...patch } : r)) });
+    setEdits((all) => ({ ...all, [slot]: { ...all[slot], ...patch } }));
   };
   const ordered = [...members].sort((a, b) => Number(attendingUids.includes(b.uid)) - Number(attendingUids.includes(a.uid)) || a.name.localeCompare(b.name));
   const roleLabel = (id: string | null) => (id ? (roles.find((r) => r.id === id)?.label ?? id) : "Auto");
 
   const reset = () => {
     setMatchText("");
-    setEdited(null);
+    setEdits({});
     setError(null);
     setSaved(null);
   };
@@ -97,7 +97,7 @@ export function AddAssignmentDialog({
       // ready for the next match: the match type stays, the number and rows clear
       setSaved(`${MATCH_TYPES.find((t) => t.value === matchType)?.label} ${matchNumber} saved.`);
       setMatchText("");
-      setEdited(null);
+      setEdits({});
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save the assignments.");
     } finally {

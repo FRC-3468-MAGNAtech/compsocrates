@@ -49,6 +49,8 @@ import { isSystemField, type FormValue, type Form, type FormField, type FormSect
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import type { EventInfo } from "@/lib/events/types";
 import { eventTitle } from "@/lib/events/names";
+import { withKnownTeams } from "@/lib/scheduler/known-matches";
+import type { ScheduleSlot } from "@/lib/scheduler/types";
 
 export type ScoutFormMode = "event" | "practice" | "live" | "lobby";
 export type ScoutFormLayout = "page" | "side-panel";
@@ -116,6 +118,8 @@ export type ScoutFormProps = {
   teamMarks?: (match: AssignedMatch | null) => ReadonlyMap<number, TeamMark>;
   /** The scout's own robot in a match (an assignment or a sub-in they took): picking the match fills the team in and the picker highlights it. */
   myTeamFor?: (match: AssignedMatch) => number | null;
+  /** T-337 / T-340: the team's assignments for the event. The match picker lists the matches assigned by hand that the schedule lacks, and a picked match without teams gets the teams they name. */
+  knownSlots?: readonly ScheduleSlot[];
   /** CS pit-sync: the picked team's pit numbers. Prefills the scale sliders once per team and warns (confirm on submit) when the scales no longer contain them. */
   pit?: { loaded: boolean; forTeam: (teamNumber: number) => PitValues | null };
   /** Marks in the match picker's lists: Scouted (already has an entry) and Assigned (to this scout). */
@@ -405,6 +409,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     lockout,
     teamMarks,
     myTeamFor,
+    knownSlots,
     pit,
     matchPickerMarks,
     subInControl,
@@ -724,7 +729,9 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   };
 
   /** CS: picking a match you are assigned to (or took as a sub-in) fills in your robot. */
-  const selectMatch = (m: AssignedMatch) => {
+  const selectMatch = (picked: AssignedMatch) => {
+    // T-337: a match typed in or missing from the schedule gets the teams its assignments name
+    const m = knownSlots ? { ...picked, match: withKnownTeams(picked.match, knownSlots) } : picked;
     setAssignedMatch(m);
     const mine = myTeamFor?.(m) ?? null;
     if (mine !== null) setTeamNumber(mine);
@@ -1064,7 +1071,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
 
       {/* No live total here: a scout could read it back to match the official score. The score is still calculated for the saved entry and for onChange. */}
       {!hideMatchPicker && (
-        <MatchPickerDialog open={matchDialogOpen} onOpenChange={setMatchDialogOpen} activeEvent={activeEvent} onSelect={selectMatch} marks={matchPickerMarks} />
+        <MatchPickerDialog open={matchDialogOpen} onOpenChange={setMatchDialogOpen} activeEvent={activeEvent} onSelect={selectMatch} marks={matchPickerMarks} knownSlots={knownSlots} />
       )}
 
       {activeEvent && (

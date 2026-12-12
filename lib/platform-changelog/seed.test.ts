@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { parseEntryInput } from "@/lib/platform-changelog/model";
 import { CREDENTIAL_VARS, SEED_ACTOR, SEED_DOC_ID, parseSeedArgs, runSeed, todayUtc, type SeedDb, type SeedRun } from "@/lib/platform-changelog/seed";
 import { v2EntryInput } from "@/lib/platform-changelog/v2-entry";
-import { v2Template } from "@/lib/platform-changelog/template";
 
 const NOW = Date.UTC(2026, 10, 16, 15, 30);
 const ENV = { CS_ADMIN_PROJECT_ID: "proj-1", CS_ADMIN_CLIENT_EMAIL: "svc@proj-1.iam.gserviceaccount.com", CS_ADMIN_PRIVATE_KEY: "SECRET-KEY-DO-NOT-PRINT" };
@@ -140,11 +139,11 @@ describe("seed script: the v2.1.0 draft", () => {
     expect(parseEntryInput({ title: doc.title, version: doc.version, date: doc.date, programs: doc.programs, items: doc.items }).ok).toBe(true);
   });
 
-  it("the editor template and the script use the same data module", async () => {
+  it("the script writes the data module's entry", async () => {
     const s = setup(["--apply", "--confirm-project=proj-1", "--date=2026-11-20"]);
     await s.run();
     const doc = s.creates[0].data as { items: unknown[]; programs: unknown };
-    const t = v2Template("2026-11-20");
+    const t = v2EntryInput("2026-11-20");
     expect(doc.items).toEqual(t.items);
     expect(doc.programs).toEqual(t.programs);
   });

@@ -159,7 +159,7 @@ describe("batching", () => {
 
 describe("event rescore with no official score", () => {
   const acc = (value: number | null) => ({ status: value === null ? "awaiting-results" : "complete", value, scoutedTotal: null }) as never;
-  const patch = (id: string, before: number | null, after: number | null): EventRescorePatch => ({ entryId: id, matchLabel: "Q1", teamNumber: 1, before: acc(before), after: acc(after), autoFlags: [] });
+  const patch = (id: string, before: number | null, after: number | null): EventRescorePatch => ({ entryId: id, matchLabel: "Q1", matchType: "Qualification", matchNumber: 1, teamNumber: 1, before: acc(before), after: acc(after), autoFlags: [] });
 
   it("the default program writes everything, as always", () => {
     const patches = [patch("a", 0.9, 0.8), patch("b", 0.9, null)];

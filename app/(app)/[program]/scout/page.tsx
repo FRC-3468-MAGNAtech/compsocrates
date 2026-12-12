@@ -38,27 +38,15 @@ import { recomputeAfterSave } from "@/lib/analytics/recompute";
 import { useProgramData } from "@/lib/program/data";
 import { nextAssignment as findNextAssignment } from "@/lib/dashboard/insights";
 import type { EventMatch } from "@/lib/events/types";
+import { assignedEventMatch, knownTeamsFor } from "@/lib/scheduler/known-matches";
 
-/** A synthetic EventMatch for an assigned slot — same convention as match-picker-dialog's manual-entry mode: no roster/score data exists for it yet, and downstream code already treats an unmatched (eventCode, type, number) as "no official data" gracefully. */
-function syntheticAssignedMatch(matchType: EventMatch["type"], matchNumber: number): AssignedMatch {
-  return {
-    type: matchType,
-    match: {
-      id: `${matchType}-assignment-${matchNumber}`,
-      matchNumber,
-      type: matchType,
-      description: null,
-      series: null,
-      played: false,
-      redTeams: [],
-      blueTeams: [],
-      redScore: null,
-      blueScore: null,
-      redPenaltyPoints: null,
-      bluePenaltyPoints: null,
-      startTime: null,
-    },
-  };
+/**
+ * A synthetic EventMatch for an assigned slot — same convention as match-picker-dialog's manual-entry mode: no score data exists for it yet, and downstream code already
+ * treats an unmatched (eventCode, type, number) as "no official data" gracefully. T-337: its teams are the ones the assignments name for that match (a match assigned by hand
+ * names every robot), so the team picker, the alliance and the role work without the schedule.
+ */
+function syntheticAssignedMatch(matchType: EventMatch["type"], matchNumber: number, slots: readonly ScheduleSlot[]): AssignedMatch {
+  return { type: matchType, match: assignedEventMatch(matchType, matchNumber, knownTeamsFor(slots, matchType, matchNumber)) };
 }
 
 // `useSearchParams` needs a Suspense boundary for the static build.
@@ -170,12 +158,12 @@ function MatchScoutFormContent() {
 
   // An explicit load wins; otherwise a `?load=next` link loads the next assignment as soon as it's known.
   const effectiveLoaded =
-    loadedAssignment ?? (autoLoadNext && nextAssignment ? { match: syntheticAssignedMatch(nextAssignment.matchType, nextAssignment.matchNumber), teamNumber: nextAssignment.teamNumber } : null);
+    loadedAssignment ?? (autoLoadNext && nextAssignment ? { match: syntheticAssignedMatch(nextAssignment.matchType, nextAssignment.matchNumber, published), teamNumber: nextAssignment.teamNumber } : null);
 
   const handleLoadAssignment = () => {
     if (!nextAssignment) return;
     setLoadedAssignment({
-      match: syntheticAssignedMatch(nextAssignment.matchType, nextAssignment.matchNumber),
+      match: syntheticAssignedMatch(nextAssignment.matchType, nextAssignment.matchNumber, published),
       teamNumber: nextAssignment.teamNumber,
     });
   };
@@ -275,6 +263,7 @@ function MatchScoutFormContent() {
         lockout={lockout}
         teamMarks={marksFor}
         myTeamFor={myTeam}
+        knownSlots={published}
         assignedRoleFor={assignedRole}
         matchPickerMarks={matchMarkFor}
         pit={pit}
