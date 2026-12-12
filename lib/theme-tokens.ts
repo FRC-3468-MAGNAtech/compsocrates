@@ -21,7 +21,7 @@ import {
   sampleGradient,
 } from "./theme-color";
 import { oklchStops, type HuePath } from "./oklab";
-import { DARK_TONE, INTENSITY_STRENGTH, LIGHT_TONE, flagPicture, paintGradient, toneColor, type GradientStyle, type PaintedGradient, type Tone } from "./theme-gradient";
+import { DARK_TONE, INTENSITY_STRENGTH, LIGHT_TONE, oklabStops, paintGradient, toneColor, type GradientStyle, type PaintedGradient, type Tone } from "./theme-gradient";
 
 export type ColorMode = "light" | "dark";
 /** What the user picks: a mode, or "system" to follow the device. */
@@ -89,8 +89,6 @@ export type ThemeDefinition = {
   textOnAccent?: { light?: string; dark?: string };
   /** Page background per mode (flag themes: one fixed value under `dark`). */
   backgroundGradient: { light?: string[]; dark: string[] };
-  /** T-263 / T-264: a flag theme's card shows the flag itself (true colors, crisp), when the flag is stripes or a ring. */
-  flagPicture?: string;
   /** Solid and gradient themes have both modes. Flag themes have one fixed set and ignore the user's mode. */
   tokens: { light: ThemeTokens; dark: ThemeTokens } | { fixed: ThemeTokens };
 };
@@ -540,19 +538,18 @@ export function gradientTheme(spec: { id: string; name: string; tagline: string;
   };
 }
 
-export function flagTheme(spec: { id: string; name: string; tagline: string; stops: string[]; style?: GradientStyle; hue?: HuePath }): ThemeDefinition {
+export function flagTheme(spec: { id: string; name: string; tagline: string; stops: string[]; style?: GradientStyle; hue?: HuePath; edges?: "soft" | "crisp" }): ThemeDefinition {
   const first = spec.stops[0];
   const last = spec.stops[spec.stops.length - 1];
   // One fixed, dark glass-and-text treatment for every flag, so the stripes can be anything (a white stripe included).
   const tint = "#8a8aa8";
-  const { page, blobs } = vividPage(paintGradient(spec.stops, spec.style ?? "smooth", { hue: spec.hue }), DARK_TONE);
-  const picture = flagPicture(spec.stops, spec.style ?? "smooth");
+  const { page, blobs } = vividPage(paintGradient(spec.stops, spec.style ?? "smooth", { hue: spec.hue, edges: spec.edges }), DARK_TONE);
   const draft = buildTokens("dark", {
     tint,
     primary: first,
     accent: last,
     secondary: spec.stops[Math.floor(spec.stops.length / 2)],
-    gradient: oklchStops(spec.stops, { perTransition: 2, hue: spec.hue }),
+    gradient: spec.edges === "crisp" ? oklabStops(spec.stops, 2) : oklchStops(spec.stops, { perTransition: 2, hue: spec.hue }),
     glow: spec.stops[Math.floor(spec.stops.length / 2)],
     // The page is the flag's own colors, interpolated in OKLCH and moved into the dark tone band: bright enough to see, with the panels doing the legibility.
     page,
@@ -569,7 +566,6 @@ export function flagTheme(spec: { id: string; name: string; tagline: string; sto
     glowColor: draft.glow,
     glassTint: rgbOf(tint),
     backgroundGradient: { dark: draft.pageStops },
-    ...(picture ? { flagPicture: picture } : {}),
     tokens: { fixed: draft },
   };
 }

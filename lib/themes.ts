@@ -215,7 +215,7 @@ const gradients: ThemeDefinition[] = [
 // not something to guess. Every flag's colors are interpolated in OKLCH (lib/oklab.ts); `style` picks how they are painted
 // (lib/theme-gradient.ts): smooth (default), banded (stripes with soft edges) or radial (a field with a ring), and `hue` the way round the wheel.
 
-const flag = (id: string, name: string, stops: string[], extra: { style?: GradientStyle; hue?: HuePath } = {}): ThemeDefinition =>
+const flag = (id: string, name: string, stops: string[], extra: { style?: GradientStyle; hue?: HuePath; edges?: "soft" | "crisp" } = {}): ThemeDefinition =>
   flagTheme({ id: `pride-${id}`, name: `Pride: ${name}`, tagline: "Fixed colors", stops, ...extra });
 
 const flags: ThemeDefinition[] = [
@@ -225,8 +225,9 @@ const flags: ThemeDefinition[] = [
   flag("gay-mlm", "Gay (MLM)", ["#078d70", "#26ceaa", "#98e8c1", "#ffffff", "#7badE2", "#5049cc", "#3d1a78"]),
   flag("lesbian", "Lesbian", ["#d52d00", "#ef7627", "#ff9a56", "#ffffff", "#d162a4", "#b55690", "#a30262"]),
   flag("bisexual", "Bisexual", ["#d60270", "#9b4f96", "#0038a8"]),
-  // Pan and Intersex were rendered three ways (smooth OKLCH, soft bands, radial) and judged on screenshots.
-  flag("pansexual", "Pansexual", ["#ff218c", "#ffd800", "#21b1ff"], { style: "banded" }),
+  // Pan and Intersex were rendered three ways (smooth OKLCH, soft bands, radial) and judged on screenshots. Their edges are crisp (T-263, T-264): a soft
+  // blend between their far-apart hues showed colors the flags do not have (green between yellow and blue, red between yellow and purple).
+  flag("pansexual", "Pansexual", ["#ff218c", "#ffd800", "#21b1ff"], { style: "banded", edges: "crisp" }),
   // Seven stripes with a white one in the middle. The fixed glass and text treatment keeps the contrast guard happy across all of it.
   flag("berri-laurian", "Berri / Laurian", ["#335add", "#358df7", "#83e2ff", "#ffffff", "#cd91f3", "#9d54e3", "#563399"], { style: "banded" }),
   flag("almond-verian", "Almond / Verian", ["#95386f", "#de5990", "#f194b1", "#ffffff", "#a885fb", "#aa3bf2", "#bc39d5"], { style: "banded" }),
@@ -241,7 +242,7 @@ const flags: ThemeDefinition[] = [
   flag("agender", "Agender", ["#000000", "#bcc4c7", "#ffffff", "#b7f684", "#ffffff", "#bcc4c7", "#000000"]),
   flag("polysexual", "Polysexual", ["#f714ba", "#01d66a", "#1594f6"]),
   // The intersex flag is a purple ring on a yellow field, not stripes: painted as exactly that (radial).
-  flag("intersex", "Intersex", ["#ffd800", "#7902aa"], { style: "radial" }),
+  flag("intersex", "Intersex", ["#ffd800", "#7902aa"], { style: "radial", edges: "crisp" }),
   flag("bigender", "Bigender", ["#c479a2", "#eda5cd", "#d5c7e8", "#ffffff", "#d5c7e8", "#9ac7e8", "#6d82d1"]),
 ];
 

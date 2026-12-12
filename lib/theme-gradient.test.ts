@@ -134,19 +134,33 @@ describe("gradient intensity", () => {
   });
 });
 
-describe("T-263 / T-264 flag pictures for the theme cards", () => {
-  it("Pansexual is three crisp horizontal stripes in the flag's own colors", async () => {
-    const { flagPicture } = await import("./theme-gradient");
-    expect(flagPicture(["#ff218c", "#ffd800", "#21b1ff"], "banded")).toBe(
-      "linear-gradient(to bottom, #ff218c 0% 33.33%, #ffd800 33.33% 66.67%, #21b1ff 66.67% 100%)"
-    );
+describe("crisp flag edges (T-263, T-264)", () => {
+  const PAN = ["#ff218c", "#ffd800", "#21b1ff"];
+  const INTERSEX = ["#ffd800", "#7902aa"];
+
+  it("a crisp banded flag paints only its own colors, edge to edge", () => {
+    const p = paintGradient(PAN, "banded", { edges: "crisp" });
+    expect([...new Set(p.colors)]).toEqual(PAN);
+    expect(p.positions).toEqual([0, 33.33, 33.33, 66.67, 66.67, 100]);
   });
-  it("Intersex is a purple ring on a yellow field, with hard edges", async () => {
-    const { flagPicture } = await import("./theme-gradient");
-    expect(flagPicture(["#ffd800", "#7902aa"], "radial")).toBe("radial-gradient(circle at 50% 14px, #ffd800 0 6px, #7902aa 6px 11px, #ffd800 11px)");
+
+  it("a crisp radial flag is a yellow field with a purple ring and nothing between", () => {
+    const p = paintGradient(INTERSEX, "radial", { edges: "crisp" });
+    expect([...new Set(p.colors)]).toEqual(INTERSEX);
+    expect(p.positions).toEqual([0, 26, 26, 54, 54, 100]);
+    expect(p.shape).toBe("radial");
   });
-  it("a smooth flag has no picture", async () => {
-    const { flagPicture } = await import("./theme-gradient");
-    expect(flagPicture(["#e40303", "#750787"])).toBeUndefined();
+
+  it("soft edges are unchanged (the other banded flags keep their blends)", () => {
+    expect(paintGradient(PAN, "banded").colors.length).toBeGreaterThan(PAN.length * 2);
+  });
+
+  it("the button gradient of a crisp flag does not swing through green between yellow and blue", async () => {
+    const { oklabStops } = await import("./theme-gradient");
+    const s = oklabStops(PAN, 2);
+    expect(s).toHaveLength(7);
+    expect([s[0], s[3], s[6]]).toEqual(PAN);
+    // OKLab a < -0.08 is a clear green; the straight line between yellow and blue stays near neutral
+    for (const c of s.slice(3)) expect(hexToOklab(c)[1], c).toBeGreaterThan(-0.08);
   });
 });
