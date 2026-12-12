@@ -39,7 +39,8 @@ test.describe("blurs survive every theme", () => {
           if (value !== baseline.samples[name]) failures.push(`${label}: ${name} backdrop-filter changed from "${baseline.samples[name]}" to "${value}"`);
         }
         // the status chip's backing must stay fully opaque in every theme
-        const chipBg = await page.locator('[data-testid="connection-chip"]:visible').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+        // (T-294: a phone's top bar has no chip; its computed style is read from the sidebar's, which is in the page but hidden until the menu opens)
+        const chipBg = await page.locator(isMobile ? '[data-testid="connection-chip"]' : '[data-testid="connection-chip"]:visible').first().evaluate((el) => getComputedStyle(el).backgroundColor);
         if (!/^rgb\(/.test(chipBg)) failures.push(`${label}: connection chip background is not opaque (${chipBg})`);
       }
     }
@@ -308,7 +309,8 @@ test.describe("sidebar", () => {
 });
 
 test.describe("connection chip", () => {
-  test("always visible: Online, Offline and Syncing N, with no layout shift", async ({ page }) => {
+  test("always visible: Online, Offline and Syncing N, with no layout shift", async ({ page, isMobile }) => {
+    test.skip(isMobile, "T-294: a phone shows the chip only in the menu drawer (the next test)");
     await openFixture(page);
     const chip = page.locator('[data-testid="connection-chip"]:visible').first();
     const neighbours = [page.locator('[data-testid="color-mode-toggle"]:visible').first(), page.getByRole("button", { name: "Adjust glass shading" }).locator("visible=true").first()];
@@ -337,10 +339,10 @@ test.describe("connection chip", () => {
     expect(await measure()).toEqual(before);
   });
 
-  test("it is in the mobile navigation: the top bar and the drawer", async ({ page, isMobile }) => {
+  test("on a phone it is in the menu drawer, not the top bar (T-294)", async ({ page, isMobile }) => {
     test.skip(!isMobile, "phone layout");
     await openFixture(page);
-    await expect(page.locator('[data-testid="connection-chip"]:visible')).toHaveCount(1); // the top bar's
+    await expect(page.locator('[data-testid="connection-chip"]:visible')).toHaveCount(0); // the top bar has no room for it
     await page.getByRole("button", { name: "Open menu" }).click();
     const drawerChip = page.locator("aside:visible").getByTestId("connection-chip");
     await expect(drawerChip).toBeVisible();
@@ -348,8 +350,9 @@ test.describe("connection chip", () => {
     await page.getByTestId("sim-offline").click({ force: true });
   });
 
-  test("the chip's backing is solid (never see-through), even with the glass slider all the way down", async ({ page }) => {
+  test("the chip's backing is solid (never see-through), even with the glass slider all the way down", async ({ page, isMobile }) => {
     await openFixture(page);
+    if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
     await page.evaluate(() => document.documentElement.style.setProperty("--glass-shade", "0.3"));
     const bg = await page.locator('[data-testid="connection-chip"]:visible').first().evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(bg).toMatch(/^rgb\(/);

@@ -23,7 +23,7 @@ export function ThemeCheckFixture() {
     <div className="mx-auto flex w-full max-w-[1600px] gap-4 px-3 pb-6 pt-4 lg:px-6">
       <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} connection={connection} />
       <div className="min-w-0 flex-1">
-        <Topbar onMenuClick={() => setMobileOpen(true)} connection={connection} />
+        <Topbar onMenuClick={() => setMobileOpen(true)} />
         <main className="min-w-0">
           <PageTransition>
             <div className="mx-auto flex max-w-3xl flex-col gap-6">

@@ -122,7 +122,7 @@ function Fixture() {
       <div className="mx-auto flex w-full max-w-[1600px] gap-4 px-3 pb-6 pt-4 lg:px-6">
         <Sidebar mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} connection={null} />
         <div className="min-w-0 flex-1">
-          <Topbar onMenuClick={() => setMobileNavOpen(true)} connection={null} />
+          <Topbar onMenuClick={() => setMobileNavOpen(true)} />
           <main className="min-w-0">{workspace}</main>
         </div>
       </div>
