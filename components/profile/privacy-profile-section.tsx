@@ -10,7 +10,9 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Shimmer } from "@/components/ui/shimmer";
 import { useAuth } from "@/lib/auth";
-import { AVATAR_PRESETS, BIO_MAX, DEFAULT_AVATAR, DISPLAY_NAME_MAX, PRONOUNS_MAX, type AvatarChoice, type ProfileVisibility } from "@/lib/profile/config";
+import { AVATAR_ICON_GLYPHS } from "@/components/ui/avatar-icons";
+import { customAvatarValue, DEFAULT_OWN_PICTURE, parseCustomAvatar, type CustomAvatar } from "@/lib/avatar/custom";
+import { AVATAR_ICONS, AVATAR_PRESETS, BIO_MAX, DEFAULT_AVATAR, DISPLAY_NAME_MAX, PRONOUNS_MAX, type AvatarChoice, type ProfileVisibility } from "@/lib/profile/config";
 import { isGoogleAvatarUrl, sanitizeBio, sanitizeDisplayName, sanitizePronouns, visibilityToSave, type ProfileDoc } from "@/lib/profile/model";
 import { useProgram } from "@/lib/program/context";
 import { useAdminsSeeAllProfiles } from "@/lib/profile/admins-see-all";
@@ -20,6 +22,49 @@ import { DEFAULT_PROFILE_VISIBILITY } from "@/lib/profile/config";
 import { cn } from "@/lib/utils";
 
 const sameAvatar = (a: AvatarChoice, b: AvatarChoice) => a.type === b.type && a.value === b.value;
+
+
+/** T-262: pick a glyph and two colors. Native color inputs (keyboard and screen reader friendly, no library). */
+function OwnPictureEditor({ value, onChange }: { value: CustomAvatar; onChange: (next: CustomAvatar) => void }) {
+  const ids = useId();
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-[var(--glass-border)] p-3" data-testid="own-picture-editor">
+      <div className="flex flex-wrap gap-4">
+        <label htmlFor={`${ids}-bg`} className="flex items-center gap-2 text-sm">
+          <input id={`${ids}-bg`} type="color" value={value.background} onChange={(e) => onChange({ ...value, background: e.target.value })} className="h-11 w-11 cursor-pointer rounded-lg border border-[var(--glass-border)] bg-transparent" />
+          Background
+        </label>
+        <label htmlFor={`${ids}-fg`} className="flex items-center gap-2 text-sm">
+          <input id={`${ids}-fg`} type="color" value={value.color} onChange={(e) => onChange({ ...value, color: e.target.value })} className="h-11 w-11 cursor-pointer rounded-lg border border-[var(--glass-border)] bg-transparent" />
+          Icon color
+        </label>
+      </div>
+      <div role="radiogroup" aria-label="Icon" className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+        {AVATAR_ICONS.map((icon) => {
+          const Glyph = AVATAR_ICON_GLYPHS[icon.id];
+          const selected = value.icon === icon.id;
+          return (
+            <button
+              key={icon.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={icon.label}
+              title={icon.label}
+              onClick={() => onChange({ ...value, icon: icon.id })}
+              className={cn(
+                "flex h-11 w-11 items-center justify-center rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--glow),0.6)]",
+                selected ? "border-[var(--color-primary)] bg-[var(--surface-solid)]" : "border-transparent hover:border-[var(--glass-border)]"
+              )}
+            >
+              {Glyph && <Glyph className="h-5 w-5" aria-hidden />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 /** Account Settings > Privacy and profile (P25): picture, display name, pronouns, bio and who can see the profile page. */
 export function PrivacyProfileSection() {
@@ -118,6 +163,9 @@ export function ProfileEditorForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const choose = (next: AvatarChoice) => setAvatar(next);
+  // T-262: the person's own picture (icon, background, icon color). Starts from what they have saved, else DEFAULT_OWN_PICTURE (a black star).
+  const ownPicture = avatar.type === "preset" ? parseCustomAvatar(avatar.value) : null;
+  const [own, setOwn] = useState<CustomAvatar>(() => ownPicture ?? DEFAULT_OWN_PICTURE);
 
   const shownVisibility: ProfileVisibility = visibility;
 
@@ -185,15 +233,30 @@ export function ProfileEditorForm({
                 <Avatar name={accountName} size="md" avatar={{ type: "google", value: googleUrl }} />
               </AvatarTile>
             )}
-            {AVATAR_PRESETS.map((p) => (
-              <AvatarTile key={p.id} label={p.label} selected={avatar.type === "preset" && avatar.value === p.id} onSelect={() => choose({ type: "preset", value: p.id })}>
-                <Avatar name={accountName} size="md" avatar={{ type: "preset", value: p.id }} />
-              </AvatarTile>
-            ))}
+            <AvatarTile label="Make your own" selected={ownPicture !== null} onSelect={() => choose({ type: "preset", value: customAvatarValue(own) ?? "" })}>
+              <Avatar name={accountName} size="md" avatar={{ type: "preset", value: customAvatarValue(own) ?? "" }} />
+            </AvatarTile>
           </div>
         </div>
+        <div role="radiogroup" aria-label="Preset pictures" className="flex max-h-56 flex-wrap gap-2 overflow-y-auto rounded-xl border border-[var(--glass-border)] p-2" data-testid="avatar-presets">
+          {AVATAR_PRESETS.map((p) => (
+            <AvatarTile key={p.id} label={p.label} selected={avatar.type === "preset" && avatar.value === p.id} onSelect={() => choose({ type: "preset", value: p.id })}>
+              <Avatar name={accountName} size="md" avatar={{ type: "preset", value: p.id }} />
+            </AvatarTile>
+          ))}
+        </div>
+        {ownPicture && (
+          <OwnPictureEditor
+            value={own}
+            onChange={(next) => {
+              setOwn(next);
+              const value = customAvatarValue(next);
+              if (value) choose({ type: "preset", value });
+            }}
+          />
+        )}
         <p className="text-xs text-[var(--muted-foreground)]">
-          Pick your initials{googleUrl ? ", your Google picture" : ""} or one of the presets.
+          Pick your initials{googleUrl ? ", your Google picture" : ""}, one of the presets, or make your own from any icon and your own colors.
         </p>
       </fieldset>
 

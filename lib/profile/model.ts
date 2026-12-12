@@ -1,4 +1,5 @@
 import { stripHtml } from "@/lib/forms/sanitize";
+import { parseCustomAvatar } from "@/lib/avatar/custom";
 import {
   BIO_MAX,
   DEFAULT_AVATAR,
@@ -29,7 +30,7 @@ export function parseAvatar(raw: unknown): AvatarChoice {
   if (raw && typeof raw === "object") {
     const r = raw as Record<string, unknown>;
     if ((r.type === "google" || r.type === "initials" || r.type === "preset") && typeof r.value === "string") {
-      if (r.type === "preset" && !presetById(r.value)) return DEFAULT_AVATAR;
+      if (r.type === "preset" && !presetById(r.value) && !parseCustomAvatar(r.value)) return DEFAULT_AVATAR;
       if (r.type === "google" && !isGoogleAvatarUrl(r.value)) return DEFAULT_AVATAR;
       return { type: r.type, value: r.value };
     }
