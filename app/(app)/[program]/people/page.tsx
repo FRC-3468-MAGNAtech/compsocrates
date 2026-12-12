@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "@/components/program/link";
 import { ShieldCheck } from "lucide-react";
 import { GlassPanel } from "@/components/ui/glass-panel";
+import { LoadError } from "@/components/practice/load-error";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,7 @@ import { SnapshotFreshness } from "@/components/snapshot/snapshot-freshness";
 
 export default function PeoplePage() {
   const { profile } = useAuth();
-  const { members, loaded } = useTeamMembers(profile?.teamId ?? null);
+  const { members, loaded, error } = useTeamMembers(profile?.teamId ?? null);
   const { isActive } = useActiveEvents();
   const { attendance } = useTeamEventAttendance(profile?.teamId ?? null);
   // Attending at *any* active event (a team can have several at once).
@@ -99,7 +100,8 @@ export default function PeoplePage() {
             );
           })
         )}
-        {loaded && filtered.length === 0 && (
+        {loaded && error && members.length === 0 && <LoadError failure={error} className="sm:col-span-2 lg:col-span-3" />}
+        {loaded && filtered.length === 0 && !(error && members.length === 0) && (
           <GlassPanel className="sm:col-span-2 lg:col-span-3">
             <p className="text-center text-sm text-[var(--muted-foreground)]">No one matches &ldquo;{query}&rdquo;.</p>
           </GlassPanel>
