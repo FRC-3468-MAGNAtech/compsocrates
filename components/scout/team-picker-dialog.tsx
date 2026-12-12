@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Keyboard, List } from "lucide-react";
+import { Check, Keyboard, List } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input, Label } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -211,7 +211,12 @@ function TeamRow({ team, prioritized, mark, highlighted, onClick }: { team: Even
         <div className="truncate text-xs text-[var(--muted-foreground)]">{team.nameShort}</div>
       </div>
       <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-        {mark && <Badge variant={MARK_VARIANT[mark]}>{TEAM_MARK_LABEL[mark]}</Badge>}
+        {mark && (
+          <Badge variant={MARK_VARIANT[mark]} className={done ? "gap-1" : undefined}>
+            {/* T-326: a scouted robot carries a check, as in the old CS */}
+            {done && <Check className="h-3 w-3" aria-hidden />} {TEAM_MARK_LABEL[mark]}
+          </Badge>
+        )}
         {prioritized && <Badge variant="accent">In match</Badge>}
         {team.manual && <Badge variant="outline">Entered by admin</Badge>}
       </div>

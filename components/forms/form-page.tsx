@@ -44,6 +44,8 @@ export type FormPageViewProps = {
   /** The schedule of the chosen event (the alliance's teams come from it; the match picker's own pick wins when it has teams). */
   matches: OfficialMatch[];
   teams: TeamOption[];
+  /** T-327 / T-332: teams that already have an entry of this form at the chosen event (a check in the team picker). */
+  doneTeams?: ReadonlySet<number>;
   /** Entries of the form this one compares with (a Drive Reflection's Match Strategy entries) for the chosen event. */
   planEntries: PlanCandidate[];
   /** How a match is chosen: the page renders the real picker (practice, qualification, finals with the bracket) and calls `onPick`. */
@@ -77,7 +79,7 @@ export type FormPageViewProps = {
 const ALLIANCE_SECTION = "alliance";
 
 export function FormPageView(props: FormPageViewProps) {
-  const { form, title, subtitle, events, eventsLoaded, defaultEventCode, scoutName, matches, teams, planEntries, renderMatchPicker, onSave, onEventChange, myUid, existingEntries = [], onUpdate, assignedTeams, suggestFor, hideEventPickerIfSingle, photoKind = "form", lockout, headerExtra, onDirtyChange } = props;
+  const { form, title, subtitle, events, eventsLoaded, defaultEventCode, scoutName, matches, teams, doneTeams, planEntries, renderMatchPicker, onSave, onEventChange, myUid, existingEntries = [], onUpdate, assignedTeams, suggestFor, hideEventPickerIfSingle, photoKind = "form", lockout, headerExtra, onDirtyChange } = props;
   const uploads = usePhotoUploads();
   // where a saved entry lives, for attaching a photo that finishes uploading after the save
   const program = useProgram();
@@ -309,6 +311,7 @@ export function FormPageView(props: FormPageViewProps) {
           onEntryChange={changeEntry}
           events={events}
           teams={teams}
+          doneTeams={doneTeams}
           allianceTeams={allianceTeams}
           errors={errors}
           photoTarget={photoTarget}

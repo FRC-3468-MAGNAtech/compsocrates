@@ -2,7 +2,7 @@
 
 import Link from "@/components/program/link";
 import { useState } from "react";
-import { CalendarX2, Clock, Keyboard, List } from "lucide-react";
+import { CalendarX2, Check, Clock, Keyboard, List } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,8 @@ export function MatchPickerDialog({
   activeEvent,
   onSelect,
   marks,
+  scoutedLabel = "Scouted",
+  onlyMatches,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -42,6 +44,10 @@ export function MatchPickerDialog({
   onSelect: (assigned: AssignedMatch) => void;
   /** Optional marks for the practice and qualification lists (Scouted / Assigned to you). */
   marks?: (type: MatchType, matchNumber: number) => MatchMark | null;
+  /** The word beside the check of a "scouted" match (T-328 / T-330: "Done" on Match Strategy and Drive Reflection). */
+  scoutedLabel?: string;
+  /** T-329 / T-331: when set, the practice and qualification lists show only the matches it keeps (the account's own teams' matches), with a line saying so. */
+  onlyMatches?: { keep: (match: EventMatch) => boolean; note: string };
 }) {
   const [tab, setTab] = useState<MatchType>("Qualification");
   const [manualMode, setManualMode] = useState(false);
@@ -169,6 +175,8 @@ export function MatchPickerDialog({
                 season={activeEvent.season}
                 type="Practice"
                 marks={marks}
+                scoutedLabel={scoutedLabel}
+                onlyMatches={onlyMatches}
                 onSelect={(match) => choose({ type: "Practice", match })}
               />
             </TabsContent>
@@ -178,6 +186,8 @@ export function MatchPickerDialog({
                 season={activeEvent.season}
                 type="Qualification"
                 marks={marks}
+                scoutedLabel={scoutedLabel}
+                onlyMatches={onlyMatches}
                 onSelect={(match) => choose({ type: "Qualification", match })}
               />
             </TabsContent>
@@ -228,12 +238,16 @@ function MatchList({
   type,
   onSelect,
   marks,
+  scoutedLabel = "Scouted",
+  onlyMatches,
 }: {
   eventCode: string;
   season: number;
   type: MatchType;
   onSelect: (match: EventMatch) => void;
   marks?: (type: MatchType, matchNumber: number) => MatchMark | null;
+  scoutedLabel?: string;
+  onlyMatches?: { keep: (match: EventMatch) => boolean; note: string };
 }) {
   const program = useProgram();
   const query = useEventQuery(scopedKey(program, `matches:${eventCode}:${season}:${type}`), () => getMatchesForEvent(eventCode, type, season, program));
@@ -264,9 +278,16 @@ function MatchList({
     );
   }
 
+  const all = query.data ?? [];
+  const shown = onlyMatches ? all.filter(onlyMatches.keep) : all;
   return (
     <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto pr-1">
-      {(query.data ?? []).map((m) => (
+      {onlyMatches && (
+        <p className="px-1 text-xs text-[var(--muted-foreground)]" data-testid="own-matches-note">
+          {shown.length === 0 ? `No ${type.toLowerCase()} matches with your team at this event. Enter one manually below if needed.` : onlyMatches.note}
+        </p>
+      )}
+      {shown.map((m) => (
         <button
           key={m.id}
           type="button"
@@ -280,7 +301,13 @@ function MatchList({
             </span>
             {(() => {
               const mark = marks?.(type, m.matchNumber) ?? null;
-              return mark ? <Badge variant={mark === "scouted" ? "success" : "accent"}>{mark === "scouted" ? "Scouted" : "Assigned"}</Badge> : null;
+              return mark === "scouted" ? (
+                <Badge variant="success" className="gap-1" data-testid="match-done-mark">
+                  <Check className="h-3 w-3" aria-hidden /> {scoutedLabel}
+                </Badge>
+              ) : mark ? (
+                <Badge variant="accent">Assigned</Badge>
+              ) : null;
             })()}
             {m.startTime && (
               <span className="flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
