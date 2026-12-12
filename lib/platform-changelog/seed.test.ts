@@ -61,15 +61,28 @@ describe("seed script: the v2.1.0 draft", () => {
     expect(s.creates).toHaveLength(0);
   });
 
-  it("missing credentials name every missing variable, and no fallback names are read", async () => {
-    const s = setup(["--apply", "--confirm-project=proj-1"], { env: { CS_ADMIN_PROJECT_ID: "proj-1", FIREBASE_ADMIN_CLIENT_EMAIL: "x", FIREBASE_ADMIN_PRIVATE_KEY: "y" } });
+  it("missing credentials name every missing variable and its fallback names", async () => {
+    const s = setup(["--apply", "--confirm-project=proj-1"], { env: { CS_ADMIN_PROJECT_ID: "proj-1" } });
     expect(await s.run()).toBe(1);
-    expect(s.text()).toContain("CS_ADMIN_CLIENT_EMAIL");
-    expect(s.text()).toContain("CS_ADMIN_PRIVATE_KEY");
+    expect(s.text()).toContain("Missing environment variable(s): CS_ADMIN_CLIENT_EMAIL, CS_ADMIN_PRIVATE_KEY.");
+    expect(s.text()).toContain("FIREBASE_ADMIN_PRIVATE_KEY");
     expect(s.makeDb).not.toHaveBeenCalled();
     const none = setup(["--apply"], { env: {} });
     await none.run();
     for (const v of CREDENTIAL_VARS) expect(none.text()).toContain(v);
+  });
+
+  it("the app's FIREBASE_ADMIN_* names work when the CS_ADMIN_* ones are unset (T-286), and CS_ADMIN_* wins when both are set", async () => {
+    const appNames = { NEXT_PUBLIC_FIREBASE_PROJECT_ID: "proj-1", FIREBASE_ADMIN_CLIENT_EMAIL: "app@proj-1.iam.gserviceaccount.com", FIREBASE_ADMIN_PRIVATE_KEY: "A\\nB" };
+    const s = setup(["--apply", "--confirm-project=proj-1"], { env: appNames });
+    expect(await s.run()).toBe(0);
+    expect(s.makeDb).toHaveBeenCalledWith({ projectId: "proj-1", clientEmail: "app@proj-1.iam.gserviceaccount.com", privateKey: "A\nB" });
+    expect(s.text()).not.toContain("A\\nB");
+    const override = setup(["--apply", "--confirm-project=proj-2"], { env: { ...appNames, FIREBASE_ADMIN_PROJECT_ID: "proj-2" } });
+    expect(await override.run()).toBe(0);
+    const both = setup(["--apply", "--confirm-project=proj-1"], { env: { ...ENV, FIREBASE_ADMIN_PROJECT_ID: "proj-9", FIREBASE_ADMIN_CLIENT_EMAIL: "other@x" } });
+    expect(await both.run()).toBe(0);
+    expect(both.makeDb).toHaveBeenCalledWith(expect.objectContaining({ projectId: "proj-1", clientEmail: ENV.CS_ADMIN_CLIENT_EMAIL }));
   });
 
   it("a key-file argument is refused, and so is any unknown argument", async () => {
@@ -88,7 +101,7 @@ describe("seed script: the v2.1.0 draft", () => {
     const doc = s.creates[0].data as Record<string, unknown>;
     expect(doc).toMatchObject({ status: "draft", legacy: false, rev: 1, publishedAt: null, createdBy: SEED_ACTOR, createdAt: NOW, updatedAt: NOW, date: "2026-11-20", title: "CompSocrates v2.1.0", version: "v2.1.0" });
     expect("postedAt" in doc).toBe(false);
-    expect(doc.items).toHaveLength(74);
+    expect(doc.items).toHaveLength(77);
     expect(s.creates[1].data).toMatchObject({ action: "create-platform-changelog-entry", actorUid: SEED_ACTOR });
     expect(s.text()).toContain("proj-1");
     expect(s.text()).toContain(ENV.CS_ADMIN_CLIENT_EMAIL);

@@ -7,8 +7,9 @@
  *   Write (only with --apply and --confirm-project):
  *     npm run changelog:seed-v2 -- --date=2026-11-20 --apply --confirm-project=<project id>
  *
- * Credentials, only with --apply, ONLY from environment variables in your own shell: CS_ADMIN_PROJECT_ID, CS_ADMIN_CLIENT_EMAIL, CS_ADMIN_PRIVATE_KEY.
- * No key file is read or accepted. `--confirm-project` must equal CS_ADMIN_PROJECT_ID. The write is create-only: it fails if the id exists and never
+ * Credentials, only with --apply, ONLY from environment variables in your own shell: CS_ADMIN_PROJECT_ID, CS_ADMIN_CLIENT_EMAIL, CS_ADMIN_PRIVATE_KEY
+ * (or the app's names: FIREBASE_ADMIN_PROJECT_ID or NEXT_PUBLIC_FIREBASE_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL, FIREBASE_ADMIN_PRIVATE_KEY).
+ * No key file and no .env file is read. `--confirm-project` must equal the project id in use. The write is create-only: it fails if the id exists and never
  * replaces anything. Logic and tests: lib/platform-changelog/seed.ts. The wording is lib/platform-changelog/v2-entry.ts (shared with the editor template).
  */
 import { cert, initializeApp } from "firebase-admin/app";

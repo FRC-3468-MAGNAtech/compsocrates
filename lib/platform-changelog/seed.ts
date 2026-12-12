@@ -12,6 +12,17 @@ export const SEED_DOC_ID = "v2-1-0-draft";
 /** `createdBy` and the audit actor. Neither the validator nor the audit helper requires a real uid (they take any string). */
 export const SEED_ACTOR = "seed-script";
 export const CREDENTIAL_VARS = ["CS_ADMIN_PROJECT_ID", "CS_ADMIN_CLIENT_EMAIL", "CS_ADMIN_PRIVATE_KEY"] as const;
+/**
+ * The other names each credential is also read from, in order, when its CS_ADMIN_* variable is empty: the app's own Admin SDK names
+ * (`lib/server/env.ts`), as `scripts/import-cs-changelog.ts` already accepts (T-286). The project id falls back to the web config's id, as the app does.
+ */
+export const CREDENTIAL_FALLBACKS: Record<(typeof CREDENTIAL_VARS)[number], readonly string[]> = {
+  CS_ADMIN_PROJECT_ID: ["FIREBASE_ADMIN_PROJECT_ID", "NEXT_PUBLIC_FIREBASE_PROJECT_ID"],
+  CS_ADMIN_CLIENT_EMAIL: ["FIREBASE_ADMIN_CLIENT_EMAIL"],
+  CS_ADMIN_PRIVATE_KEY: ["FIREBASE_ADMIN_PRIVATE_KEY"],
+};
+/** "CS_ADMIN_CLIENT_EMAIL (or FIREBASE_ADMIN_CLIENT_EMAIL)", for the messages. */
+export const describeCredentialVar = (name: (typeof CREDENTIAL_VARS)[number]) => `${name} (or ${CREDENTIAL_FALLBACKS[name].join(" or ")})`;
 
 export type SeedArgs = { apply: boolean; confirmProject: string | null; date: string };
 export type Credentials = { projectId: string; clientEmail: string; privateKey: string };
@@ -36,15 +47,16 @@ export function parseSeedArgs(argv: readonly string[], today: string): { ok: tru
       if (!isValidIsoDate(d)) return { ok: false, error: `--date must be a real calendar date, YYYY-MM-DD (got "${d}").` };
       args.date = d;
     } else if (/key|cert|credential|service|account|\.json$/i.test(a)) {
-      return { ok: false, error: "A key file is never accepted. Set CS_ADMIN_PROJECT_ID, CS_ADMIN_CLIENT_EMAIL and CS_ADMIN_PRIVATE_KEY as environment variables in your own shell." };
+      return { ok: false, error: "A key file is never accepted. Set CS_ADMIN_PROJECT_ID, CS_ADMIN_CLIENT_EMAIL and CS_ADMIN_PRIVATE_KEY (or the FIREBASE_ADMIN_* names) as environment variables in your own shell." };
     } else return { ok: false, error: `Unknown argument "${a}". Allowed: --apply, --confirm-project=<project id>, --date=YYYY-MM-DD.` };
   }
   return { ok: true, args };
 }
 
-/** The credentials, from the three CS_ADMIN_* variables only. */
+/** The credentials, from the three CS_ADMIN_* variables, each falling back to its `CREDENTIAL_FALLBACKS` names. `missing` lists the CS_ADMIN_* names. */
 export function readCredentials(env: Record<string, string | undefined>): { ok: true; creds: Credentials } | { ok: false; missing: string[] } {
-  const get = (n: string) => (env[n] ?? "").trim();
+  const read = (n: string) => (env[n] ?? "").trim();
+  const get = (n: (typeof CREDENTIAL_VARS)[number]) => [n, ...CREDENTIAL_FALLBACKS[n]].map(read).find((v) => v !== "") ?? "";
   const missing = CREDENTIAL_VARS.filter((n) => get(n) === "");
   if (missing.length > 0) return { ok: false, missing };
   return { ok: true, creds: { projectId: get("CS_ADMIN_PROJECT_ID"), clientEmail: get("CS_ADMIN_CLIENT_EMAIL"), privateKey: get("CS_ADMIN_PRIVATE_KEY").replace(/\\n/g, "\n") } };
@@ -92,13 +104,13 @@ export async function runSeed(run: SeedRun): Promise<number> {
     log("The entry as it would be stored:");
     log(JSON.stringify(plan.doc, null, 2));
     log(`Audit entry: ${plan.audit.action} by ${plan.audit.actorUid} (createdAt is the server time at write).`);
-    log("To write it: set the three CS_ADMIN_* variables in your own shell, then add --apply --confirm-project=<project id>.");
+    log("To write it: set the three CS_ADMIN_* variables (or the FIREBASE_ADMIN_* names) in your own shell, then add --apply --confirm-project=<project id>.");
     return 0;
   }
 
   const cred = readCredentials(run.env);
   if (!cred.ok) {
-    log(`Nothing was written. Missing environment variable(s): ${cred.missing.join(", ")}. Set all of ${CREDENTIAL_VARS.join(", ")} in your own shell (no key file is read).`);
+    log(`Nothing was written. Missing environment variable(s): ${cred.missing.join(", ")}. Set ${CREDENTIAL_VARS.map(describeCredentialVar).join(", ")} in your own shell (no key file and no .env file is read).`);
     return 1;
   }
   const { creds } = cred;
