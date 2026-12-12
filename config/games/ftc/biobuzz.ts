@@ -65,7 +65,7 @@ export const BIOBUZZ_MAP_LANDMARKS = [
 ] as const;
 
 /** The values an auto-flag raises "unrealistic scoring" above (the sister app's `BIOBUZZ_UNREALISTIC`). */
-export const BIOBUZZ_UNREALISTIC = { autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40 } as const;
+export const BIOBUZZ_UNREALISTIC = { autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40, hiveCellPollenNectar: 20 } as const;
 
 /**
  * T-303: a flower's scoring volume (between its top and middle rings) holds 7 elements when full: the manual's Figure 10-5 (TU13) counts 7 inside in its
@@ -143,6 +143,9 @@ export const BIOBUZZ_CONFIG = {
       },
     }),
     counter("gardenPollenNectar", "In your Garden at the end", 1, "teleop", "Garden", { group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
+    // T-311 (owner approved, 2026-12-12): POLLEN and NECTAR left in the alliance's upward-facing hive CELL at the end of the match, 2 each, TELEOP only
+    // (manual TU13 section 10.5, Table 10-2). An alliance count, so the end-of-match scout records it (allianceRoles "garden").
+    field({ key: "hiveCellPollenNectar", kind: "counter", label: "In your Hive cell at the end", section: "teleop", category: "Hive", group: "hive", points: perTally(2), helpText: "Pollen and nectar left in your alliance's upward-facing cell once everything stops.", unrealisticAbove: BIOBUZZ_UNREALISTIC.hiveCellPollenNectar }),
 
     // --- endgame ---
     toggle("endgamePark", "Park", 5, "endgame", "Park"),
@@ -175,12 +178,12 @@ export const BIOBUZZ_CONFIG = {
   /**
    * What the ALLIANCE scores is recorded by one scout per alliance (see `lib/forms/alliance-role.ts`), so it is never counted twice. T-290 (owner, 2026-12-11):
    * the tip scout records the hive tips (auto and teleop); the second scout records the end-of-match state: each flower's owner, contents and bottom nectar
-   * (in the field map panel) and the garden count. Both scouts record their own robot's volleys, pushes, flower placements and fouls. The role ids stay
+   * (in the field map panel), the garden count and (T-311) what is left in the hive cell. Both scouts record their own robot's volleys, pushes, flower placements and fouls. The role ids stay
    * "hive" and "garden" so stored entries and assignments keep their meaning. The other role's fields are stored absent.
    */
   allianceRoles: [
     { id: "hive", label: "Hive tips", fieldKeys: ["autoTipHive", "teleTipHive"] },
-    { id: "garden", label: "Flowers and Garden at the end", fieldKeys: ["flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar", "gardenPollenNectar"] },
+    { id: "garden", label: "Flowers, Garden and Hive cell at the end", fieldKeys: ["flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar", "gardenPollenNectar", "hiveCellPollenNectar"] },
   ],
 
   /**
@@ -221,6 +224,7 @@ export const BIOBUZZ_CONFIG = {
     { ...rescoutNumber("flowerBottomNectarCount", "Bottom Nectar"), skipWhenAbsent: true },
     { ...rescoutNumber("flowerPollenNectar", "Flower Pollen and Nectar"), skipWhenAbsent: true },
     { ...rescoutNumber("gardenPollenNectar", "Garden Pollen and Nectar"), skipWhenAbsent: true },
+    { ...rescoutNumber("hiveCellPollenNectar", "Hive Cell Pollen and Nectar"), skipWhenAbsent: true },
     rescoutBoolean("endgamePark", "Endgame Park"),
     rescoutBoolean("diedDuringMatch", "Died During Match", 0.1),
     rescoutBoolean("neverStartedMatch", "Never Started Match", 0.1),
@@ -248,6 +252,7 @@ export const BIOBUZZ_CONFIG = {
       { key: "flowerBottomNectarCount", label: "Bottom Nectar", tolerance: 1 },
       { key: "flowerPollenNectar", label: "Flower Pollen and Nectar", tolerance: 1 },
       { key: "gardenPollenNectar", label: "Garden Pollen and Nectar", tolerance: 1 },
+      { key: "hiveCellPollenNectar", label: "Hive Cell Pollen and Nectar", tolerance: 1 },
       { key: "gardenCleared", label: "Cleared from opponent Garden", tolerance: 1 },
       { key: "autoLeave", label: "Auto Leave", tolerance: 0 },
       { key: "autoPark", label: "Auto Park", tolerance: 0 },

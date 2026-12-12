@@ -28,7 +28,9 @@ const NEW_KEYS = ["flowerOwnedCount", "flowerBottomNectarCount"];
 const generatedKeys = (keys: string[]): string[] => keys.flatMap((k) => (k === OLD_BOTTOM ? NEW_KEYS : [k]));
 // T-290: the per-robot fields (what THIS robot did) and the foul tags, added beside the original ones
 const T290_KEYS = ["autoVolleys", "autoHiveBalls", "teleVolleys", "teleHiveBalls", "gardenPushes", "gardenPushedBalls", "gardenCleared", "flowerPlaced", "foulG407", "foulG410", "foulG417", "foulG418", "foulG409"];
-const withoutT290 = (keys: string[]): string[] => keys.filter((k) => !T290_KEYS.includes(k));
+// T-311 (owner approved, 2026-12-12): the hive cell count at the end of the match, the one scored field added since the original form
+const T311_KEYS = ["hiveCellPollenNectar"];
+const withoutT290 = (keys: string[]): string[] => keys.filter((k) => !T290_KEYS.includes(k) && !T311_KEYS.includes(k));
 const fromOracle = (values: oracle.FormValues): oracle.FormValues => {
   const { [OLD_BOTTOM]: old, ...rest } = values;
   return old === undefined ? rest : { ...rest, flowerBottomNectarCount: old ? 1 : 0 };
@@ -136,6 +138,14 @@ describe("BIOBUZZ config matches the original form", () => {
     expect(def.fields.map((f) => f.key).filter((k) => T290_KEYS.includes(k))).toEqual(T290_KEYS);
   });
 
+  it("T-311: the hive cell count at the end scores 2 each in Teleop (manual TU13 Table 10-2), recorded by the end-of-match scout", () => {
+    const cell = def.fields.find((f) => f.key === "hiveCellPollenNectar");
+    expect(cell?.points).toEqual({ mode: "perTally", value: 2 });
+    expect(phaseOfSection.get(cell?.section ?? "")).toBe("teleop");
+    expect(cell?.category).toBe("Hive");
+    expect(BIOBUZZ_CONFIG.allianceRoles?.find((r) => r.id === "garden")?.fieldKeys).toContain("hiveCellPollenNectar");
+  });
+
   it("T-290: the per-robot fields score nothing by themselves (the alliance's recorded fields carry the points)", () => {
     for (const key of T290_KEYS) expect(def.fields.find((f) => f.key === key)?.points, key).toBeUndefined();
     const byKey = new Map(def.fields.map((f) => [f.key, f]));
@@ -175,7 +185,7 @@ describe("BIOBUZZ config matches the original form", () => {
   });
 
   it("carries the original unrealistic-scoring limits and primary scoring fields", () => {
-    expect(BIOBUZZ_UNREALISTIC).toEqual({ autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40 });
+    expect(BIOBUZZ_UNREALISTIC).toEqual({ autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40, hiveCellPollenNectar: 20 });
     const limits = Object.fromEntries(def.fields.filter((f) => f.unrealisticAbove !== undefined).map((f) => [f.key, f.unrealisticAbove]));
     // T-043: the two flower counts cannot exceed the four flowers on the field
     expect(limits).toEqual({ ...BIOBUZZ_UNREALISTIC, flowerOwnedCount: 4, flowerBottomNectarCount: 4, autoHiveBalls: 40, teleHiveBalls: 40, gardenPushedBalls: 40, gardenCleared: 40 });
@@ -222,7 +232,7 @@ describe("BIOBUZZ generated form", () => {
   it("puts teleop's fields in the Hive, Garden and Flower groups, side by side (T-290)", () => {
     const teleop = form.sections.find((s) => s.id === "teleop");
     expect(teleop?.groups?.map((g) => g.id)).toEqual(["hive", "garden", "flower"]);
-    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", teleVolleys: "hive", teleHiveBalls: "hive", gardenPushes: "garden", gardenPushedBalls: "garden", gardenCleared: "garden", flowerPlaced: "flower", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower", gardenPollenNectar: "garden" });
+    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", teleVolleys: "hive", teleHiveBalls: "hive", gardenPushes: "garden", gardenPushedBalls: "garden", gardenCleared: "garden", flowerPlaced: "flower", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower", gardenPollenNectar: "garden", hiveCellPollenNectar: "hive" });
   });
 });
 
