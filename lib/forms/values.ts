@@ -35,6 +35,7 @@ export function defaultFieldValue(field: FormField): FormValue {
     case "image":
     case "sequence":
     case "timerList":
+    case "tallyList":
       return [];
     case "matrix":
       return Object.fromEntries(matrixCells(field).map((c) => [c, false]));
@@ -101,6 +102,34 @@ export function coerceTimerList(field: Pick<FormField, "max" | "maxCycles">, raw
     out.push(Math.round(Math.min(longest, n) * 100) / 100);
   }
   return out.slice(0, field.maxCycles ?? TIMER_LIST_DEFAULTS.maxCycles);
+}
+
+/** The defaults of a `tallyList` (T-290): each tap from 0 to 4, at most 100 taps. */
+export const TALLY_LIST_DEFAULTS = { min: 0, max: 4, maxCycles: 100 } as const;
+
+/** The whole-number range one tap of a `tallyList` may hold. */
+export function tallyRange(field: Pick<FormField, "min" | "max">): { min: number; max: number } {
+  const min = Number.isInteger(field.min) && (field.min as number) >= 0 ? (field.min as number) : TALLY_LIST_DEFAULTS.min;
+  const max = Number.isInteger(field.max) && (field.max as number) > min ? (field.max as number) : Math.max(min + 1, TALLY_LIST_DEFAULTS.max);
+  return { min, max };
+}
+
+/** Taps cleaned: whole numbers clamped to the field's range (anything not a number is dropped), at most `maxCycles` (default 100) kept (the first ones). */
+export function coerceTallyList(field: Pick<FormField, "min" | "max" | "maxCycles">, raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const { min, max } = tallyRange(field);
+  const out: number[] = [];
+  for (const item of raw) {
+    const n = typeof item === "number" ? item : typeof item === "string" && item.trim() !== "" ? Number(item) : NaN;
+    if (!Number.isFinite(n)) continue;
+    out.push(Math.min(max, Math.max(min, Math.round(n))));
+  }
+  return out.slice(0, field.maxCycles ?? TALLY_LIST_DEFAULTS.maxCycles);
+}
+
+/** How many taps a list holds and their sum (a robot's volleys and the balls they put in). */
+export function tallyStats(list: readonly number[]): { count: number; total: number } {
+  return { count: list.length, total: list.reduce((a, b) => a + b, 0) };
 }
 
 /** Total and average of a list of cycle durations, in seconds (0 for an empty list). */
@@ -173,6 +202,8 @@ export function coerceFieldValue(field: FormField, raw: unknown): FormValue {
       return coerceImages(field, raw);
     case "timerList":
       return coerceTimerList(field, raw);
+    case "tallyList":
+      return coerceTallyList(field, raw);
     case "sequence":
       return normalizeSequence(field.steps ?? [], Array.isArray(raw) ? raw : []);
     case "matrix": {
@@ -219,6 +250,9 @@ export function isAnswered(field: FormField, value: unknown): boolean {
     case "sequence":
     case "timerList":
       return Array.isArray(value) && value.length > 0;
+    // T-290: no taps is a real answer (the robot never shot), as a counter's 0 is
+    case "tallyList":
+      return true;
     case "notice":
       return false; // an info line holds no answer
     case "matrix":

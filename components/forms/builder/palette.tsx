@@ -30,6 +30,7 @@ const TYPE_HINT: Record<UserFieldType, string> = {
   sequence: "Ordered steps",
   matrix: "Grid of checkboxes",
   timerList: "Stopwatch that records cycles",
+  tallyList: "Taps that each hold an estimate",
   notice: "Read-only line of text",
 };
 

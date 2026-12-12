@@ -120,6 +120,7 @@ const fieldSchema = z
     ticks: z.boolean().optional(),
     stepLabels: z.array(text(FORM_LIMITS.stepLabel)).max(FORM_LIMITS.sliderSteps + 1).optional(),
     maxCycles: z.number().int().min(1).max(FORM_LIMITS.timerCycles).optional(),
+    itemLabel: text(FORM_LIMITS.label).optional(),
     maxCount: z.number().int().min(1).max(FORM_LIMITS.imagesPerField).optional(),
     capture: z.boolean().optional(),
     steps: z
@@ -370,6 +371,13 @@ export function checkForm(form: Form): FormIssue[] {
     if (f.type === "timerList") {
       if (f.max !== undefined && !(f.max > 0)) err("timer-max", `"${f.label}": the longest cycle must be above 0 seconds.`, ctx);
       if (f.scoring && f.scoring.mode !== "none") err("scoring-mode", `"${f.label}": cycle timers can't score points by themselves.`, ctx);
+    }
+    if (f.type === "tallyList") {
+      const min = f.min ?? 0;
+      const max = f.max ?? 4;
+      if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || !(min < max)) err("tally-range", `"${f.label}": each tap's lowest and highest values must be whole numbers, the lowest 0 or more and below the highest.`, ctx);
+      else if (max - min > FORM_LIMITS.sliderSteps) err("tally-range", `"${f.label}": a tap can range over at most ${FORM_LIMITS.sliderSteps} values.`, ctx);
+      if (f.scoring && f.scoring.mode !== "none") err("scoring-mode", `"${f.label}": tally lists can't score points by themselves.`, ctx);
     }
     if (f.type === "notice") {
       if (f.required) err("notice-required", `"${f.label}" is an info line: it holds no answer, so it can't be required.`, ctx);

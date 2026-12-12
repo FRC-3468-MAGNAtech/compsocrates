@@ -15,6 +15,7 @@ import { CheckboxTile } from "@/components/scout/checkbox-tile";
 import { ACCENT_TOKENS, FieldIcon } from "@/components/scout/field-icons";
 import { FieldLabel, FieldTip, MatrixField, NumberField, RadioTiles, RatingStars, SelectField, SliderField } from "@/components/scout/field-inputs";
 import { SequenceField } from "@/components/scout/sequence-field";
+import { TallyList } from "@/components/scout/tally-list";
 import { TimerList } from "@/components/scout/timer-list";
 import { PhotoField } from "@/components/forms/photo-field";
 import { PlanDiffIcon } from "@/components/forms/plan-diff-icon";
@@ -271,6 +272,25 @@ function RenderedFieldControl({ form, field, value, locked, error, onChange, sto
             value={Array.isArray(value) ? (value as unknown[]).filter((n): n is number => typeof n === "number") : []}
             maxSeconds={field.max}
             maxCycles={field.maxCycles}
+            disabled={locked}
+            onChange={(v) => onChange(k, v)}
+          />
+          {error && <p role="alert" className="mt-1 text-xs font-medium text-red-300">{error}</p>}
+        </div>
+      );
+    case "tallyList":
+      // like the TimerList, the TallyList carries its own label
+      return (
+        <div data-field-key={k}>
+          <TallyList
+            label={field.label}
+            helpText={field.helpText}
+            icon={icon}
+            value={Array.isArray(value) ? (value as unknown[]).filter((n): n is number => typeof n === "number") : []}
+            min={field.min}
+            max={field.max}
+            maxCycles={field.maxCycles}
+            itemLabel={field.itemLabel}
             disabled={locked}
             onChange={(v) => onChange(k, v)}
           />

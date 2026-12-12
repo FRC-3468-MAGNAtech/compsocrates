@@ -45,7 +45,8 @@ export type GameFieldPoints =
 /** The three point groups CS's auto-flag rules reason about (`scoutingFlags.ts`): a field with `flagGroup` counts, at its points, toward that group. */
 export type GameFlagGroup = "autoRobot" | "teleopRobot" | "teleopHuman";
 
-export type GameFieldKind = "counter" | "toggle" | "select" | "number" | "text" | "textarea";
+/** `tallyList` (T-290): taps that each hold an estimate from `min` to `max` (a volley's balls); stored as a list of numbers and never scored by itself. */
+export type GameFieldKind = "counter" | "toggle" | "select" | "number" | "text" | "textarea" | "tallyList";
 
 export type GameField = {
   /** Form value key (`auto_gridBottom`, `autoCoralL1`). */
@@ -69,8 +70,11 @@ export type GameField = {
   flagGroup?: GameFlagGroup;
   /** Auto-flag: a counter or number above this is "unrealistic scoring" (carried onto the generated form field, which the flag rules read). */
   unrealisticAbove?: number;
-  /** `counter` only: the form cannot raise the tally above this (a count of game elements that cannot exceed a fixed number). */
+  /** `counter`: the form cannot raise the tally above this (a count of game elements that cannot exceed a fixed number). `tallyList`: the highest one tap holds (a new tap starts here). */
   max?: number;
+  /** `tallyList` only: the lowest one tap holds (default 0) and what one tap is called ("Volley"). */
+  min?: number;
+  itemLabel?: string;
   /** `textarea`/`text` that mirrors to the entry's summary comment (CS `notes`). */
   statRoles?: readonly StatRole[];
   /** `counter` only: also offer recording it per item, each item owned by an alliance (a game's "pointers" mode; see `lib/forms/alliance-pointers.ts`). Scoring is unchanged. */

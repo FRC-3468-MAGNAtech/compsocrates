@@ -43,6 +43,8 @@ export type FieldType =
   // CS rebuild: a list of recorded durations (cycle timers), and a read-only line of text that shows or hides with a condition
   | "timerList"
   | "notice"
+  // T-290: a list of taps, each an estimate from `min` to `max` (a volley's balls, a push's balls); a new tap starts at `max`
+  | "tallyList"
   // system fields: required where the form type needs them, locked, can be moved within Pre-Match but never deleted or retyped
   | "matchPicker"
   | "teamPicker"
@@ -54,7 +56,7 @@ export type FieldType =
 export const SYSTEM_FIELD_TYPES = ["matchPicker", "teamPicker", "scoutName", "eventPicker", "alliancePicker"] as const;
 export type SystemFieldType = (typeof SYSTEM_FIELD_TYPES)[number];
 
-export const USER_FIELD_TYPES = ["toggle", "counter", "checkbox", "number", "text", "textarea", "select", "radio", "rating", "slider", "image", "sequence", "matrix", "timerList", "notice"] as const;
+export const USER_FIELD_TYPES = ["toggle", "counter", "checkbox", "number", "text", "textarea", "select", "radio", "rating", "slider", "image", "sequence", "matrix", "timerList", "notice", "tallyList"] as const;
 export type UserFieldType = (typeof USER_FIELD_TYPES)[number];
 
 /** The fixed storage key of each system field (it lives on the entry itself: `match`, `teamNumber`, ...). */
@@ -237,8 +239,13 @@ export type FormField = {
    * INDEX when `min` is 0 and `step` is 1 (CS's BPS / carry / preload scales store 0..N and show "1-3", "4-6"...). The control shows the current step's label.
    */
   stepLabels?: string[];
-  /** timerList: `max` is the longest single cycle in seconds (default 3600) and `maxCycles` how many cycles one list holds (default 100). */
+  /**
+   * timerList: `max` is the longest single cycle in seconds (default 3600) and `maxCycles` how many cycles one list holds (default 100).
+   * tallyList (T-290): each tap is a whole number from `min` (default 0) to `max` (default 4) and starts at `max`; `maxCycles` is how many taps one list holds (default 100).
+   */
   maxCycles?: number;
+  /** tallyList: what one tap is called ("Volley", "Push"); the button reads "+ Volley". */
+  itemLabel?: string;
   /** image: how many photos (default 1) and whether a phone opens its camera. */
   maxCount?: number;
   capture?: boolean;
