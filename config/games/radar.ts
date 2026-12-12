@@ -21,13 +21,15 @@ export type RadarAxisSource = {
   help: string;
   /** The axis plots an alliance objective: recorded by one scout per alliance, averaged over the entries that recorded it, labelled as an alliance stat. */
   alliance?: boolean;
-  metric: { kind: "points"; fieldKeys: readonly string[]; scale: "best" | { max: number } } | { kind: "clean" };
+  /** `count` (T-290): how many elements the fields hold (a tally list's total, a field map's or counter's count), for fields that score no points themselves. */
+  metric: { kind: "points"; fieldKeys: readonly string[]; scale: "best" | { max: number } } | { kind: "count"; fieldKeys: readonly string[]; scale: "best" | { max: number } } | { kind: "clean" };
 };
 
 export type RadarSource = { axes: readonly RadarAxisSource[] };
 
 export type RadarAxisMetric =
   | { kind: "points"; fields: readonly { key: string; points: GameFieldPoints }[]; scale: "best" | { max: number } }
+  | { kind: "count"; fields: readonly Pick<GameField, "key" | "kind" | "overrideKey" | "min" | "max">[]; scale: "best" | { max: number } }
   | { kind: "clean"; incidentKeys: readonly string[] };
 
 export type RadarAxis = Omit<RadarAxisSource, "metric"> & { metric: RadarAxisMetric };
@@ -41,6 +43,14 @@ export function resolveRadarSource(name: string, source: RadarSource, fields: re
   const incidentKeys = fields.filter((f) => f.statRoles?.includes("reliability")).map((f) => f.key);
   const axes = source.axes.map((axis): RadarAxis => {
     if (axis.metric.kind === "clean") return { ...axis, metric: { kind: "clean", incidentKeys } };
+    if (axis.metric.kind === "count") {
+      const counted = axis.metric.fieldKeys.map((key) => {
+        const field = byKey.get(key);
+        if (!field) throw new Error(`Radar axis "${axis.key}" names the unknown field "${key}"`);
+        return { key, kind: field.kind, ...(field.overrideKey ? { overrideKey: field.overrideKey } : {}), ...(field.min !== undefined ? { min: field.min } : {}), ...(field.max !== undefined ? { max: field.max } : {}) };
+      });
+      return { ...axis, metric: { kind: "count", fields: counted, scale: axis.metric.scale } };
+    }
     const { fieldKeys, scale } = axis.metric;
     const resolved = fieldKeys.map((key) => {
       const field = byKey.get(key);

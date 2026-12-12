@@ -230,6 +230,11 @@ export type FormField = {
    */
   allianceRole?: string;
   /**
+   * T-290: an alliance objective split between the alliance's robots: the key of the field holding what each robot put in (a tally list of volleys). A robot's
+   * share is the alliance value × its own ÷ the alliance's (`lib/analytics/alliance-share.ts`); team stats show it beside the alliance stat.
+   */
+  shareBy?: string;
+  /**
    * A counter that can also be recorded per item, each item owned by an alliance (`lib/forms/alliance-pointers.ts`): only the items owned by the scouted
    * alliance add to this field's value. The scout chooses the mode (a device preference); the stored value is still this one counter.
    */
@@ -256,6 +261,8 @@ export type FormField = {
   maxCycles?: number;
   /** tallyList: what one tap is called ("Volley", "Push"); the button reads "+ Volley". fieldMap: what one item is called ("Flower"). */
   itemLabel?: string;
+  /** tallyList: a counter or number field of the same form whose value, when above 0, replaces the taps' total (the scout counted exactly; the typed count wins over the estimate). */
+  overrideKey?: string;
   /** fieldMap: where each numbered item sits and what else is drawn, as fractions of the field seen from the audience (x left to right, y rear to audience). */
   mapItems?: MapPoint[];
   mapLandmarks?: MapLandmark[];

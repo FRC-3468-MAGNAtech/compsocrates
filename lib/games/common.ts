@@ -184,6 +184,12 @@ const capDiff = (diff: number): number => Math.min(1, diff);
 function compareField(spec: RescoutFieldSpec, original: unknown, exemplar: unknown): RescoutField {
   const { key, label, weight } = spec;
   switch (spec.kind) {
+    case "sum": {
+      const total = (v: unknown): number => (Array.isArray(v) ? v.reduce((s: number, x) => s + toNumber(x), 0) : toNumber(v));
+      const orig = total(original);
+      const ex = total(exemplar);
+      return { key, label, original: orig, exemplar: ex, diff: capDiff(Math.abs(orig - ex) / Math.max(1, Math.abs(orig))), weight };
+    }
     case "number": {
       const orig = toNumber(original);
       const ex = toNumber(exemplar);

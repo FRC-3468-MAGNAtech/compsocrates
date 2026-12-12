@@ -2,6 +2,7 @@ import type { RadarAxis } from "@/config/games/radar";
 import { ALLIANCE_STAT_SUFFIX } from "@/lib/analytics/team-card";
 import { RADAR_HIGHLIGHT_GAP, type RadarRow } from "@/lib/analytics/robot-radar";
 import { isRecorded } from "@/lib/forms/alliance-role";
+import { tallyTotal } from "@/lib/forms/values";
 import { pointsFor } from "@/lib/games/point-table";
 import type { ScoutEntry } from "@/lib/scout-entries";
 
@@ -30,6 +31,18 @@ function axisPoints(axis: Extract<RadarAxis["metric"], { kind: "points" }>, entr
   return axis.fields.reduce((sum, f) => sum + pointsFor(f.points, valuesOf(entry)[f.key]), 0);
 }
 
+/** T-290: how many elements a count axis's fields hold: a tally list's total (its override when above 0), a list's sum, a counter's value. */
+function axisCount(axis: Extract<RadarAxis["metric"], { kind: "count" }>, entry: Pick<ScoutEntry, "values">): number {
+  const values = valuesOf(entry);
+  return axis.fields.reduce((sum, f) => {
+    if (f.kind === "tallyList") return sum + tallyTotal(values, f);
+    const v = values[f.key];
+    if (Array.isArray(v)) return sum + v.reduce((s: number, x) => s + (Number.isFinite(Number(x)) ? Number(x) : 0), 0);
+    const n = Number(v);
+    return sum + (Number.isFinite(n) ? n : 0);
+  }, 0);
+}
+
 /** Per-team means for every axis, and the best team's mean per axis (what a "best" scale is relative to). */
 export function buildAxesStats(entries: readonly Pick<ScoutEntry, "teamNumber" | "values">[], axes: readonly RadarAxis[]): { stats: Map<number, AxesTeamStat>; best: Record<string, number> } {
   const byTeam = new Map<number, Pick<ScoutEntry, "teamNumber" | "values">[]>();
@@ -52,7 +65,7 @@ export function buildAxesStats(entries: readonly Pick<ScoutEntry, "teamNumber" |
       } else {
         const metric = axis.metric;
         const used = axis.alliance ? list.filter((e) => metric.fields.some((f) => isRecorded(valuesOf(e), f.key))) : list;
-        mean[axis.key] = avg(used.map((e) => axisPoints(metric, e)));
+        mean[axis.key] = avg(used.map((e) => (metric.kind === "count" ? axisCount(metric, e) : axisPoints(metric, e))));
         recorded[axis.key] = used.length;
       }
       best[axis.key] = Math.max(best[axis.key], mean[axis.key]);

@@ -121,6 +121,8 @@ const fieldSchema = z
     stepLabels: z.array(text(FORM_LIMITS.stepLabel)).max(FORM_LIMITS.sliderSteps + 1).optional(),
     maxCycles: z.number().int().min(1).max(FORM_LIMITS.timerCycles).optional(),
     itemLabel: text(FORM_LIMITS.label).optional(),
+    overrideKey: z.string().regex(KEY).optional(),
+    shareBy: z.string().regex(KEY).optional(),
     mapItems: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict()).max(12).optional(),
     mapLandmarks: z
       .array(z.object({ x: z.number().min(-1).max(2), y: z.number().min(-1).max(2), w: z.number().min(0).max(3), h: z.number().min(0).max(3), tone: z.enum(["red", "blue", "neutral"]), label: text(40).optional() }).strict())

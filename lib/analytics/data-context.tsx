@@ -16,6 +16,8 @@ import { resolveSingleEventCode, sameEventCode, type AnalyticsFilters } from "@/
 import { normalizeEventKey } from "@/config/event";
 import { appTestingEvent, isAppTestingCode, isTestEntry } from "@/lib/events/app-testing";
 import { buildAllTeamStats, type TeamStats } from "@/lib/analytics/team-stats";
+import { partnersFromMatches } from "@/lib/analytics/alliance-share";
+import { libraryMatchToOfficial } from "@/lib/analytics/match-breakdown";
 import { useTeamNames } from "@/lib/analytics/use-event-data";
 import { getEvents } from "@/lib/events/actions";
 import { collectStoredEventNames } from "@/lib/events/stored-names";
@@ -257,7 +259,9 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
   }, [selection.scope, eventDirectory, gameSeason]);
   const teamNames = useTeamNames(nameRequests);
 
-  const teamStats = useMemo(() => buildAllTeamStats(selection.used, schema, teamNames), [selection.used, schema, teamNames]);
+  // T-290: imported official matches tell each live entry which alliance it was on (a robot's share of its alliance's split objectives)
+  const partnersOf = useMemo(() => partnersFromMatches(libraryMatches.map(libraryMatchToOfficial)), [libraryMatches]);
+  const teamStats = useMemo(() => buildAllTeamStats(selection.used, schema, teamNames, partnersOf), [selection.used, schema, teamNames, partnersOf]);
 
   const value = useMemo<AnalyticsDataValue>(
     () => ({

@@ -124,6 +124,26 @@ export function allianceRoleObjectives(form: Pick<Form, "sections">, role: strin
   return { mine, others: others.filter((c) => !mine.includes(c)) };
 }
 
+/**
+ * T-290: what the Pre-Match note says. When every scout also records its own robot on the same objectives (a robot's volleys beside the alliance's tips), the
+ * objectives alone would mislead, so the note names the roles by their labels ("Hive tips"; the other scout: "Flowers and Garden at the end") and adds that
+ * the rest is about the scout's own robot. Otherwise it names the objectives as before (T-062).
+ */
+export function allianceRoleNote(form: Pick<Form, "sections">, role: string): { mine: string; others: string; ownRobot: boolean } {
+  const objectives = allianceRoleObjectives(form, role);
+  const roleCategories = new Set([...objectives.mine, ...objectives.others]);
+  const ownRobot = form.sections.some((s) => s.fields.some((f) => f.allianceRole === undefined && f.analytics?.category !== undefined && roleCategories.has(f.analytics.category)));
+  if (ownRobot) {
+    const others = allianceRoleIds(form).filter((r) => r !== role).map((r) => allianceRoleLabel(form, r));
+    return { mine: allianceRoleLabel(form, role), others: others.length > 0 ? joinObjectives(others) : "the rest", ownRobot };
+  }
+  return {
+    mine: objectives.mine.length > 0 ? joinObjectives(objectives.mine) : allianceRoleLabel(form, role),
+    others: objectives.others.length > 0 ? joinObjectives(objectives.others) : "the rest",
+    ownRobot,
+  };
+}
+
 /** "Hive", "Hive and Flower", "Hive, Flower and Garden". */
 export function joinObjectives(items: readonly string[]): string {
   return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;

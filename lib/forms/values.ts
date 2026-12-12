@@ -130,6 +130,16 @@ export function coerceTallyList(field: Pick<FormField, "min" | "max" | "maxCycle
   return out.slice(0, field.maxCycles ?? TALLY_LIST_DEFAULTS.maxCycles);
 }
 
+/**
+ * A tally list's total as the entry counts it: the override field's value when the list names one and it is above 0 (the scout counted exactly), else the
+ * sum of the taps (the typed count wins, the estimate is the fallback).
+ */
+export function tallyTotal(values: Record<string, unknown>, field: Pick<FormField, "key" | "overrideKey" | "min" | "max" | "maxCycles">): number {
+  const override = field.overrideKey ? Number(values[field.overrideKey]) : 0;
+  if (Number.isFinite(override) && override > 0) return override;
+  return tallyStats(coerceTallyList(field, values[field.key])).total;
+}
+
 /** How many taps a list holds and their sum (a robot's volleys and the balls they put in). */
 export function tallyStats(list: readonly number[]): { count: number; total: number } {
   return { count: list.length, total: list.reduce((a, b) => a + b, 0) };

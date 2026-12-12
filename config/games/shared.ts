@@ -83,7 +83,8 @@ export type GameVerification = { metrics: readonly VerificationMetricSpec[]; thr
 export type RescoutFieldSpec = {
   key: string;
   label: string;
-  kind: "number" | "boolean" | "string" | "array";
+  /** `sum` (T-290): a list compared by its total (a tally list's balls, a field map's placements); a plain number counts as itself. */
+  kind: "number" | "boolean" | "string" | "array" | "sum";
   weight: number;
   /**
    * The field is left out of the comparison (it adds nothing to the difference and nothing to the total weight) when the ORIGINAL entry holds no value for it.
@@ -94,7 +95,7 @@ export type RescoutFieldSpec = {
 };
 
 /** Weight CS gives each kind unless a field overrides it (rescoutComparison.ts). */
-export const RESCOUT_DEFAULT_WEIGHTS = { number: 1, boolean: 1, string: 1, array: 0.25 } as const;
+export const RESCOUT_DEFAULT_WEIGHTS = { number: 1, boolean: 1, string: 1, array: 0.25, sum: 1 } as const;
 
 const spec = (kind: RescoutFieldSpec["kind"]) => (key: string, label: string, weight: number = RESCOUT_DEFAULT_WEIGHTS[kind]): RescoutFieldSpec => ({
   key,
@@ -106,6 +107,7 @@ export const rescoutNumber = spec("number");
 export const rescoutBoolean = spec("boolean");
 export const rescoutString = spec("string");
 export const rescoutArray = spec("array");
+export const rescoutSum = spec("sum");
 
 /**
  * CS's list of things that occurred in a match (`incidents: string[]`), identical in all three games' forms. The `statRoles` are how the

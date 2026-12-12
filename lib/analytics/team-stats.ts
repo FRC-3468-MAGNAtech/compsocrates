@@ -7,6 +7,8 @@ import { elementOf, formFieldMeta, hasRole, type FieldMeta } from "@/lib/forms/m
 import { entryValues } from "@/lib/forms/entry-values";
 import { isRecorded } from "@/lib/forms/alliance-role";
 import { fieldPoints } from "@/lib/forms/scoring";
+import { tallyTotal } from "@/lib/forms/values";
+import { teamShares, type PartnersOf, type ShareSpec, type TeamShare } from "@/lib/analytics/alliance-share";
 
 // Pure team statistics for Team Profile, Team Averages and Rankings (P10).
 // Everything is driven by the form schema (P2, schema v2 in P21), never by a game's field
@@ -150,7 +152,7 @@ export function schemaFieldMeta(schema: Pick<Form, "sections">): FieldMeta[] {
 export function buildTeamStats(
   entries: AnalyticsEntry[],
   schema: Form,
-  options: { teamNumber?: number; teamName?: string | null } = {}
+  options: { teamNumber?: number; teamName?: string | null; shares?: Record<string, TeamShare> } = {}
 ): TeamStats {
   const teamNumber = options.teamNumber ?? entries[0]?.teamNumber ?? 0;
   const n = entries.length;
@@ -176,6 +178,17 @@ export function buildTeamStats(
       // Choice fields have no per-field row, but what they score still belongs to their element.
       const points = mean(entries.map((e) => fieldPoints(field, rawValue(e, field.key))));
       elementPoints.set(elementOf(m), (elementPoints.get(elementOf(m)) ?? 0) + points);
+      continue;
+    }
+    // T-290: what a robot did by itself (a tally list's total, a field map's placements): a count row, no points of its own
+    if (field.type === "tallyList" || field.type === "fieldMap") {
+      const counts = entries.map((e) => {
+        const values = entryValues(e, schema);
+        if (field.type === "tallyList") return tallyTotal(values, field);
+        const v = values[field.key];
+        return Array.isArray(v) ? v.reduce((s: number, x) => s + (typeof x === "number" && Number.isFinite(x) ? x : 0), 0) : 0;
+      });
+      fieldStats[field.key] = { key: field.key, label: field.label, type: "counter", sectionId: m.sectionId, groupLabel: m.groupLabel, avg: mean(counts), high: n === 0 ? 0 : Math.max(...counts), rate: null, avgPoints: null };
       continue;
     }
     if (field.type !== "toggle" && field.type !== "counter" && field.type !== "checkbox" && field.type !== "number" && field.type !== "rating") continue;
@@ -216,7 +229,24 @@ export function buildTeamStats(
       if (field.type === "checkbox") incidentRates[field.key] = rate;
     }
 
-    const points = fieldStats[field.key].avgPoints;
+    // T-290: an alliance objective split between the robots: this robot's share sits beside the alliance stat, and its points (not the alliance's) are the team's
+    const share = field.shareBy && alliance ? options.shares?.[field.key] : undefined;
+    if (share && field.type === "counter") {
+      fieldStats[`${field.key}__share`] = {
+        key: `${field.key}__share`,
+        label: `${field.label} (this robot's share)`,
+        type: "counter",
+        sectionId: m.sectionId,
+        groupLabel: m.groupLabel,
+        avg: share.avg,
+        high: share.high,
+        rate: null,
+        avgPoints: scored ? share.avg * m.points! : null,
+        recorded: share.matches,
+      };
+    }
+
+    const points = (share ? fieldStats[`${field.key}__share`]?.avgPoints : undefined) ?? fieldStats[field.key].avgPoints;
     if (points !== null) {
       const element = elementOf(m);
       elementPoints.set(element, (elementPoints.get(element) ?? 0) + points);
@@ -290,8 +320,29 @@ function computeTrend(entries: AnalyticsEntry[], overallAvg: number): Trend {
   return { direction, delta, recentAvg, recentCount: recent.length };
 }
 
-/** One `TeamStats` per team in `entries`, ordered by team number. `teamNames` fills in `teamName`. */
-export function buildAllTeamStats(entries: AnalyticsEntry[], schema: Form, teamNames: ReadonlyMap<number, string> = new Map()): TeamStats[] {
+/** T-290: the split alliance objectives of a form (fields with `shareBy`), each robot's contribution read from its own entry. */
+export function shareSpecs(schema: Pick<Form, "sections">): ShareSpec[] {
+  const fields = schema.sections.flatMap((s) => s.fields);
+  return fields.flatMap((f) => {
+    const by = f.shareBy ? fields.find((x) => x.key === f.shareBy) : undefined;
+    if (!f.allianceRole || !by) return [];
+    const contribution = (values: Record<string, unknown>): number | null => {
+      if (!(by.key in values)) return null;
+      if (by.type === "tallyList") return tallyTotal(values, by);
+      const v = Number(values[by.key]);
+      return Number.isFinite(v) ? v : null;
+    };
+    return [{ key: f.key, contribution }];
+  });
+}
+
+/**
+ * One `TeamStats` per team in `entries`, ordered by team number. `teamNames` fills in `teamName`. `partnersOf` (the official schedule) lets live entries
+ * find their alliance for the split objectives; practice sessions are their own alliance.
+ */
+export function buildAllTeamStats(entries: AnalyticsEntry[], schema: Form, teamNames: ReadonlyMap<number, string> = new Map(), partnersOf: PartnersOf = () => null): TeamStats[] {
+  const specs = shareSpecs(schema);
+  const shares = specs.length > 0 ? teamShares(entries.map((e) => ({ ...e, sessionId: e.sessionId ?? null, values: entryValues(e, schema) })), specs, partnersOf) : new Map<number, Record<string, TeamShare>>();
   const byTeam = new Map<number, AnalyticsEntry[]>();
   for (const e of entries) {
     const list = byTeam.get(e.teamNumber);
@@ -300,7 +351,7 @@ export function buildAllTeamStats(entries: AnalyticsEntry[], schema: Form, teamN
   }
   return [...byTeam.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([teamNumber, list]) => buildTeamStats(list, schema, { teamNumber, teamName: teamNames.get(teamNumber) ?? null }));
+    .map(([teamNumber, list]) => buildTeamStats(list, schema, { teamNumber, teamName: teamNames.get(teamNumber) ?? null, shares: shares.get(teamNumber) }));
 }
 
 // --- ranking -------------------------------------------------------------

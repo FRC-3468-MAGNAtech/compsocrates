@@ -78,6 +78,10 @@ export type GameField = {
   itemLabel?: string;
   /** `fieldMap` only: the numbered items and the shapes drawn for orientation, as fractions of the field seen from the audience. */
   mapItems?: readonly MapPoint[];
+  /** `tallyList` only: the key of a counter whose value, when above 0, replaces the taps' total (the scout counted exactly). */
+  overrideKey?: string;
+  /** An alliance objective split between the robots by what each put in: the key of that field (see `FormField.shareBy`). */
+  shareBy?: string;
   mapLandmarks?: readonly MapLandmark[];
   /** `textarea`/`text` that mirrors to the entry's summary comment (CS `notes`). */
   statRoles?: readonly StatRole[];

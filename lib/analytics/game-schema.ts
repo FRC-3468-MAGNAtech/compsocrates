@@ -2,7 +2,7 @@ import type { ScoutEntry } from "@/lib/scout-entries";
 import type { MatchType } from "@/lib/events/types";
 import { DEFAULT_FORM_ID, GAME_FORMS } from "@/lib/forms/builtin";
 import { entryValues } from "@/lib/forms/entry-values";
-import { coerceTallyList, coerceTimerList, matrixCells, resolveAlias, tallyStats, timerStats } from "@/lib/forms/values";
+import { coerceTallyList, coerceTimerList, matrixCells, resolveAlias, tallyStats, tallyTotal, timerStats } from "@/lib/forms/values";
 import { repeatGroupOf, slotKey } from "@/lib/forms/repeat";
 import { countSteps, parseSequenceSummary, summarizeSequence } from "@/lib/forms/sequence";
 import { joinNotes } from "@/lib/forms/values";
@@ -253,7 +253,8 @@ function columnsForField(form: Form, section: FormSection, field: FormField, val
       const derived = (suffix2: string, text: string, pick: (s: ReturnType<typeof tallyStats>) => number) =>
         out.push({ key: `${vk}__${suffix2}`, phase: section.title, category, label: `${label} (${text})${suffix}`, type: "count", sortable: true, width: 110, derived: true, getValue: (e) => { const l = list(e); return l === null ? null : pick(tallyStats(l)); } });
       derived("count", `${items}s`, (s) => s.count);
-      derived("total", "total", (s) => s.total);
+      // the total follows the tally list's override when the scout typed one (above 0), as every other reader does
+      out.push({ key: `${vk}__total`, phase: section.title, category, label: `${label} (total)${suffix}`, type: "count", sortable: true, width: 110, derived: true, getValue: (e) => (list(e) === null ? null : tallyTotal(valuesOf(e), { ...field, key: vk })) });
     }
     if (field.type === "sequence") {
       for (const step of field.steps ?? []) {
