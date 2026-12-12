@@ -184,7 +184,7 @@ describe("later duplicates (T-349 / T-351)", () => {
   const ids = (list: { id: string }[]) => list.map((e) => e.id).sort();
 
   it("uses the oldest entry of a robot in a match and leaves the later ones out completely, even where excluded entries are listed", () => {
-    const f = filters({ events: "all" } as Partial<AnalyticsFilters>);
+    const f = filters({ events: { kind: "all" } });
     const plain = selectAnalyticsEntries({ entries: all, sessionsById: new Map(), filters: f, activeEventCodes: ["EVT1"] }, { includeExcluded: true, applyAccuracy: false });
     expect(ids(plain.scope)).toEqual(["first", "other-robot"]);
     expect(ids(plain.used)).toEqual(["first", "other-robot"]);
