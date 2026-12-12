@@ -3,7 +3,7 @@ import { PROGRAM_IDS } from "@/config/programs/types";
 import type { EntryInput, PlatformItem } from "@/lib/platform-changelog/model";
 import type { V2Item } from "@/lib/platform-changelog/v2-entry";
 
-// The "CompSocrates v2.2.3" changelog entry: manual match assignments (vault note "Changelog v2.2.3 Draft", T-333).
+// The "CompSocrates v2.2.3" changelog entry: manual match assignments, per match with roles (vault note "Changelog v2.2.3 Draft", T-333).
 // The editor's "Start from the v2.2.3 template" button (`template.ts`) fills the form from it; nothing is saved until the owner presses Save as draft
 // or Publish, so the wording can still change there (the owner reviews it there, not beforehand: 2026-12-12). Same shape and rules as `v2-1-1-entry.ts`:
 // program tags are explicit data, `proof` is a repository path that shows the change and is NOT stored.
@@ -16,7 +16,7 @@ const item = (category: V2Item["category"], text: string, proof: string): V2Item
 
 export const V2_2_3_ITEMS: readonly V2Item[] = [
   // --- NEW (1) ---
-  item("new", `Assignments: Add assignment lets you assign a scout to a match by hand, even when the match schedule cannot be loaded`, "components/assignments/add-assignment-dialog.tsx"), // T-333
+  item("new", `Assignments: Assign a match lets you set each robot’s team, scout and role by hand, even when the match schedule cannot be loaded`, "components/assignments/add-assignment-dialog.tsx"), // T-333 to T-336
 ];
 
 /** The entry as the editor sends it (validated by `parseEntryInput`). `proof` is dropped; tags are copied so nothing is shared. */
