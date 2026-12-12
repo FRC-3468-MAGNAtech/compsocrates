@@ -11,7 +11,7 @@ import type { Form, FormValues } from "@/lib/forms/types";
 export type AllianceScoringForm = Pick<Form, "sections" | "scoringEnabled" | "scoring" | "keyAliases">;
 
 /**
- * T-354 (owner, 2026-12-12): what the ALLIANCE scores (BIOBUZZ Tip Hive, the Hive cell, the Flower and Garden end state) counts once per alliance. A scout
+ * T-354 (owner, 2026-12-12): what the ALLIANCE scores (the fields of a form's alliance roles, such as an alliance objective or an end state) counts once per alliance. A scout
  * with no role (no assignment role and the match not on the Match List) records every alliance field, so two entries can both carry them; summing the robots
  * then counted those points twice. For every alliance-role field recorded by more than one entry, one entry keeps it (the entry scouted in that role, else
  * the highest points, ties to the oldest: the Match breakdown objectives' rule) and the field's points come off the others. Pure; with no form, or a form

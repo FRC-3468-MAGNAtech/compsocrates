@@ -30,7 +30,10 @@ describe("T-355 Adjusted Real Event accuracy", () => {
   it("stays within 0-100% and gives every scout on an alliance a figure", () => {
     const { byScout } = computeAdjustedAccuracy([a(1, "p", "q"), a(1, "p", "q"), a(0, "r", "s")]);
     expect([...byScout.keys()].sort()).toEqual(["p", "q", "r", "s"]);
-    for (const v of byScout.values()) expect(v).toBeGreaterThanOrEqual(0), expect(v).toBeLessThanOrEqual(1);
+    for (const v of byScout.values()) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
   });
 
   it("is the same whatever order the alliances come in", () => {
