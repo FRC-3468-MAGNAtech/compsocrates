@@ -1,4 +1,5 @@
 import type { EventMatch } from "@/lib/events/types";
+import { RESCOUT_FLAG_EXPLANATION, RESCOUT_FLAG_ID, RESCOUT_FLAG_TITLE } from "@/lib/analytics/rescout-flag";
 import type { AccuracyResult, ScoutEntry } from "@/lib/scout-entries";
 import { getBuiltinForm } from "@/lib/forms/builtin";
 import { entryValues } from "@/lib/forms/entry-values";
@@ -173,7 +174,14 @@ export const FLAG_RULES: FlagRule[] = [
   },
 ];
 
-export const FLAG_RULES_BY_ID: Record<string, FlagRule> = Object.fromEntries(FLAG_RULES.map((r) => [r.id, r]));
+/**
+ * By id, for every place that names a flag. Includes the T-099 re-scout flag, which is derived from the team's re-scout verdicts when entries are read
+ * (lib/analytics/rescout-checks.ts), so it is not one of the rules that `evaluateAutoFlagRuleIds` runs per entry.
+ */
+export const FLAG_RULES_BY_ID: Record<string, FlagRule> = {
+  ...Object.fromEntries(FLAG_RULES.map((r) => [r.id, r])),
+  [RESCOUT_FLAG_ID]: { id: RESCOUT_FLAG_ID, title: RESCOUT_FLAG_TITLE, explanation: RESCOUT_FLAG_EXPLANATION, evaluate: () => false },
+};
 
 export function evaluateAutoFlagRuleIds(entry: ScoutEntry, ctx: FlagContext): string[] {
   return FLAG_RULES.filter((rule) => rule.evaluate(entry, ctx)).map((rule) => rule.id);

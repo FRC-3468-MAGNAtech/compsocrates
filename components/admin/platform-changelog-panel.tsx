@@ -69,7 +69,7 @@ export function PlatformChangelogPanel() {
         <div className="flex flex-wrap items-center gap-2">
           {/* Fills the editor only: nothing is saved until the owner presses Save as draft or Publish. */}
           <Button variant="outline" className="min-h-11" onClick={() => openEditor(null, v2Template(localIsoDate(new Date())))} disabled={!loaded || !!error}>
-            Start from the v2.0.0 template
+            Start from the v2.1.0 template
           </Button>
           <Button className="min-h-11" onClick={() => openEditor(null)} disabled={!loaded || !!error}>
             <Plus className="h-4 w-4" /> New entry

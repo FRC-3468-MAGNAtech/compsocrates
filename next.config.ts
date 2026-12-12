@@ -7,7 +7,7 @@ const e2e = process.env.E2E_THEME_CHECK === "1";
 
 const nextConfig: NextConfig = {
   pageExtensions: ["tsx", "ts", "jsx", "js", ...(e2e ? ["e2e.tsx"] : [])],
-  // Old CompSocrates URLs keep working (docs/ROUTES.md). The table lives in config/legacy-redirects.ts.
+  // Old CompSocrates URLs keep working (vault/ROUTES). The table lives in config/legacy-redirects.ts.
   async redirects() {
     return toNextRedirects();
   },

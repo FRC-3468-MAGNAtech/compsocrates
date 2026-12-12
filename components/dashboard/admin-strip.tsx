@@ -18,11 +18,11 @@ import { cn } from "@/lib/utils";
  */
 export function AdminStrip() {
   const d = useDashboard();
-  const { lastMs, loaded: backupLoaded } = useLastBackup(d.teamId);
+  const { lastMs, loaded: backupLoaded, failed: backupFailed } = useLastBackup(d.teamId);
   const creation = useTeamCreationEnabled();
   const flagged = useMemo(() => countFlaggedSessions(d.sessions), [d.sessions]);
 
-  const backupLabel = !backupLoaded ? null : lastMs === null ? "Never" : new Date(lastMs).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const backupLabel = !backupLoaded ? null : backupFailed ? "Couldn't load" : lastMs === null ? "Never" : new Date(lastMs).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
   return (
     <div className="glass-pill flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5 text-xs" role="region" aria-label="Admin">

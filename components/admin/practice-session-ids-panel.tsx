@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { IdRow, IdToolShell, ID_ROW_CAP, useOneShot } from "@/components/admin/id-tool-shell";
 import { useAuth } from "@/lib/auth";
+import { useProgram } from "@/lib/program/context";
 import { filterPracticeSessionIdRows, formatSubmitted, practiceSessionIdRows } from "@/lib/admin/id-tools";
 import { useAllTeamPracticeSessions } from "@/lib/practice-sessions";
 import { getEntries, type ScoutEntry } from "@/lib/scout-entries";
@@ -16,8 +17,10 @@ const NO_ENTRIES: ScoutEntry[] = [];
 export function PracticeSessionIdsPanel() {
   const { profile } = useAuth();
   const teamId = profile?.teamId ?? null;
+  const program = useProgram();
   const { sessions, loaded } = useAllTeamPracticeSessions(teamId);
-  const { data, error, loading, refreshing, refresh } = useOneShot(teamId, getEntries, "practice session IDs load failed", NO_ENTRIES);
+  const loadEntries = useCallback((id: string) => getEntries(id, program), [program]);
+  const { data, error, loading, refreshing, refresh } = useOneShot(teamId, loadEntries, "practice session IDs load failed", NO_ENTRIES);
   const [search, setSearch] = useState("");
   const rows = useMemo(() => practiceSessionIdRows(sessions, data ?? NO_ENTRIES), [sessions, data]);
   const filtered = useMemo(() => filterPracticeSessionIdRows(rows, search), [rows, search]);

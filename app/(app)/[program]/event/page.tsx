@@ -14,6 +14,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SelectedEventsPanel, STATUS_BADGE, formatDateRange } from "@/components/event/selected-events-panel";
+import { KnownTeamsPanel } from "@/components/event/known-teams-panel";
+import { useManualEventTeams } from "@/lib/use-manual-event-teams";
+import { manualOnlyNumbers } from "@/lib/manual-event-teams";
 import { EventNamesNotice } from "@/components/events/event-names-notice";
 import { useActiveEvents } from "@/lib/active-event";
 import { useAuth } from "@/lib/auth";
@@ -191,6 +194,9 @@ export default function EventSelectionPage() {
       />
 
       {primary && <ActiveEventSummary key={primary.code} event={primary} now={now} />}
+
+      {/* T-041: admins can enter the teams they know will attend before the events API publishes its list. */}
+      {isAdmin && teamId && currentEvents.length > 0 && <KnownTeamsPanel teamId={teamId} events={currentEvents} />}
 
       <GlassPanel className="flex flex-col gap-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -441,8 +447,11 @@ function ActiveEventSummary({ event, now }: { event: EventInfo; now: number }) {
     getMatchesForEvent(event.code, "Playoff", event.season, program)
   );
 
-  const teamCount =
-    teamsQuery.status === "success" || teamsQuery.status === "empty" ? teamsQuery.data?.length ?? 0 : null;
+  // T-041: teams an admin entered by hand count too, until the events API lists them.
+  const { forEvent } = useManualEventTeams();
+  const officialCount = teamsQuery.status === "success" || teamsQuery.status === "empty" ? teamsQuery.data?.length ?? 0 : null;
+  const manualCount = officialCount === null ? 0 : manualOnlyNumbers(teamsQuery.data ?? [], forEvent(event.code)).length;
+  const teamCount = officialCount === null ? null : officialCount + manualCount;
   const status = STATUS_BADGE[getEventStatus(event, now)];
 
   return (
@@ -469,7 +478,7 @@ function ActiveEventSummary({ event, now }: { event: EventInfo; now: number }) {
             </span>
           )}
           <span className="flex items-center gap-1.5">
-            <Users className="h-3.5 w-3.5" /> {teamCount === null ? "…" : teamCount} teams
+            <Users className="h-3.5 w-3.5" /> {teamCount === null ? "…" : teamCount} teams{manualCount > 0 && ` (${manualCount} entered by an admin)`}
           </span>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -1,6 +1,11 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { rosterStamp } from "@/lib/roster-stamp";
+import { PROFILE_RETRY_MS, readFailureMeansNoProfile } from "@/lib/profile-read-failure";
+import { clearLegacyCache } from "@/lib/legacy-cache";
+import { clearCsImportCache } from "@/lib/cs-import-cache";
+import { clearTeamLabelCache } from "@/lib/team-label-cache";
 import {
   createUserWithEmailAndPassword,
   getRedirectResult,
@@ -20,13 +25,15 @@ import {
   type AuthError,
   type User as FirebaseUser,
 } from "firebase/auth";
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, onSnapshot, setDoc } from "@/lib/firebase/metered";
 import type { CsUserDoc } from "@/data/cs/types";
 import { csUserToProfile, profilePatchToCsUser } from "@/data/cs/users";
 import { auth, db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { syncRoles } from "@/lib/team-enrollment";
+import { clearSignInSyncMarker, syncRolesThrottled } from "@/lib/sign-in-sync";
 import type { RoleId } from "@/lib/roles";
 import type { AvatarChoice } from "@/lib/profile/config";
+import type { CustomTheme } from "@/lib/custom-themes";
 
 const googleProvider = new GoogleAuthProvider();
 
@@ -79,6 +86,10 @@ export type UserDoc = {
   colorMode?: "light" | "dark" | "system";
   /** P32: how strongly a gradient / pride theme's painted page shows (Settings > Appearance > Gradient intensity). Absent means the default, Vivid. Their own to write (the own-profile update rule has no key allowlist). */
   gradientIntensity?: "subtle" | "normal" | "vivid";
+  /** T-006 step 3: the account's own gradient themes (at most 5), synced across devices; `themeId` may name one (`custom-xxxxxxxx`). Absent = none. See lib/custom-themes.ts. */
+  customThemes?: CustomTheme[];
+  /** T-006: the font choice (config/fonts.ts id), synced across devices. Absent = this device's choice (or the default). */
+  fontId?: string;
   /** P14: when the user last opened the Changelog (a Firestore Timestamp; absent until they first do) — drives the unread dot on its nav item. */
   lastSeenChangelogAt?: unknown;
   /** FIX3: the layered-glass level (0.3-2, 1 = default), saved per user so it follows them across devices. See lib/glass-layer.tsx. */
@@ -118,7 +129,7 @@ export type AuthContextValue = {
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   changePassword: (newPassword: string) => Promise<void>;
-  updateUserProfile: (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar">>) => Promise<void>;
+  updateUserProfile: (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   /** FIX2: this account's email is in RELEASE_OWNER_EMAILS but isn't verified yet, so owner access hasn't been applied. Drives the "Verify your email to activate owner access" notice. */
   ownerPendingVerification: boolean;
@@ -146,15 +157,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const pendingGoogleCredential = useRef<AuthCredential | null>(null);
   // The raw CS user doc behind `profile` (D1/D10): writers need its role fields to keep CS's `role`/`roles` consistent.
   const rawUserDoc = useRef<CsUserDoc | null>(null);
+  // Which account the held profile belongs to, and a counter that re-asks after a FAILED read that left nothing to show.
+  const profileOwner = useRef<string | null>(null);
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const [ownerPendingVerification, setOwnerPendingVerification] = useState(false);
 
-  const onSignedIn = async (signedInUser: FirebaseUser) => {
+  // `restore`: a session found again on page load (not a person signing in just now): the sync runs at most once per 10 minutes per browser session (lib/sign-in-sync.ts).
+  const onSignedIn = async (signedInUser: FirebaseUser, opts: { restore?: boolean } = {}) => {
     setLinkedProviders(signedInUser.providerData.map((p) => p.providerId));
     await syncServerSession(signedInUser);
     // Grants platform-owner access (from RELEASE_OWNER_UIDS / RELEASE_OWNER_EMAILS) idempotently on
     // every sign-in. If it actually changed anything, the custom claims on
     // this session are stale until the token is force-refreshed.
-    const { changed, ownerPendingVerification: pending } = await syncRoles();
+    const { changed, ownerPendingVerification: pending } = await syncRolesThrottled(signedInUser.uid, syncRoles, { force: !opts.restore });
     setOwnerPendingVerification(pending);
     if (changed) {
       await signedInUser.getIdToken(true);
@@ -188,7 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         void syncServerSession(null);
         return;
       }
-      void onSignedIn(u);
+      void onSignedIn(u, { restore: true });
     });
     return unsubscribe;
   }, []);
@@ -218,10 +233,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // new subscription spins up.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setProfileLoaded(false);
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = onSnapshot(
       doc(db, "users", user.uid),
       (snap) => {
         rawUserDoc.current = snap.exists() ? (snap.data() as CsUserDoc) : null;
+        profileOwner.current = user.uid;
         setProfile(snap.exists() ? csUserToProfile(snap.id, snap.data() as CsUserDoc) : null);
         setProfileLoaded(true);
       },
@@ -236,12 +253,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // profile doc" so app/(app)/[program]/layout.tsx's redirect to /apply-to-team
         // can actually run.
         console.error("users/{uid} subscription failed:", err);
-        setProfile(null);
-        setProfileLoaded(true);
+        if (readFailureMeansNoProfile(err)) {
+          setProfile(null);
+          setProfileLoaded(true);
+          return;
+        }
+        // A FAILED read (the daily quota, a dropped network) says nothing about the account, so it is never "no profile": keep this account's last known profile, or stay on
+        // the loading state and ask again in a minute. The quota banner explains; routing a member to the team setup screen would be wrong.
+        if (profileOwner.current === user.uid) setProfileLoaded(true);
+        retry = setTimeout(() => setProfileAttempt((n) => n + 1), PROFILE_RETRY_MS);
       }
     );
-    return unsubscribe;
-  }, [user]);
+    return () => {
+      unsubscribe();
+      if (retry) clearTimeout(retry);
+    };
+  }, [user, profileAttempt]);
 
   const login = async (email: string, password: string) => {
     const credential = await signInWithEmailAndPassword(auth, email, password);
@@ -310,6 +337,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    clearLegacyCache(); // the device copy of the legacy rows belongs to this sign-in
+    await clearCsImportCache(); // and so does the device copy of the imported practice matches
+    clearTeamLabelCache(); // and so do the remembered team labels
+    clearSignInSyncMarker();
     await signOut(auth);
   };
 
@@ -326,10 +357,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLinkedProviders(auth.currentUser.providerData.map((p) => p.providerId));
   };
 
-  const updateUserProfile = async (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar">>) => {
+  const updateUserProfile = async (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>) => {
     if (!auth.currentUser) throw new Error("Not signed in.");
     // CS field names, merge write: unknown CS fields (encryptedUserData, ...) are never touched (D10).
-    await setDoc(doc(db, "users", auth.currentUser.uid), profilePatchToCsUser(patch, rawUserDoc.current ?? {}), { merge: true });
+    await setDoc(doc(db, "users", auth.currentUser.uid), { ...profilePatchToCsUser(patch, rawUserDoc.current ?? {}), ...rosterStamp() }, { merge: true });
   };
 
   const resendVerificationEmail = async () => {

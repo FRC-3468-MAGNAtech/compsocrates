@@ -199,7 +199,8 @@ export function applyOverride(def: AchievementDefinition, override: AchievementO
 export function effectiveAchievements(config: AchievementConfig, programMetrics: "all" | readonly string[] | undefined): EffectiveAchievement[] {
   const allowed = new Set<string>(metricsForProgram(programMetrics));
   const list: EffectiveAchievement[] = [
-    ...BUILTIN_ACHIEVEMENTS.map((def) => ({ def: applyOverride(def, config.overrides[def.id]), builtin: true, hidden: config.overrides[def.id]?.hidden === true, unavailable: !allowed.has(def.metric) })),
+    // A built-in whose measure the program does not offer belongs to another program's game (T-044): it is left out, not shown as Unavailable.
+    ...BUILTIN_ACHIEVEMENTS.filter((def) => allowed.has(def.metric)).map((def) => ({ def: applyOverride(def, config.overrides[def.id]), builtin: true, hidden: config.overrides[def.id]?.hidden === true, unavailable: false })),
     ...config.custom.map((def) => ({
       def,
       builtin: false,

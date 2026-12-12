@@ -15,8 +15,8 @@ import {
   type QueryConstraint,
   type QueryDocumentSnapshot,
   type Unsubscribe,
-} from "firebase/firestore";
-import { useEffect, useState } from "react";
+} from "@/lib/firebase/metered";
+import { useEffect, useMemo, useState } from "react";
 import { expandEventKeyAliases, normalizeEventKey } from "@/config/event";
 import { csDocsToScoutEntries, csDocToScoutEntry, entryFlagStatePatch, flagStateDocId, indexFlagStates, scoutEntryToCsDoc, scoutEntryToCsPatch } from "@/data/cs/scouting";
 import type { CsFlagState, CsRecord } from "@/data/cs/types";
@@ -24,13 +24,26 @@ import { str, stripUndefined } from "@/data/cs/util";
 import { auth, db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { DEFAULT_PROGRAM, type ProgramId } from "@/config/programs/types";
 import { programData, useProgramData } from "@/lib/program/data";
+import { loadRosterExtras } from "@/lib/team-roster";
+import { isQuotaExceeded } from "@/lib/quota";
+import { currentFlagStates, refreshFlagStateDoc, subscribeFlagStates } from "@/lib/flag-states";
+import { clearLegacyCache, legacyCacheKey, readLegacy, writeLegacy } from "@/lib/legacy-cache";
 import type { FirestoreFailure } from "@/lib/firestore-errors";
+import { readFailureReporter } from "@/lib/read-failures";
 import { assertSubmissionOpen, type SubmissionGateInput } from "@/lib/forms/submission-guard";
 import type { MatchType } from "@/lib/events/types";
 import type { Form, FormValues, StickyNote } from "@/lib/forms/types";
 import { storableScore, type ScoreResult } from "@/lib/forms/scoring";
 import { commentsFrom, joinNotes } from "@/lib/forms/values";
 import type { GameId } from "@/lib/games/types";
+import { personalScopeUid } from "@/lib/personal/scope";
+import { withoutTestEntries } from "@/lib/events/app-testing";
+import { personalEntriesForSession, savePersonalEntry } from "@/lib/personal/practice-store";
+import { useProgram } from "@/lib/program/context";
+import { SnapshotMismatch, isQuotaFailure, loadSnapshot, onSnapshotRefreshed, useSnapshotDecision, type SnapshotLoad } from "@/lib/snapshot/client";
+import type { SnapshotDoc } from "@/lib/snapshot/model";
+import { noteEntryWrite, pendingEntryTouches, subscribeEntryWrites } from "@/lib/snapshot/entry-overlay";
+import { applyWriteOverlay, touchKey } from "@/lib/snapshot/write-overlay";
 
 /** The three standard phase subtotals and the total; `byPhase` is only present when some other (custom) phase also scored (P21), so ordinary entries are unchanged. */
 export type ScoreBreakdown = { auto: number; teleop: number; endgame: number; total: number; byPhase?: Record<string, number> };
@@ -63,7 +76,8 @@ export type ManualFlagReason =
   | "Duplicate entry"
   | "Other";
 
-export type AutoFlag = { ruleId: string; dismissed: boolean };
+/** `detail` (T-099, derived flags only): the entry-specific line the Config dialog shows under the rule's explanation. */
+export type AutoFlag = { ruleId: string; dismissed: boolean; detail?: string };
 export type ManualFlag = { id: string; reason: ManualFlagReason; note?: string; addedAt: string };
 
 /** P3: 'event' (today's Match Scout Form), 'practice' (a solo/lobby session against a library match), 'live' (scouting a real event in real time as a practice session). */
@@ -197,47 +211,7 @@ const IN_LIMIT = 30;
 
 type RawRow = { id: string; data: CsRecord; pending: boolean };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Flag states: ONE listener per team, shared by every entry subscription
-// ---------------------------------------------------------------------------------------------------------------------
-
-type FlagStore = { listeners: Set<() => void>; states: ReadonlyMap<string, CsFlagState>; unsubscribe: Unsubscribe };
-const flagStores = new Map<string, FlagStore>();
-
-function subscribeFlagStates(teamId: string, onChange: () => void): Unsubscribe {
-  let store = flagStores.get(teamId);
-  if (!store) {
-    const created: FlagStore = { listeners: new Set(), states: new Map(), unsubscribe: () => {} };
-    created.unsubscribe = onSnapshot(
-      query(collection(db, FLAG_COLLECTION), where("teamId", "==", teamId)),
-      (snap) => {
-        created.states = indexFlagStates(snap.docs.map((d) => d.data() as CsFlagState));
-        created.listeners.forEach((listener) => listener());
-      },
-      (err) => {
-        // CS does the same: carry on without flag states.
-        console.warn("scoutingFlagStates subscription failed:", err);
-        created.states = new Map();
-        created.listeners.forEach((listener) => listener());
-      }
-    );
-    flagStores.set(teamId, created);
-    store = created;
-  }
-  const active = store;
-  active.listeners.add(onChange);
-  return () => {
-    active.listeners.delete(onChange);
-    if (active.listeners.size === 0) {
-      active.unsubscribe();
-      if (flagStores.get(teamId) === active) flagStores.delete(teamId);
-    }
-  };
-}
-
-function currentFlagStates(teamId: string): ReadonlyMap<string, CsFlagState> {
-  return flagStores.get(teamId)?.states ?? new Map();
-}
+// Flag states: ONE listener per team, shared by every entry subscription AND by the practice extras: lib/flag-states.ts.
 
 async function loadFlagStates(teamId: string): Promise<ReadonlyMap<string, CsFlagState>> {
   try {
@@ -259,14 +233,17 @@ function toEntries(rows: readonly RawRow[], teamId: string, flags: ReadonlyMap<s
 function subscribeEntryQuery(teamId: string, q: Query, callback: (entries: ScoutEntry[], pendingWrites: number) => void, label: string): Unsubscribe {
   let rows: RawRow[] = [];
   const emit = () => callback(toEntries(rows, teamId, currentFlagStates(teamId)), rows.filter((r) => r.pending).length);
+  // A failed read is shown in the shell's banner (T-176) instead of only the console.
+  const reporter = readFailureReporter("Couldn't load scouting entries", `${COLLECTION} where teamId == ours (${label})`);
   const unsubscribeRows = onSnapshot(
     q,
     { includeMetadataChanges: true },
     (snap) => {
+      reporter.ok();
       rows = snap.docs.map(toRaw);
       emit();
     },
-    (err) => console.error(`${label} subscription failed:`, err)
+    (err) => reporter.fail(err)
   );
   const unsubscribeFlags = subscribeFlagStates(teamId, emit);
   return () => {
@@ -301,10 +278,21 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 function loadLegacyRows(teamId: string): Promise<RawRow[]> {
   const cached = fallbackCache.get(teamId);
   if (cached) return cached;
+  // The kept rows are remembered on this device for 6 hours (lib/legacy-cache.ts), so the two `in` queries below run once per 6 hours instead of on every page load.
+  const uid = auth.currentUser?.uid ?? null;
+  const persistKey = uid ? legacyCacheKey({ uid, program: DEFAULT_PROGRAM, teamId }) : null;
+  const remembered = persistKey ? readLegacy<RawRow[]>("entries", persistKey) : null;
+  if (remembered) {
+    const hit = Promise.resolve(remembered);
+    fallbackCache.set(teamId, hit);
+    return hit;
+  }
   const task = (async () => {
     const members = await getDocs(query(collection(db, "users"), where("teamId", "==", teamId)));
-    const uids = members.docs.map((d) => d.id);
-    const names = [...new Set(members.docs.map((d) => str(d.data().displayName).trim()).filter(Boolean))];
+    // The roster seam: members whose active team is another one still have legacy rows here. Nothing extra is read while the memberships switch is OFF.
+    const extras = (await loadRosterExtras(DEFAULT_PROGRAM, teamId)).members.filter((m) => !members.docs.some((d) => d.id === m.uid));
+    const uids = [...members.docs.map((d) => d.id), ...extras.map((m) => m.uid)];
+    const names = [...new Set([...members.docs.map((d) => str(d.data().displayName).trim()), ...extras.map((m) => m.name)].filter(Boolean))];
     const snaps = await Promise.all([
       ...chunk(uids, IN_LIMIT).map((ids) => getDocs(query(collection(db, COLLECTION), where("scoutId", "in", ids)))),
       ...chunk(names, IN_LIMIT).map((list) => getDocs(query(collection(db, COLLECTION), where("scoutName", "in", list)))),
@@ -315,7 +303,9 @@ function loadLegacyRows(teamId: string): Promise<RawRow[]> {
         if (str(d.data().teamId).trim() === "" && !byId.has(d.id)) byId.set(d.id, toRaw(d));
       }
     }
-    return [...byId.values()];
+    const kept = [...byId.values()];
+    if (persistKey) writeLegacy("entries", persistKey, kept.map((r) => ({ id: r.id, data: r.data, pending: false })));
+    return kept;
   })().catch((err) => {
     console.warn("legacy scouting rows fallback failed:", err);
     fallbackCache.delete(teamId);
@@ -323,6 +313,11 @@ function loadLegacyRows(teamId: string): Promise<RawRow[]> {
   });
   fallbackCache.set(teamId, task);
   return task;
+}
+
+/** Test hook: forget this page load's in-memory copy, as a reload does (the device copy is cleared by `clearLegacyCache`). */
+export function resetLegacyRowsMemoryForTests(): void {
+  fallbackCache.clear();
 }
 
 function mergeRows(primary: readonly RawRow[], extra: readonly RawRow[]): RawRow[] {
@@ -371,13 +366,24 @@ export function entryDocForSave(teamId: string, uid: string, input: SaveEntryInp
 
 /** `program` picks where the entry is written: the default program's `scouting` collection (below), or a namespaced program's own through its data port. */
 export async function saveEntry(teamId: string, uid: string, input: SaveEntryInput, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
+  // An account with no team only ever saves practice, into its own private path (no team id, no team collection).
+  const personalUid = personalScopeUid();
+  if (personalUid) {
+    if (input.source !== "practice") throw new Error("Only practice can be saved without a team.");
+    return savePersonalEntry(program, personalUid, input);
+  }
   // Session E: the team's submission switches, enforced here for every new entry (the one place; edits go through updateEntry and are never gated).
   // Practice Scouting (a practice or live-practice session) is never closed, in either program: it is harmless and always encouraged.
   if (input.source !== "practice" && input.source !== "live") assertSubmissionOpen(program, teamId, input.gate);
   const data = programData(program);
-  if (data) return data.scoutEntries.save(teamId, uid, input);
+  if (data) {
+    const id = await data.scoutEntries.save(teamId, uid, input);
+    if (id) noteEntryWrite(program, id); // a list served from the entries snapshot shows it at once (T-240 (b))
+    return;
+  }
   // Throws for a form CS cannot store: nothing is written.
-  await addDoc(collection(db, COLLECTION), entryDocForSave(teamId, uid, input));
+  const ref = await addDoc(collection(db, COLLECTION), entryDocForSave(teamId, uid, input));
+  noteEntryWrite(program, ref.id);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -444,8 +450,29 @@ export function subscribeEntries(teamId: string, eventCode: string, callback: (e
   );
 }
 
+/**
+ * T-272: how many of the team's entries for one event are saved on this device but not yet on the server (the shell's "N pending sync" chip). A pending write
+ * lives in the local cache (IndexedDB, so it survives a reload), so this listens to the CACHE ONLY: Firestore never asks the server and bills no read, and the
+ * read meter skips `fromCache` snapshots. Counts the same rows `subscribeEntries` counted (every source, not only event entries); nothing is converted.
+ */
+export function subscribePendingEntryCount(teamId: string, eventCode: string, callback: (pendingWrites: number) => void): Unsubscribe {
+  // A failed read is shown in the shell's banner (T-176), as the event listener it replaces did.
+  const reporter = readFailureReporter("Couldn't load scouting entries", `${COLLECTION} where teamId == ours (pending sync, this device)`);
+  return onSnapshot(
+    teamQuery(teamId, eventConstraint(eventCode)),
+    { source: "cache", includeMetadataChanges: true },
+    (snap) => {
+      reporter.ok();
+      callback(snap.docs.filter((d) => d.metadata.hasPendingWrites).length);
+    },
+    (err) => reporter.fail(err)
+  );
+}
+
 /** P4: every entry saved so far for one practice session (`practiceSessionId`), so Results can assemble both robots' entries. */
 export async function getEntriesForSession(teamId: string, sessionId: string, program: ProgramId = DEFAULT_PROGRAM): Promise<ScoutEntry[]> {
+  const personalUid = personalScopeUid();
+  if (personalUid) return personalEntriesForSession(program, personalUid, sessionId);
   const port = programData(program)?.practice;
   if (port) return port.entriesForSession(teamId, sessionId);
   const [snap, flags] = await Promise.all([getDocs(teamQuery(teamId, where("practiceSessionId", "==", sessionId))), loadFlagStates(teamId)]);
@@ -496,16 +523,20 @@ function subscribeTeamFeed(teamId: string, listener: (s: TeamSnapshot) => void):
       created.listeners.forEach((l) => l(created.snapshot));
     };
     let alive = true;
+    // A failed read is shown in the shell's banner (T-176), so an empty list is never mistaken for "no entries".
+    const reporter = readFailureReporter("Couldn't load the team's scouting entries", `${COLLECTION} where teamId == ours`);
     const unsubscribeRows = onSnapshot(
       teamQuery(teamId),
       (snap) => {
+        reporter.ok();
         primary = snap.docs.map(toRaw);
         primaryLoaded = true;
         emit();
       },
       (err) => {
-        console.error("team scouting subscription failed:", err);
-        primary = [];
+        reporter.fail(err);
+        // The daily quota running out must not blank a page that is already showing data: keep the last rows. Any other failure clears them, as before.
+        if (!isQuotaExceeded(err)) primary = [];
         primaryLoaded = true;
         emit();
       }
@@ -536,17 +567,174 @@ function subscribeTeamFeed(teamId: string, listener: (s: TeamSnapshot) => void):
   };
 }
 
+// ---- T-240 (b): the team's entries from the snapshot route ----
+
+// The fresh copies of the entries THIS device wrote since the snapshot was built, read once each and shared by every mounted list (lib/snapshot/entry-overlay.ts). The
+// default program keeps the raw row (its flag states are applied when the list is built, so a later flag change still shows); a program with a port keeps the entry.
+type TouchCopy = { raw: RawRow } | { entry: ScoutEntry } | null;
+const entryTouchCopies = new Map<string, TouchCopy>();
+const entryTouchReads = new Map<string, Promise<void>>();
+function readEntryTouchCopy(program: ProgramId, key: string, id: string): Promise<void> {
+  let read = entryTouchReads.get(key);
+  if (!read) {
+    const port = programData(program);
+    const load: Promise<TouchCopy> = port?.scoutEntries.getOne
+      ? port.scoutEntries.getOne(id).then((entry) => (entry ? { entry } : null))
+      : getDoc(doc(db, COLLECTION, id)).then((snap) => (snap.exists() ? { raw: { id: snap.id, data: snap.data() as CsRecord, pending: false } } : null));
+    read = load.then(
+      (copy) => void entryTouchCopies.set(key, copy),
+      (err) => console.warn("scouting entry read failed, keeping the snapshot's copy:", err instanceof Error ? err.message : err)
+    );
+    entryTouchReads.set(key, read);
+  }
+  return read;
+}
+
+/** Test hook. */
+export function resetEntryTouchCopiesForTests(): void {
+  entryTouchCopies.clear();
+  entryTouchReads.clear();
+  convertedMemo = null;
+}
+
+/** The snapshot's rows as raw rows: the stamped part, then the legacy part, each id once (the browser's own `mergeRows`). */
+function snapshotRawRows(rows: readonly SnapshotDoc[]): RawRow[] {
+  const seen = new Set<string>();
+  const out: RawRow[] = [];
+  for (const r of rows) {
+    if (seen.has(r.id)) continue;
+    seen.add(r.id);
+    out.push({ id: r.id, data: r.data as CsRecord, pending: false });
+  }
+  return out;
+}
+
+// Every mounted list of the same team converts the same snapshot once (a few thousand entries): the last conversion is remembered by its inputs.
+let convertedMemo: { rows: readonly SnapshotDoc[]; flags: ReadonlyMap<string, CsFlagState> | null; teamId: string; port: unknown; entries: ScoutEntry[] } | null = null;
+function convertSnapshot(rows: readonly SnapshotDoc[], teamId: string, port: ReturnType<typeof programData>, flags: ReadonlyMap<string, CsFlagState>): ScoutEntry[] {
+  const flagKey = port ? null : flags;
+  if (convertedMemo && convertedMemo.rows === rows && convertedMemo.flags === flagKey && convertedMemo.teamId === teamId && convertedMemo.port === port) return convertedMemo.entries;
+  const entries = port?.scoutEntries.snapshotRows ? port.scoutEntries.snapshotRows(rows) : toEntries(snapshotRawRows(rows), teamId, flags);
+  convertedMemo = { rows, flags: flagKey, teamId, port, entries };
+  return entries;
+}
+
+/**
+ * Where the team's entries come from. With the `entries` snapshot switch ON (and a team, outside personal mode, and a program that can convert the rows and read one entry)
+ * the list is the server's snapshot plus this device's own recent writes, and NO listener on the whole team collection runs; otherwise `direct` and the caller reads
+ * Firestore as it always did. Nothing is read while the switch is still unknown (`wait`). A snapshot that fails (not the quota: that keeps what is on screen) or answers
+ * for another team falls back to `direct`. The default program's flag states stay their own shared feed (lib/flag-states.ts, itself served by the `flags` snapshot).
+ */
+function useTeamEntriesSnapshot(teamId: string | null): { mode: "wait" | "snapshot" | "direct"; entries: ScoutEntry[]; loaded: boolean } {
+  const program = useProgram();
+  const port = useProgramData();
+  const decision = useSnapshotDecision("entries");
+  const key = `${program}|${teamId ?? ""}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [snap, setSnap] = useState<{ key: string; rows: SnapshotDoc[]; builtAt: number } | null>(null);
+  const [tick, setTick] = useState(0);
+  const [flagVersion, setFlagVersion] = useState(0);
+  const [copyVersion, setCopyVersion] = useState(0);
+  const capable = !!teamId && !personalScopeUid() && isFirebaseConfigured() && (!port || (port.scoutEntries.snapshotRows !== undefined && port.scoutEntries.getOne !== undefined));
+  const mode: "wait" | "snapshot" | "direct" = !capable ? "direct" : decision === "pending" ? "wait" : decision === "on" && failedKey !== key ? "snapshot" : "direct";
+
+  useEffect(() => {
+    if (mode !== "snapshot" || !teamId) return;
+    let alive = true;
+    const accept = (load: SnapshotLoad) => {
+      // The server answers for the caller's ACTIVE team; a different team than this list's (a switch not caught up yet) is not used.
+      if (load.teamId !== teamId) throw new SnapshotMismatch("The snapshot is for another team.");
+      if (alive) setSnap({ key, rows: load.rows as SnapshotDoc[], builtAt: load.builtAt });
+    };
+    loadSnapshot("entries", program, teamId).then(
+      (load) => {
+        try {
+          accept(load);
+        } catch {
+          if (alive) setFailedKey(key);
+        }
+      },
+      (err) => {
+        if (!alive) return;
+        if (isQuotaFailure(err)) setSnap((prev) => prev ?? { key, rows: [], builtAt: 0 });
+        else {
+          console.warn("entries snapshot failed, reading Firestore directly:", err instanceof Error ? err.message : err);
+          setFailedKey(key);
+        }
+      }
+    );
+    const off = onSnapshotRefreshed((dataset, refreshedProgram, load) => {
+      if (dataset !== "entries" || refreshedProgram !== program) return;
+      try {
+        accept(load);
+      } catch {
+        // another team's rows: ignore
+      }
+    });
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [mode, program, teamId, key]);
+
+  // The default program applies its flag states to the rows; they keep their own shared feed.
+  useEffect(() => {
+    if (mode !== "snapshot" || !teamId || port) return;
+    return subscribeFlagStates(teamId, () => setFlagVersion((n) => n + 1));
+  }, [mode, teamId, port]);
+
+  useEffect(() => subscribeEntryWrites(() => setTick((n) => n + 1)), []);
+
+  const current = mode === "snapshot" && snap !== null && snap.key === key ? snap : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pending = useMemo(() => (current ? pendingEntryTouches(program, current.builtAt) : []), [current, program, tick]);
+
+  useEffect(() => {
+    let alive = true;
+    for (const touch of pending) {
+      if (touch.deleted) continue;
+      const touchId = touchKey(program, touch);
+      if (entryTouchCopies.has(touchId)) continue;
+      void readEntryTouchCopy(program, touchId, touch.id).then(() => alive && setCopyVersion((n) => n + 1));
+    }
+    return () => {
+      alive = false;
+    };
+  }, [pending, program]);
+
+  const entries = useMemo(() => {
+    if (!current || !teamId) return [];
+    const flags = currentFlagStates(teamId);
+    const base = convertSnapshot(current.rows, teamId, port, flags);
+    const fetched = new Map<string, ScoutEntry | null>();
+    for (const touch of pending) {
+      const k = touchKey(program, touch);
+      if (!entryTouchCopies.has(k)) continue;
+      const copy = entryTouchCopies.get(k) ?? null;
+      fetched.set(k, copy === null ? null : "entry" in copy ? copy.entry : (toEntries([copy.raw], teamId, flags)[0] ?? null));
+    }
+    return applyWriteOverlay(base, pending, fetched, program, teamId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, pending, port, program, teamId, copyVersion, flagVersion]);
+
+  return { mode, entries, loaded: current !== null };
+}
+
 /**
  * P5: every entry for the whole team, every source/mode: what Scout Accuracy / My Scouting's stats engine needs. One shared
  * listener per team (the rows, the flag states and a one-shot legacy fallback) however many components call this.
+ * T-005: App Testing entries are left out unless `includeTest` (an admin's Analytics and the scout page, which then pick the event themselves).
  */
-export function useTeamScoutEntries(teamId: string | null) {
+export function useTeamScoutEntries(teamId: string | null, options: { includeTest?: boolean } = {}) {
+  const includeTest = options.includeTest === true;
   const data = useProgramData();
   const [state, setState] = useState<TeamSnapshot>({ entries: [], loaded: !isFirebaseConfigured() });
   // A namespaced program's failed read is shown by the page that uses it (the root program's feed keeps logging only).
   const [error, setError] = useState<FirestoreFailure | null>(null);
+  const served = useTeamEntriesSnapshot(teamId);
 
   useEffect(() => {
+    if (served.mode !== "direct") return; // served from the snapshot (or waiting to learn whether it is): no Firestore read here
     if (!teamId || !isFirebaseConfigured()) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setState({ entries: [], loaded: true });
@@ -562,16 +750,20 @@ export function useTeamScoutEntries(teamId: string | null) {
           setState({ entries, loaded: true });
         },
         (failure) => {
-          // already reported by the port
+          // already reported by the port. The daily quota keeps the entries already on screen; any other failure clears them, as before.
           setError(failure);
-          setState({ entries: [], loaded: true });
+          setState((prev) => (isQuotaExceeded(failure) ? { entries: prev.entries, loaded: true } : { entries: [], loaded: true }));
         }
       );
     }
     return subscribeTeamFeed(teamId, setState);
-  }, [teamId, data]);
+  }, [teamId, data, served.mode]);
 
-  return { entries: state.entries, loaded: state.loaded, error };
+  const source = served.mode === "snapshot" ? served.entries : served.mode === "wait" ? null : state.entries;
+  const entries = useMemo(() => (source === null ? [] : includeTest ? source : withoutTestEntries(source)), [includeTest, source]);
+  if (served.mode === "snapshot") return { entries, loaded: served.loaded, error: null as FirestoreFailure | null };
+  if (served.mode === "wait") return { entries, loaded: false, error: null as FirestoreFailure | null };
+  return { entries, loaded: state.loaded, error };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -591,7 +783,13 @@ export type UpdateEntryOptions = {
 export async function updateEntry(id: string, patch: Partial<ScoutEntry>, options: UpdateEntryOptions = {}, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
   // A namespaced program stores flags, accuracy and exclusion on the entry itself and writes through its own port.
   const data = programData(program);
-  if (data) return data.scoutEntries.update(id, patch);
+  if (data) {
+    await data.scoutEntries.update(id, patch);
+    noteEntryWrite(program, id);
+    return;
+  }
+  clearLegacyCache(); // this device just changed a row the remembered legacy copy may hold
+  noteEntryWrite(program, id);
   const ref = doc(db, COLLECTION, id);
   const flagRef = doc(db, FLAG_COLLECTION, flagStateDocId(id));
   const [snap, flagSnap] = await Promise.all([getDoc(ref), getDoc(flagRef).catch(() => null)]);
@@ -609,13 +807,23 @@ export async function updateEntry(id: string, patch: Partial<ScoutEntry>, option
 
   const teamId = str(existing.teamId).trim() || options.teamId || current.teamId;
   const flagPatch = entryFlagStatePatch(next, existing, flagState, { teamId, actorUid });
-  if (flagPatch) await setDoc(flagRef, stripUndefined(flagPatch), { merge: true });
+  if (flagPatch) {
+    // stamps updatedAt: entryFlagStatePatch (data/cs/scouting.ts) adds it to every patch (T-281)
+    await setDoc(flagRef, stripUndefined(flagPatch), { merge: true });
+    void refreshFlagStateDoc(teamId, flagRef.id); // a flag-state store served from the snapshot reads its own write back (T-240 (b))
+  }
 }
 
 export async function deleteEntry(id: string, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
   const data = programData(program);
-  if (data) return data.scoutEntries.delete(id);
+  if (data) {
+    await data.scoutEntries.delete(id);
+    noteEntryWrite(program, id, { deleted: true });
+    return;
+  }
+  clearLegacyCache();
   await deleteDoc(doc(db, COLLECTION, id));
+  noteEntryWrite(program, id, { deleted: true });
   // Best effort: a flag state with no entry is harmless (readers match flag states to entries by id).
   await deleteDoc(doc(db, FLAG_COLLECTION, flagStateDocId(id))).catch(() => {});
 }

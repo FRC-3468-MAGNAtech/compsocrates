@@ -26,7 +26,7 @@ vi.mock("@/lib/events/actions", () => ({ getEvent: (...a: unknown[]) => h.getEve
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ profile: null, user: null }) }));
 vi.mock("@/lib/program/data", () => ({ useProgramData: () => null }));
 
-import { importLibraryEvent } from "@/lib/match-library";
+import { importLibraryEvent, setLibraryMatchVideo } from "@/lib/match-library";
 
 const NOW = "2026-03-01T12:00:00.000Z";
 const played = (n: number, over: Record<string, unknown> = {}) => ({ matchNumber: n, redTeams: [254, 1114, 2056], blueTeams: [1678, 971, 118], redScore: 90, blueScore: 70, redPenaltyPoints: 4, bluePenaltyPoints: null, ...over });
@@ -67,12 +67,18 @@ describe("FRC import (importLibraryEvent)", () => {
         blue: { teams: [1678, 971, 118], score: 70, penaltyPoints: 0, difficulty: expect.any(String) },
       },
       scoresUpdatedAt: NOW,
+      updatedAt: NOW, // T-278: the library snapshot's change-check
       origin: "api",
       video: null,
       importedAt: NOW,
       published: true,
     });
     expect(matches[1].data).toMatchObject({ matchType: "Playoff", matchNumber: 1 });
+  });
+
+  it("T-278: setting a match's video stamps updatedAt with it", async () => {
+    await setLibraryMatchVideo("USWABON_Q1", { youtubeUrl: "u", startSec: 3, endSec: null } as never);
+    expect(h.updates).toEqual([{ path: "libraryMatches/USWABON_Q1", data: { video: { youtubeUrl: "u", startSec: 3, endSec: null }, updatedAt: NOW } }]);
   });
 
   it("running it twice rewrites the same ids (no duplicates) and keeps an admin's published choice, video and first-import time", async () => {

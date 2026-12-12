@@ -1,6 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo } from "react";
+import { currentFlagStates } from "@/lib/flag-states";
+import { rescoutChecks, withRescoutFlags } from "@/lib/analytics/rescout-checks";
+import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
+import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
 import { useActiveEvents } from "@/lib/active-event";
 import { useAuth } from "@/lib/auth";
 import { orderPrimaryFirst } from "@/lib/active-events";
@@ -10,6 +14,7 @@ import { isInScope, joinEntries, selectAnalyticsEntries, type AnalyticsEntry, ty
 import { useAnalyticsFilters } from "@/lib/analytics/filter-context";
 import { resolveSingleEventCode, sameEventCode, type AnalyticsFilters } from "@/lib/analytics/filters";
 import { normalizeEventKey } from "@/config/event";
+import { appTestingEvent, isAppTestingCode, isTestEntry } from "@/lib/events/app-testing";
 import { buildAllTeamStats, type TeamStats } from "@/lib/analytics/team-stats";
 import { useTeamNames } from "@/lib/analytics/use-event-data";
 import { getEvents } from "@/lib/events/actions";
@@ -104,7 +109,20 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
   const otherGames = programConfig.event.otherGames;
   const upcomingGames = useMemo(() => upcomingGamesOf(otherGames), [otherGames]);
 
-  const { entries: allEntries, loaded: entriesLoaded } = useTeamScoutEntries(teamId);
+  // T-005: an admin also gets the team's App Testing entries; `isInScope` keeps them out of every selection unless App Testing is the chosen event.
+  const isAdmin = profile?.isAdmin ?? false;
+  const { entries: feedEntries, loaded: entriesLoaded } = useTeamScoutEntries(teamId, { includeTest: isAdmin });
+  // T-099: a re-scout whose similarity check failed flags the live entries of its alliance (derived, nothing stored) and leaves them out of stats until a re-scout passes or an
+  // admin dismisses the flag. Only a program that has Accuracy Verification reads the team's re-scouts (one query, remembered for a few minutes; no listener).
+  const rescoutsOffered = !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
+  const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
+  const allEntries = useMemo(() => {
+    if (teamRescouts.length === 0) return feedEntries;
+    const checks = rescoutChecks(teamRescouts, feedEntries, programConfig.event.allianceSize);
+    const states = teamId ? currentFlagStates(teamId) : new Map();
+    const dismissed = new Set(feedEntries.filter((e) => states.get(e.id)?.dismissed === true).map((e) => e.id));
+    return withRescoutFlags(feedEntries, checks, dismissed);
+  }, [feedEntries, teamRescouts, teamId, programConfig.event.allianceSize]);
   const { sessions, loaded: sessionsLoaded } = useAllTeamPracticeSessions(filters.practice && practiceConnected ? teamId : null);
   const { matches: libraryMatches } = useAllLibraryMatches(libraryConnected);
 
@@ -213,18 +231,24 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
       const option = options.get(normalizeEventKey(e.eventCode));
       if (option) option.count += 1;
     }
+    // T-005: an admin can always pick App Testing (counted from the team's test entries of this game); nobody else is offered it.
+    if (isAdmin && !filters.practice) {
+      const testEntries = allEntries.filter((e) => isTestEntry(e) && e.source === "event" && (gameFormIds.has(e.formId) || e.formId === filters.gameId));
+      options.set(normalizeEventKey(appTestingEvent(gameSeason).code), { code: appTestingEvent(gameSeason).code, name: nameOf(appTestingEvent(gameSeason).code), event: null, season: gameSeason, active: false, count: testEntries.length, noGameConfig: false, archived: false });
+    }
     // Whatever was picked by hand is always an option, so the select can show it checked (a code the lists above do not know included).
     if (filters.events.kind === "custom") for (const code of filters.events.codes) add(code, nameOf(code), false, eventDirectory.get(code) ? unclaimed(eventDirectory.get(code)!.season) : false);
 
     return [...options.values()].sort(
       (a, b) =>
+        Number(isAppTestingCode(a.code)) - Number(isAppTestingCode(b.code)) ||
         Number(!!a.noGameConfig) - Number(!!b.noGameConfig) ||
         Number(b.active) - Number(a.active) ||
         (a.active && b.active ? activeEventCodes.indexOf(a.code) - activeEventCodes.indexOf(b.code) : 0) ||
         b.count - a.count ||
         a.name.localeCompare(b.name)
     );
-  }, [allEntries, filters, libraryMatches, activeEvents, activeEventCodes, eventDirectory, gameFormIds, eventNameOf, gameSeason, archivedSet, seasonOfEvent, unclaimed]);
+  }, [isAdmin, allEntries, filters, libraryMatches, activeEvents, activeEventCodes, eventDirectory, gameFormIds, eventNameOf, gameSeason, archivedSet, seasonOfEvent, unclaimed]);
 
   // Names for every event that has data in scope (not just the ones passing the accuracy filter), so they don't flicker as the threshold changes.
   const nameRequests = useMemo(() => {

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { ftcDocToPickList, ftcPickListDoc, ftcPickListId } from "@/data/ftc/pick-list";
@@ -92,7 +92,8 @@ beforeAll(async () => {
     await setDoc(doc(db, P("forms"), `${T1}_biobuzz`, "versions", "2"), { teamId: T1, formId: "biobuzz", version: 2, form: { id: "biobuzz", name: "BIOBUZZ" }, createdBy: "ftc-lead-1" });
     await setDoc(doc(db, P("teams"), T1, "settings", "pageAccess"), { pageRoles: {} });
   });
-});
+  // The seed is large and the default 20 s hook timeout is too short on some machines (unrelated to the rules): this file alone gets 90 s.
+}, 90_000);
 
 afterAll(async () => {
   await testEnv?.cleanup();
@@ -548,6 +549,16 @@ describe("your own profile", () => {
     await assertFails(updateDoc(doc(as(SCOUT), P("users"), PIT), { name: "Not Pia" }));
   });
 
+  it("T-006 step 3: custom themes (at most 5) and a font id are the member's own to write; an oversized list or font id is refused", async () => {
+    const db = as(PIT);
+    const theme = (i: number) => ({ id: `custom-aaaaaaa${i}`, name: `T${i}`, shape: "linear", angle: 90, dark: ["#ff7a18", "#af002d"], light: ["#ffb347", "#845ec2"] });
+    await assertSucceeds(updateDoc(doc(db, P("users"), PIT), ftcProfilePatch({ themeId: "custom-aaaaaaa0", customThemes: [0, 1, 2, 3, 4].map(theme) as never, fontId: "atkinson" })));
+    await assertFails(updateDoc(doc(db, P("users"), PIT), { customThemes: [0, 1, 2, 3, 4, 5].map(theme) }));
+    await assertFails(updateDoc(doc(db, P("users"), PIT), { customThemes: "not a list" }));
+    await assertFails(updateDoc(doc(db, P("users"), PIT), { fontId: "x".repeat(25) }));
+    await assertFails(updateDoc(doc(as(SCOUT), P("users"), PIT), { customThemes: [theme(0)] }));
+  });
+
   it("saving the profile page writes the profile doc and mirrors the avatar in one batch; nobody writes another member's profile", async () => {
     const db = as(PIT);
     const batch = writeBatch(db);
@@ -635,8 +646,6 @@ describe("credits", () => {
 
 describe("starting or joining a team (enrollment)", () => {
   const NEWBIE = "ftc-newbie-1";
-  // Beta release: starting a team needs the owner's switch ON. Every test below that is not about the switch runs with it on.
-  beforeEach(() => setCreationSwitch(true));
   const newTeam = (uid: string, code: string, over: Partial<{ teamNumber: number; teamName: string }> = {}) =>
     ftcNewTeamDocs(code, { uid, email: `${uid}@example.org`, name: "Sam", teamNumber: 4242, teamName: "Robo Owls", location: "Austin", ...over }, serverTimestamp());
   const createBatch = (uid: string, code: string, mutate?: (docs: ReturnType<typeof newTeam>) => void) => {
@@ -648,125 +657,60 @@ describe("starting or joining a team (enrollment)", () => {
     batch.set(doc(db, P("users"), uid), docs.user);
     return batch.commit();
   };
-
-  it("a signed-in user creates a team and their own profile as its admin and owner", async () => {
-    await assertSucceeds(createBatch(NEWBIE, "NEWTEAM2"));
-    const db = as(NEWBIE);
-    const profile = await assertSucceeds(getDoc(doc(db, P("users"), NEWBIE)));
-    expect(profile.data()).toMatchObject({ teamId: "NEWTEAM2", isAdmin: true, isOwner: true });
-    const team = await assertSucceeds(getDoc(doc(db, P("teams"), "NEWTEAM2")));
-    expect(team.data()).toMatchObject({ ownerUid: NEWBIE, joinCode: "NEWTEAM2", number: 4242 });
-  });
-
-  it("refuses a profile on an existing team, so nobody can make themselves admin of someone else's team", async () => {
-    const db = as("ftc-intruder-1");
-    const docs = newTeam("ftc-intruder-1", T1);
-    await assertFails(setDoc(doc(db, P("users"), "ftc-intruder-1"), docs.user));
-    // even in one batch with an overwrite of the team doc (an update, owned by someone else)
-    const batch = writeBatch(db);
-    batch.set(doc(db, P("teams"), T1), docs.team);
-    batch.set(doc(db, P("users"), "ftc-intruder-1"), docs.user);
-    await assertFails(batch.commit());
-  });
-
-  it("refuses a team that names someone else as owner, a team without the caller's profile, and a profile for someone else", async () => {
-    await assertFails(createBatch("ftc-c1", "OWNERCHK", (d) => { d.team.ownerUid = "someone-else"; }));
-    const db = as("ftc-c2");
-    await assertFails(setDoc(doc(db, P("teams"), "LONETEAM"), newTeam("ftc-c2", "LONETEAM").team));
-    await assertFails(createBatch("ftc-c3", "FORGEDAD", (d) => { d.user.isOwner = false; d.user.isAdmin = false; d.user.primaryRole = "not-a-role"; }));
-    const db4 = as("ftc-c4");
-    const docs = newTeam("ftc-c4", "OTHERUSR");
-    const batch = writeBatch(db4);
-    batch.set(doc(db4, P("teams"), "OTHERUSR"), docs.team);
-    batch.set(doc(db4, P("users"), "ftc-victim"), { ...docs.user });
-    await assertFails(batch.commit());
-  });
-
-  it("refuses a team id that is not a random join code (a team number, a short or lower-case id) or that differs from joinCode", async () => {
-    await assertFails(createBatch("ftc-d1", "4242"));
-    await assertFails(createBatch("ftc-d2", "abcd2345"));
-    await assertFails(createBatch("ftc-d3", "ABCD234"));
-    await assertFails(createBatch("ftc-d4", "ABCD2346", (d) => { d.team.joinCode = "ZZZZ9999"; }));
-  });
-
-  it("refuses extra fields and bad shapes in the team and the profile", async () => {
-    await assertFails(createBatch("ftc-e1", "EXTRAFLD", (d) => { d.team.accountName = "x"; d.team.platformFlag = true; }));
-    await assertFails(createBatch("ftc-e2", "EXTRAUSR", (d) => { d.user.isPlatformOwner = true; }));
-    await assertFails(createBatch("ftc-e3", "TWOTEAMS", (d) => { d.team.fieldTeams = [...(d.team.fieldTeams as unknown[]), { id: "ft-1", number: 1, name: "" }]; d.team.fieldTeamIdList = ["ft-4242", "ft-1"]; }));
-    await assertFails(createBatch("ftc-e4", "NOMEMBER", (d) => { d.user.fieldTeamIds = ["ft-1"]; }));
-  });
-
-  it("a person who already has a profile cannot start another team through this path", async () => {
-    await assertFails(createBatch(SCOUT, "SECONDTM"));
-  });
-
-  it("gains nothing at the root collections: an FTC member cannot change another account's root team or user documents", async () => {
-    // The root rules are CS's own and stay as they are (CS-OPEN: any signed-in user may create a root user or team document, see docs/SECURITY-NOTES.md).
-    // What matters here is that enrolling in this program grants no write to somebody else's root documents, and that the enrollment writes only touch programs/ftc.
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(doc(ctx.firestore(), "teams", "ROOTTEAM"), { teamName: "Root Team", teamNumber: "1" });
-      await setDoc(doc(ctx.firestore(), "users", "root-victim"), { name: "Victim", teamId: "ROOTTEAM", role: "scout" });
+  const nothingWritten = async (uid: string, code: string) =>
+    testEnv.withSecurityRulesDisabled(async (ctx) => {
+      expect((await getDoc(doc(ctx.firestore(), P("teams"), code))).exists()).toBe(false);
+      expect((await getDoc(doc(ctx.firestore(), P("users"), uid))).exists()).toBe(false);
     });
-    const db = as(NEWBIE);
-    await assertFails(updateDoc(doc(db, "teams", "ROOTTEAM"), { teamName: "Hijacked" }));
-    await assertFails(updateDoc(doc(db, "users", "root-victim"), { role: "admin" }));
-    await assertFails(deleteDoc(doc(db, "teams", "ROOTTEAM")));
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      expect((await getDoc(doc(ctx.firestore(), "users", NEWBIE))).exists()).toBe(false);
-      expect((await getDoc(doc(ctx.firestore(), "teams", "NEWTEAM2"))).exists()).toBe(false);
-    });
-  });
 
-  describe("the team creation switch (appSettings/global.teamCreationEnabled)", () => {
-    it("is denied when the document is missing, when the field is missing, when false, and for any value but true", async () => {
-      for (const [i, value] of (["no-document", "no-field", false, "true", 1] as const).entries()) {
+  describe("CLOSED (memberships build 3): no client can start a team or write an owner's profile, whatever the switch says", () => {
+    it("the batch the old Create tab sent is refused, with the switch on, off, missing or any other value; neither half is written", async () => {
+      for (const [i, value] of ([true, false, "no-document", "no-field", "true", 1] as const).entries()) {
         await setCreationSwitch(value);
-        await assertFails(createBatch(`ftc-sw-a${i}`, `KKKKKKA${i + 2}`));
-        // nothing was written: neither half of the batch exists
-        await testEnv.withSecurityRulesDisabled(async (ctx) => {
-          expect((await getDoc(doc(ctx.firestore(), P("teams"), `KKKKKKA${i + 2}`))).exists()).toBe(false);
-          expect((await getDoc(doc(ctx.firestore(), P("users"), `ftc-sw-a${i}`))).exists()).toBe(false);
-        });
+        await assertFails(createBatch(`ftc-closed-a${i}`, `KKKKKKA${i + 2}`));
+        await nothingWritten(`ftc-closed-a${i}`, `KKKKKKA${i + 2}`);
       }
     });
 
-    it("is allowed only when it is exactly true, for a signed-in account with no profile", async () => {
+    it("each half on its own is refused too (the team cannot be written alone, the owner's profile cannot ride alone), with the switch on", async () => {
       await setCreationSwitch(true);
-      await assertSucceeds(createBatch("ftc-sw-b1", "KKKKKKB2"));
+      const db = as("ftc-closed-b1");
+      const docs = newTeam("ftc-closed-b1", "KKKKKKB2");
+      await assertFails(setDoc(doc(db, P("teams"), "KKKKKKB2"), docs.team));
+      await assertFails(setDoc(doc(db, P("users"), "ftc-closed-b1"), docs.user));
     });
 
-    it("also refuses each half of the batch on its own when the switch is off (the profile cannot ride alone, the team cannot be written alone)", async () => {
-      await setCreationSwitch(false);
-      const db = as("ftc-sw-c1");
-      const docs = newTeam("ftc-sw-c1", "KKKKKKC2");
-      await assertFails(setDoc(doc(db, P("teams"), "KKKKKKC2"), docs.team));
-      await assertFails(setDoc(doc(db, P("users"), "ftc-sw-c1"), docs.user));
-    });
-
-    it("a signed-out visitor is refused whatever the switch says", async () => {
+    it("a person who already has a profile, and a signed-out visitor, are refused as well", async () => {
       await setCreationSwitch(true);
+      await assertFails(createBatch(SCOUT, "KKKKKKC2"));
       const db = testEnv.unauthenticatedContext().firestore();
-      const docs = newTeam("ftc-sw-d1", "KKKKKKD2");
+      const docs = newTeam("ftc-closed-c1", "KKKKKKC3");
       const batch = writeBatch(db);
-      batch.set(doc(db, P("teams"), "KKKKKKD2"), docs.team);
-      batch.set(doc(db, P("users"), "ftc-sw-d1"), docs.user);
+      batch.set(doc(db, P("teams"), "KKKKKKC3"), docs.team);
+      batch.set(doc(db, P("users"), "ftc-closed-c1"), docs.user);
       await assertFails(batch.commit());
     });
 
-    it("existing members are unaffected with the switch off: they read their team and profile and edit their own profile", async () => {
-      await setCreationSwitch(false);
+    it("refuses a profile on an existing team, so nobody can make themselves admin of someone else's team", async () => {
+      await setCreationSwitch(true);
+      const db = as("ftc-intruder-1");
+      const docs = newTeam("ftc-intruder-1", T1);
+      await assertFails(setDoc(doc(db, P("users"), "ftc-intruder-1"), docs.user));
+      const batch = writeBatch(db);
+      batch.set(doc(db, P("teams"), T1), docs.team);
+      batch.set(doc(db, P("users"), "ftc-intruder-1"), docs.user);
+      await assertFails(batch.commit());
+    });
+
+    it("existing members are unaffected: they read their team and profile and edit their own profile and, as admin, the team's settings", async () => {
+      await setCreationSwitch(true);
       await assertSucceeds(getDoc(doc(as(SCOUT), P("teams"), T1)));
       await assertSucceeds(getDoc(doc(as(SCOUT), P("users"), SCOUT)));
       await assertSucceeds(updateDoc(doc(as(SCOUT), P("users"), SCOUT), { name: "Ada L" }));
       await assertSucceeds(updateDoc(doc(as(ADMIN), P("teams"), T1), ftcActiveEventsFields({ events: [], primaryCode: null })));
     });
 
-    it("a person with a profile still cannot start another team with the switch on", async () => {
-      await setCreationSwitch(true);
-      await assertFails(createBatch(SCOUT, "KKKKKKE2"));
-    });
-
-    it("the join request path is unaffected whatever the switch says", async () => {
+    it("the join request self-create is unaffected whatever the switch says (it stays open)", async () => {
       for (const value of ["no-document", false, true] as const) {
         await setCreationSwitch(value);
         const uid = `ftc-sw-j-${String(value)}`;
@@ -776,10 +720,22 @@ describe("starting or joining a team (enrollment)", () => {
       }
     });
 
-    it("the root (FRC) rules do not read the switch: they are unchanged (CS-OPEN, a signed-in user may still create a root team document)", async () => {
+    it("the root (FRC) rules are unchanged: they do not read the switch, and a signed-in user may still create a root team document (live CS needs it)", async () => {
       await setCreationSwitch(false);
       await assertSucceeds(setDoc(doc(as("ftc-sw-root-1"), "teams", "ROOTSWITCH"), { teamName: "Root", teamNumber: "1" }));
     });
+  });
+
+  it("gains nothing at the root collections: an FTC member cannot change another account's root team or user documents", async () => {
+    // The root rules are CS's own and stay as they are (CS-OPEN: any signed-in user may create a root user or team document, see docs/SECURITY-NOTES.md).
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "teams", "ROOTTEAM"), { teamName: "Root Team", teamNumber: "1" });
+      await setDoc(doc(ctx.firestore(), "users", "root-victim"), { name: "Victim", teamId: "ROOTTEAM", role: "scout" });
+    });
+    const db = as(NEWBIE);
+    await assertFails(updateDoc(doc(db, "teams", "ROOTTEAM"), { teamName: "Hijacked" }));
+    await assertFails(updateDoc(doc(db, "users", "root-victim"), { role: "admin" }));
+    await assertFails(deleteDoc(doc(db, "teams", "ROOTTEAM")));
   });
 
   it("sends a join request for an existing team, as yourself, pending", async () => {
@@ -1662,5 +1618,232 @@ describe("FTC live practice presence and lobbies (Batch 6): the replacement quer
       await assertFails(getDoc(doc(as(SCOUT), S("lobbies"), "LB-B6OTHER", "players", OTHER)));
       await assertFails(getDocs(query(players(SCOUT, "LB-B6OTHER"), where("teamId", "==", T2))));
     });
+  });
+});
+
+// =====================================================================================================================
+// Memberships (build 1, additive): programs/ftc/memberships/{teamId}_{uid}. No client write; reads by own uid, active teammates, a VERIFIED active admin (past roster), the platform owner.
+// =====================================================================================================================
+describe("programs/ftc/memberships/{teamId}_{uid} (additive, server-written)", () => {
+  const MP = (name: string) => programPath("ftc", name);
+  const ADMIN_T2 = "ftc-admin-b3"; // an FTC admin of team 2 (seeded by the practice describe above)
+  const LEAD = "ftc-lead-1"; // a member of team 1 that other tests seed
+  const PAST_T1 = "ftc-past-1";
+  const PAST_T2 = "ftc-past-2";
+  const NO_PROFILE = "ftc-noprofile-1"; // signed in, no profile in this program
+  const m = (teamId: string, uid: string, over: Record<string, unknown> = {}) => ({
+    uid,
+    teamId,
+    role: "match-scout",
+    roles: null,
+    secondaryRoles: [],
+    isAdmin: false,
+    isOwner: false,
+    fieldTeamIds: ["ft-1"],
+    name: uid,
+    status: "active",
+    origin: "pointer",
+    joinedAt: 1,
+    leftAt: null,
+    endedBy: null,
+    updatedAt: 1,
+    ...over,
+  });
+  const ids = (snap: { docs: { id: string }[] }) => snap.docs.map((d) => d.id).sort();
+  const col = (db: ReturnType<typeof as>) => collection(db, MP("memberships"));
+  const active = (db: ReturnType<typeof as>, team: string) => getDocs(query(col(db), where("teamId", "==", team), where("status", "==", "active")));
+  const past = (db: ReturnType<typeof as>, team: string) => getDocs(query(col(db), where("teamId", "==", team), where("status", "==", "past")));
+  const mine = (db: ReturnType<typeof as>, uid: string) => getDocs(query(col(db), where("uid", "==", uid)));
+  const owner = () => testEnv.authenticatedContext("ftc-platform-owner", { platformOwner: true }).firestore();
+  const anon = () => testEnv.unauthenticatedContext().firestore();
+
+  beforeAll(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const put = (x: ReturnType<typeof m>) => setDoc(doc(db, MP("memberships"), `${x.teamId}_${x.uid}`), x);
+      await put(m(T1, SCOUT));
+      await put(m(T1, LEAD, { isAdmin: true, origin: "pointer" })); // an admin by pointer only
+      await put(m(T1, ADMIN, { isAdmin: true, origin: "verified" })); // a verified admin of team 1
+      await put(m(T1, PIT));
+      await put(m(T1, PAST_T1, { status: "past", leftAt: 5, endedBy: "self" }));
+      await put(m(T2, OTHER));
+      await put(m(T2, ADMIN_T2, { isAdmin: true, origin: "verified" }));
+      await put(m(T2, PAST_T2, { status: "past", leftAt: 6, endedBy: "admin" }));
+      await put(m(T2, SCOUT, { status: "past", leftAt: 7, endedBy: "self" })); // the team-1 scout once belonged to team 2
+      // a verified admin who has LEFT team 1, and a verified member (not an admin) of team 1: neither opens the past roster
+      await put(m(T1, "ftc-ended-admin", { isAdmin: true, origin: "verified", status: "past", leftAt: 8 }));
+      await put(m(T1, "ftc-verified-member", { isAdmin: false, origin: "verified" }));
+      // the stored uid is not the id's uid: cannot prove admin
+      await setDoc(doc(db, MP("memberships"), `${T1}_ftc-id-spoof`), m(T1, ADMIN, { isAdmin: true, origin: "verified" }));
+    });
+  });
+
+  describe("no client write at all", () => {
+    it("a user cannot create a membership: their own, in a team they are not on, or anyone's", async () => {
+      await assertFails(setDoc(doc(as(SCOUT), MP("memberships"), `${T1}_new-1`), m(T1, SCOUT)));
+      await assertFails(setDoc(doc(as(SCOUT), MP("memberships"), `${T2}_${SCOUT}x`), m(T2, SCOUT)));
+      await assertFails(setDoc(doc(as(NO_PROFILE), MP("memberships"), `${T1}_${NO_PROFILE}`), m(T1, NO_PROFILE, { isAdmin: true, origin: "verified" })));
+      await assertFails(addDoc(col(as(SCOUT)), m(T1, SCOUT)));
+    });
+    it("a user cannot change a role, the admin flag, the field teams, the origin or the status, or delete a membership", async () => {
+      const own = doc(as(SCOUT), MP("memberships"), `${T1}_${SCOUT}`);
+      await assertFails(updateDoc(own, { role: "lead-scout" }));
+      await assertFails(updateDoc(own, { isAdmin: true }));
+      await assertFails(updateDoc(own, { fieldTeamIds: ["ft-1", "ft-2"] }));
+      await assertFails(updateDoc(own, { origin: "verified" }));
+      await assertFails(updateDoc(doc(as(SCOUT), MP("memberships"), `${T2}_${SCOUT}`), { status: "active" }));
+      await assertFails(deleteDoc(own));
+    });
+    it("not even a team admin, a verified admin or the platform owner can write", async () => {
+      await assertFails(updateDoc(doc(as(ADMIN), MP("memberships"), `${T1}_${SCOUT}`), { role: "lead-scout" }));
+      await assertFails(setDoc(doc(as(ADMIN), MP("memberships"), `${T1}_new-2`), m(T1, "new-2")));
+      await assertFails(deleteDoc(doc(as(ADMIN), MP("memberships"), `${T1}_${SCOUT}`)));
+      await assertFails(updateDoc(doc(owner(), MP("memberships"), `${T1}_${SCOUT}`), { role: "x" }));
+    });
+    it("the pointer, the roles and the admin flags on the user document stay locked against self-writes (the FTC pointer cannot be forged)", async () => {
+      await assertFails(updateDoc(doc(as(SCOUT), MP("users"), SCOUT), { teamId: T2 }));
+      await assertFails(updateDoc(doc(as(SCOUT), MP("users"), SCOUT), { isAdmin: true }));
+      await assertFails(updateDoc(doc(as(SCOUT), MP("users"), SCOUT), { primaryRole: "team-coach" }));
+    });
+  });
+
+  describe("reads", () => {
+    it("a member reads their own memberships (the `uid ==` query), active and past", async () => {
+      expect(ids(await assertSucceeds(mine(as(SCOUT), SCOUT)))).toEqual([`${T1}_${SCOUT}`, `${T2}_${SCOUT}`]);
+      await assertSucceeds(getDoc(doc(as(SCOUT), MP("memberships"), `${T2}_${SCOUT}`)));
+    });
+    it("a person with NO profile in this program can still read their own memberships, and none of anyone else's", async () => {
+      expect(ids(await assertSucceeds(mine(as(NO_PROFILE), NO_PROFILE)))).toEqual([]);
+      await assertFails(mine(as(NO_PROFILE), SCOUT));
+    });
+    it("no one can query somebody else's memberships by uid", async () => {
+      await assertFails(mine(as(SCOUT), LEAD));
+      await assertFails(mine(as(ADMIN), SCOUT));
+    });
+    it("a teammate reads the ACTIVE roster of their own team and not another team's", async () => {
+      expect(ids(await assertSucceeds(active(as(SCOUT), T1)))).toEqual([`${T1}_${ADMIN}`, `${T1}_ftc-id-spoof`, `${T1}_${LEAD}`, `${T1}_${PIT}`, `${T1}_${SCOUT}`, `${T1}_ftc-verified-member`]);
+      await assertFails(active(as(SCOUT), T2));
+      await assertFails(active(as(OTHER), T1));
+      await assertFails(getDoc(doc(as(SCOUT), MP("memberships"), `${T2}_${OTHER}`)));
+      await assertSucceeds(getDoc(doc(as(SCOUT), MP("memberships"), `${T1}_${PIT}`)));
+    });
+    it("a person with no profile reads no team's roster", async () => {
+      await assertFails(active(as(NO_PROFILE), T1));
+      await assertFails(past(as(NO_PROFILE), T1));
+    });
+    it("signed out cannot read anything", async () => {
+      await assertFails(active(anon(), T1));
+      await assertFails(getDoc(doc(anon(), MP("memberships"), `${T1}_${SCOUT}`)));
+    });
+    it("the platform owner reads active and past rosters of any team", async () => {
+      expect(ids(await assertSucceeds(past(owner(), T2)))).toEqual([`${T2}_${PAST_T2}`, `${T2}_${SCOUT}`]);
+      await assertSucceeds(active(owner(), T1));
+    });
+    it("an FRC (root) account is not on any FTC team: it reads no FTC roster", async () => {
+      await assertFails(active(as("a-root-only-account"), T1));
+    });
+  });
+
+  describe("the past roster (`teamId ==` + `status == past`)", () => {
+    it("a non-admin member cannot read it", async () => {
+      await assertFails(past(as(SCOUT), T1));
+      await assertFails(past(as(PIT), T1));
+    });
+    it("an admin whose membership is only pointer-origin cannot read it (nor can an admin by user document alone)", async () => {
+      await assertFails(past(as(LEAD), T1)); // isAdmin on a pointer-origin membership
+      await assertFails(past(as(ADMIN_T2), T1)); // isAdmin on the user document, another team
+    });
+    it("a verified ACTIVE admin of the team can read it, and only the past rows", async () => {
+      expect(ids(await assertSucceeds(past(as(ADMIN), T1)))).toEqual([`${T1}_ftc-ended-admin`, `${T1}_${PAST_T1}`]);
+      expect(ids(await assertSucceeds(past(as(ADMIN_T2), T2)))).toEqual([`${T2}_${PAST_T2}`, `${T2}_${SCOUT}`]);
+    });
+    it("an admin of team A cannot read team B's past members", async () => {
+      await assertFails(past(as(ADMIN), T2));
+      await assertFails(past(as(ADMIN_T2), T1));
+    });
+    it("a user who never belonged, or who left, cannot read the team's past roster", async () => {
+      await assertFails(past(as(NO_PROFILE), T2));
+      await assertFails(past(as(SCOUT), T2)); // the team-1 scout left team 2
+      await assertFails(past(as("ftc-ended-admin"), T1)); // a verified admin whose membership ended
+      await assertFails(past(as("ftc-verified-member"), T1)); // verified but not an admin
+    });
+    it("the admin test compares the stored uid, not the document id", async () => {
+      await assertFails(past(as("ftc-id-spoof"), T1));
+    });
+  });
+});
+
+// =====================================================================================================================
+// Memberships build 2: a person who left their only team keeps their profile with `teamId: ""`. The pointer comparisons are tightened so that "" matches nothing,
+// and the team's "joiners may choose their role" switch must be a boolean when present.
+// =====================================================================================================================
+describe('an FTC account with teamId "" (left its only team), and the role-choice switch', () => {
+  const LEFT = "ftc-left-1";
+  const S = (name: string) => programPath("ftc", name);
+  const ids = (snap: { docs: { id: string }[] }) => snap.docs.map((d) => d.id).sort();
+  const malformed = (extra: Record<string, unknown> = {}) => ({
+    teamId: "", uid: "someone", kind: "solo", status: "in-progress", scoutName: "x", seasonId: "biobuzz", mode: "trial", difficulty: null, libraryMatchId: "EVX_Q1", eventCode: "EVX", alliance: "red",
+    robots: [1, 2], completedRobots: [], entryIds: [], accuracy: null, scoutedTotal: null, penaltyPoints: null, officialScore: null, platform: "pc", flags: [], excluded: false,
+    lobbyId: null, pairId: null, startedAt: "2026-02-01T10:00:00.000Z", finishedAt: null, ...extra,
+  });
+
+  beforeAll(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, P("users"), LEFT), { name: "Left", teamId: "", primaryRole: "match-scout", secondaryRoles: [], isAdmin: false, isOwner: false, themeId: "midnight" });
+      // documents whose team id is empty or whose id starts with "_": what an empty pointer would match if "" compared equal to ""
+      await setDoc(doc(db, S("practiceSessions"), "PS-EMPTY-TEAM"), malformed());
+      await setDoc(doc(db, S("scoutEntries"), "entry-empty-team"), { teamId: "", uid: "someone", source: "event", eventCode: "EVX", matchType: "Qualification", matchNumber: 1, teamNumber: 1, formId: "biobuzz", formVersion: 1, values: {}, score: { auto: 0, teleop: 0, endgame: 0, total: 0 } });
+      await setDoc(doc(db, S("forms"), "_orphan"), { teamId: "", formId: "x", name: "X", origin: "custom", publishedVersion: 1, draft: null, active: true, archived: false, createdBy: "someone" });
+      await setDoc(doc(db, S("pickLists"), "_EVX"), { teamId: "", eventCode: "EVX", picked: [] });
+    });
+  });
+
+  it("keeps its own profile (the preferences stay) and nothing of any team", async () => {
+    const profile = await assertSucceeds(getDoc(doc(as(LEFT), S("users"), LEFT)));
+    expect(profile.data()).toMatchObject({ teamId: "", themeId: "midnight" });
+    await assertFails(getDoc(doc(as(LEFT), S("teams"), T1)));
+    await assertFails(getDocs(query(collection(as(LEFT), S("users")), where("teamId", "==", T1))));
+    await assertFails(getDocs(query(collection(as(LEFT), S("scoutEntries")), where("teamId", "==", T1))));
+    await assertFails(getDoc(doc(as(LEFT), S("scoutEntries"), "seed-1")));
+    await assertFails(getDocs(query(collection(as(LEFT), S("memberships")), where("teamId", "==", T1), where("status", "==", "active"))));
+  });
+
+  it("matches no document whose team id is empty: not the malformed practice session, entry, form or pick list", async () => {
+    const db = as(LEFT);
+    await assertFails(getDoc(doc(db, S("practiceSessions"), "PS-EMPTY-TEAM")));
+    await assertFails(getDocs(query(collection(db, S("practiceSessions")), where("teamId", "==", ""))));
+    await assertFails(getDoc(doc(db, S("scoutEntries"), "entry-empty-team")));
+    await assertFails(getDocs(query(collection(db, S("scoutEntries")), where("teamId", "==", ""))));
+    await assertFails(getDoc(doc(db, S("forms"), "_orphan")));
+    await assertFails(getDoc(doc(db, S("pickLists"), "_EVX")));
+  });
+
+  it("cannot write as a team member: no entry or profile with an empty team", async () => {
+    const db = as(LEFT);
+    await assertFails(addDoc(collection(db, S("scoutEntries")), { teamId: "", uid: LEFT, source: "event", eventCode: "EVX", matchType: "Qualification", matchNumber: 2, teamNumber: 1, formId: "biobuzz", formVersion: 1, values: {}, score: { auto: 0, teleop: 0, endgame: 0, total: 0 } }));
+    await assertFails(setDoc(doc(db, S("profiles"), LEFT), { teamId: "", displayName: "Left", bio: "", pronouns: "", avatar: { type: "initials", value: "L" }, visibility: "team", updatedAt: serverTimestamp() }));
+  });
+
+  it("cannot move the pointer back by itself (the FTC pointer stays locked)", async () => {
+    await assertFails(updateDoc(doc(as(LEFT), S("users"), LEFT), { teamId: T1 }));
+  });
+
+  it("existing members are unaffected: the same reads still work for a team-1 scout", async () => {
+    const db = as(SCOUT);
+    await assertSucceeds(getDoc(doc(db, S("teams"), T1)));
+    await assertSucceeds(getDoc(doc(db, S("scoutEntries"), "seed-1")));
+    expect(ids(await assertSucceeds(getDocs(query(collection(db, S("scoutEntries")), where("teamId", "==", T1), where("uid", "==", SCOUT)))))).toContain("seed-1");
+    await assertSucceeds(getDoc(doc(db, S("forms"), `${T1}_biobuzz`)));
+  });
+
+  it("allowMemberRoleChoice: an admin of the team may set it to a boolean, never anything else, and a member may not set it", async () => {
+    const team = (uid: string) => doc(as(uid), S("teams"), T1);
+    await assertSucceeds(updateDoc(team(ADMIN), { allowMemberRoleChoice: true }));
+    await assertSucceeds(updateDoc(team(ADMIN), { allowMemberRoleChoice: false }));
+    await assertFails(updateDoc(team(ADMIN), { allowMemberRoleChoice: "yes" }));
+    await assertFails(updateDoc(team(ADMIN), { allowMemberRoleChoice: 1 }));
+    await assertFails(updateDoc(team(SCOUT), { allowMemberRoleChoice: true }));
+    await assertFails(updateDoc(doc(as(OTHER), S("teams"), T1), { allowMemberRoleChoice: true }));
   });
 });

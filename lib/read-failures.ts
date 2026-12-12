@@ -5,7 +5,7 @@
 // (`components/program/read-failure-banner.tsx`). Keyed by the failing path/query, so one broken read is one banner row however often it retries.
 
 import { useSyncExternalStore } from "react";
-import type { FirestoreFailure } from "@/lib/firestore-errors";
+import { reportFirestoreError, type FirestoreFailure } from "@/lib/firestore-errors";
 
 const failures = new Map<string, FirestoreFailure>();
 const listeners = new Set<() => void>();
@@ -32,6 +32,21 @@ export function clearAllReadFailures(): void {
   if (failures.size === 0) return;
   failures.clear();
   publish();
+}
+
+/**
+ * The same report-and-banner path for a listener outside a data port (the default program's root collections, T-176): `ok()` on every
+ * answer, `fail(err)` on an error (logs it, shows it in the shell's banner, returns the failure). One `context` and `path` per listener.
+ */
+export function readFailureReporter(context: string, path: string): { ok: () => void; fail: (err: unknown) => FirestoreFailure } {
+  return {
+    ok: () => clearReadFailure(context, path),
+    fail: (err) => {
+      const failure = reportFirestoreError(context, err, path);
+      recordReadFailure(failure);
+      return failure;
+    },
+  };
 }
 
 export function currentReadFailures(): readonly FirestoreFailure[] {

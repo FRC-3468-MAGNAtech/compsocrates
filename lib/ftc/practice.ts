@@ -3,7 +3,7 @@ import type { Difficulty } from "@/lib/difficulty";
 import type { AllianceColor, PracticeSession, SessionFlag, SessionKind, SessionMode, SessionStatus } from "@/lib/practice-sessions";
 import { finiteNumber, isRecord, isoFromMs, nonEmptyString, str, toEpochMs } from "@/data/ftc/util";
 
-// Pure rules for the FTC practice sessions under `programs/ftc/practiceSessions` (docs/FTC_COMPLETION_PLAN.md, batch 3). No React, no Firebase.
+// Pure rules for the FTC practice sessions under `programs/ftc/practiceSessions` (vault/FTC_COMPLETION_PLAN, batch 3). No React, no Firebase.
 //
 // The stored doc is the sister app's native session: the app's own fields only (no CS-named twins such as `scoutId` or epoch-ms times), written by the
 // client as the scout moves through the flow. Practice flags (`flags[].dismissed`, `excluded`) live ON the session: there is no flag-state collection.

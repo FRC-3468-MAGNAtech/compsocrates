@@ -1,17 +1,17 @@
 /**
- * Practice sessions under `programs/ftc/practiceSessions` (docs/FTC_COMPLETION_PLAN.md, batch 3). Same conventions as `read.ts` / `write.ts` / `library.ts`: every
+ * Practice sessions under `programs/ftc/practiceSessions` (vault/FTC_COMPLETION_PLAN, batch 3). Same conventions as `read.ts` / `write.ts` / `library.ts`: every
  * path is built by `lib/firebase/paths.ts` with an explicit program, a failed read is reported and handed to `onError` (never an empty list), a failed write is
  * reported and rethrown. Pure rules (the stored shape, the stub, malformed docs) are in `lib/ftc/practice.ts`.
  *
  * Every query is equality-only (no orderBy, no new index) and never collection-group; every LIST carries `teamId ==` (what the rules need to allow it):
- *   - the team's sessions, team-wide, NEVER narrowed by event (docs/FIREBASE_FINDINGS.md: scoping practice reads to the selected event hid sessions);
+ *   - the team's sessions, team-wide, NEVER narrowed by event (vault/FIREBASE_FINDINGS: scoping practice reads to the selected event hid sessions);
  *   - a scout's own sessions (`teamId ==`, `uid ==`) and their paused one (`teamId ==`, `uid ==`, `status == "paused"`);
  *   - one session by document id;
  *   - the completed-attempt check (five equalities, limit 1, as CE writes it).
  * Practice flags (`excluded`, `flags[].dismissed`) live ON the session document: there is no flag-state collection.
  * The published library matches a practice flow lists are read through the library port (`data/ftc/library.ts`), not here.
  */
-import { deleteDoc, getDoc, getDocs, limit, onSnapshot, query, serverTimestamp, updateDoc, where, type DocumentReference, type Query, type QuerySnapshot, type Unsubscribe } from "firebase/firestore";
+import { deleteDoc, getDoc, getDocs, limit, onSnapshot, query, serverTimestamp, updateDoc, where, type DocumentReference, type Query, type QuerySnapshot, type Unsubscribe } from "@/lib/firebase/metered";
 import { db } from "@/lib/firebase/client";
 import { programCollection, programDoc, programPath } from "@/lib/firebase/paths";
 import { tryClaimDoc } from "@/lib/claim-doc";
@@ -61,8 +61,9 @@ export function subscribeTeamSessions(teamId: string, onData: (sessions: Practic
 }
 
 /** Realtime, the team's LIVE sessions (`teamId ==`, `kind ==`; live practice: Pending Robots, the score watcher, and the match keys the presence reads derive from). */
-export function subscribeTeamLiveSessions(teamId: string, onData: (sessions: PracticeSession[]) => void, onError: Failure): Unsubscribe {
-  return watch("Couldn't load live practice sessions", sessionsQuery([["teamId", teamId], ["kind", "live"]]), onData, onError);
+export function subscribeTeamLiveSessions(teamId: string, onData: (sessions: PracticeSession[]) => void, onError: Failure, ownUid?: string): Unsubscribe {
+  const filters: Equality[] = [["teamId", teamId], ["kind", "live"], ...(ownUid ? ([["uid", ownUid]] as Equality[]) : [])];
+  return watch("Couldn't load live practice sessions", sessionsQuery(filters), onData, onError);
 }
 
 /** Realtime, the sessions of one lobby (`teamId ==`, `lobbyId ==`): the waiting room and the results screen. */

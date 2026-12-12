@@ -25,7 +25,7 @@ import {
   type QueryDocumentSnapshot,
   type QuerySnapshot,
   type Unsubscribe,
-} from "firebase/firestore";
+} from "@/lib/firebase/metered";
 import { db } from "@/lib/firebase/client";
 import { programCollection, programDoc, programPath } from "@/lib/firebase/paths";
 import { reportFirestoreError, type FirestoreFailure } from "@/lib/firestore-errors";
@@ -44,12 +44,12 @@ import type { TeamDoc } from "@/lib/team";
 import type { TeamMember } from "@/lib/team-members";
 import { ftcDocsToFormEntries } from "@/data/ftc/form-entries";
 import { ftcDocsToFormDocs, ftcDocToFormDoc, ftcDocToFormVersion } from "@/data/ftc/forms";
-import { ftcDocsToScoutEntries, isEventEntry, type FtcRawRow } from "@/data/ftc/scouting";
+import { ftcDocsToScoutEntries, ftcDocToScoutEntry, isEventEntry, type FtcRawRow } from "@/data/ftc/scouting";
 import { ftcTeamToTeamDoc } from "@/data/ftc/teams";
 import { ftcUserToMember, ftcUserToProfile } from "@/data/ftc/users";
 import { ftcDocsToAttendance } from "@/data/ftc/attendance";
 import { ftcDocToPickList, ftcPickListId } from "@/data/ftc/pick-list";
-import { ftcDocsToTeamAssignments, pickMatchAssignments } from "@/data/ftc/assignments";
+import { ftcDocsToTeamAssignments, pickAllMatchAssignments, pickMatchAssignments } from "@/data/ftc/assignments";
 import { isRecord } from "@/data/ftc/util";
 
 const PROGRAM = "ftc" as const;
@@ -135,6 +135,11 @@ function watchOne<T>(context: string, ref: DocumentReference, convert: (id: stri
 /** Every entry of the team (all sources, all events). Team-wide on purpose: scout accuracy and stats are never filtered by event. */
 export function getScoutEntries(teamId: string): Promise<ScoutEntry[]> {
   return readRows("Couldn't load scout entries", teamQuery(SCOUT_ENTRIES, teamId), ftcDocsToScoutEntries);
+}
+
+/** One entry by id, or null when it no longer exists (T-240 (b): a list served from a snapshot reads the entries this device just wrote). */
+export function getScoutEntry(id: string): Promise<ScoutEntry | null> {
+  return readOne("Couldn't load the scout entry", programDoc(db, PROGRAM, SCOUT_ENTRIES, id), ftcDocToScoutEntry);
 }
 
 /** "event"-sourced entries for one event only: practice-session rows can carry the same event code and must not mix into event analytics. */
@@ -324,6 +329,11 @@ export function subscribeAssignments(teamId: string, eventCode: string, onData: 
 /** Realtime pit scouting and team strategy assignments of the team, every event. */
 export function subscribeTeamAssignments(teamId: string, onData: (docs: TeamAssignmentsDoc[]) => void, onError: Failure): Unsubscribe {
   return watchRows("Couldn't load the team assignments", teamQuery(ASSIGNMENTS, teamId), (rows) => onData(ftcDocsToTeamAssignments(rows)), onError);
+}
+
+/** One read of the team's match assignments, every event (the profile derives "events attended" from them; one read of a handful of documents, no listener). */
+export function getTeamMatchAssignments(teamId: string): Promise<AssignmentsDoc[]> {
+  return readRows("Couldn't load the assignments", teamQuery(ASSIGNMENTS, teamId), pickAllMatchAssignments);
 }
 
 /** One read of an event's match assignments (the writers need the stored version before changing it). */

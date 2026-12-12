@@ -48,10 +48,25 @@ const FTC_ALLOWED: Record<string, string> = {
   // Documentation at the root and config
   "CLAUDE.md": "documents both programs and the sibling read-only reference folders",
   ".env.example": "lists the per-program environment variables",
+  "scripts/dev-emu-seed.ts": "synthetic emulator data for both programs (a developer script that names the programs on purpose; never run by the build or tests)",
   // Shared source that maps a program id or an FTC provider (the program seam itself)
   "lib/server/env.ts": "the one reader of environment variables, including the FTC ones",
+  "config/parity-matrix.ts": "T-007: the parity matrix records, per difference, why the two programs differ; its reasons name both programs on purpose (the file is data for config/parity-matrix.test.ts)",
+  "config/parity-diff.ts": "T-007: compares the two program configs field by field (a `frc` and a `ftc` argument and result), the one place that sees both configs side by side",
+  "lib/templates/official.ts": "T-007: ONE table of what each program ships as official templates (the FTC games come from lib/ftc/games.ts), keyed by program id",
+  "lib/server/application-teams.ts": "memberships build 3: ONE table of each program's team document builders (the program-scoped ones live in data/cs and data/ftc), keyed by program id",
+  "lib/server/practice-sharing.ts": "memberships build 3: ONE table of each program's session and entry builders for share on join, keyed by program id",
+  "lib/server/application-decisions.ts": "memberships build 3: the one approval; it passes the owner's robot-team list (a field of the program's membership shape) to the verified membership",
   "lib/events/actions.ts": "dispatches event data calls to the FTC provider",
   "lib/events/matches-internal.ts": "the session-less match fetch: dispatches to the FTC provider like actions.ts (live-score poller)",
+  "lib/platform-changelog/v2-entry.ts": "the approved v2.1.0 release notes: user-facing text that names both programs and the games on purpose (one module shared by the editor template and the seed script)",
+  "lib/memberships/model.ts": "the membership model: names the stored per-member robot-team list once (the stored field is part of the membership document); every other shared file goes through this model and the program config",
+  "lib/memberships/flows.ts": "the pure membership rules: copy the stored per-member robot-team list between a user document and a membership through the program config (`userFields`); the same single named field as the membership model",
+  "lib/server/membership-flows.ts": "the server membership flows: read and write that stored robot-team list when a membership is created, restored or ended, through the program config",
+  "lib/memberships/roster-member.ts": "maps a membership's stored robot-team list onto the roster member (`assignedTeamIds`), the one place the roster seam reads it (moved here from lib/team-roster.ts so the server snapshot roster can use it)",
+  "lib/server/first-team.ts": "the one server place that maps a program id to its team directory (provider and season) for an application's verification signals",
+  "lib/achievements/practice-game-metrics.ts": "T-044: the one place that builds the per-game practice measures from BOTH programs' game registries (the measure registry is shared, each program's config lists only its own ids); it never branches on a program id",
+  "lib/server/snapshot-datasets.ts": "read reduction 2a: the one server place that maps a program id to its snapshot readers (the roster mapper and the library queries); the route, the cache and the hooks never name a program",
   "lib/server/live-program.ts": "the one server place that maps a program id to its live and lobby data store, and validates the program a live route is asked for",
   "app/api/ftc/templates/route.ts": "the server route for form templates of an FTC account; hands the call to the FTC-scoped server module",
   "config/platform.ts": "platform-level footer credit: the one place that names the teams behind both programs (not a program file; the FRC scope stays strict)",
@@ -68,9 +83,6 @@ const FTC_ALLOWED: Record<string, string> = {
 /** path -> why this file may name CE terms (its name, brand, domain, project ids). Docs and the migration only. */
 const CE_ALLOWED: Record<string, string> = {
   "CLAUDE.md": "names the sibling read-only reference folder and the pre-removal tag",
-  "docs/MERGE_PLAN.md": "the merge plan names both apps",
-  "docs/ENVIRONMENT.md": "lists the migration script's source variables",
-  "docs/FTC_COMPLETION_PLAN.md": "the FTC audit names the sister app it was ported from",
 };
 
 /** The one-time migration from the old app's data (the script and its pure rules) may name it without being listed. */
@@ -302,7 +314,7 @@ describe("brand guard: the guard itself", () => {
     expect(violations("lib/ftc/example.ts", plantedCe).length).toBeGreaterThan(0);
     expect(violations("docs/EXAMPLE_RESULTS.md", plantedCe).length).toBeGreaterThan(0);
     expect(violations("lib/frc/example.ts", plantedCe).length).toBeGreaterThan(0);
-    expect(violations("docs/MERGE_PLAN.md", plantedCe)).toEqual([]);
+    expect(violations("CLAUDE.md", plantedCe)).toEqual([]);
     expect(violations("scripts/migrate-ce-to-ftc.ts", plantedCe)).toEqual([]);
   });
 

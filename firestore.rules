@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // =====================================================================================================================
-// CompSocrates rebuild: Firestore rules (docs/ROUTES.md D1, D2, D6, D7, D10).
+// CompSocrates rebuild: Firestore rules (vault/ROUTES D1, D2, D6, D7, D10).
 //
 // STRUCTURE
 //   1. CS PRODUCTION RULES (docs/cs-firestore.rules), kept verbatim in behavior for every collection CS already has:
@@ -22,7 +22,7 @@ rules_version = '2';
 //   isAdmin() is team-agnostic on purpose (as in app); every team-scoped rule below ALSO checks sameTeam(<doc's teamId>).
 //
 // Additive app fields the client writes onto CS user/team docs (glassLayerLevel, lastSeenChangelogAt, fcmTokens, workspace
-// prefs, avatar, themeId, colorMode, activeForms, usePlaceholderVideo, libraryBackfilled, changelogSeeded,
+// prefs, avatar, themeId, colorMode, customThemes, fontId, activeForms, usePlaceholderVideo, libraryBackfilled, changelogSeeded,
 // judgeBookCards ...) need no special rule: CS's users rule lets the owner of the doc (self) write any field and
 // its teams rule lets a team admin write any field, so they pass. (The app's per-field shape checks were deliberately NOT
 // carried over: they would tighten CS's behavior.)
@@ -153,9 +153,18 @@ service cloud.firestore {
     }
 
     // The caller's roles: `role` plus `roles[]` plus `secondaryRoles[]`.
+    // T-221: an admin may take one Team Mentor's Team Coach powers away (`memberOverrides.<uid>.coachPowers == false` in the team's
+    // Page Access document; missing means on). That mentor then counts as a Match Scout everywhere a role grants something.
+    // `withCoachPowers` in lib/roles.ts is the twin of this (keep both in sync).
+    function myCoachPowersOff() {
+      return exists(pageAccessPath())
+        && get(pageAccessPath()).data.get('memberOverrides', {}).get(request.auth.uid, {}).get('coachPowers', true) == false;
+    }
+
     function myRoleList() {
       let d = myUserDoc().data;
-      return [d.get('role', '')].concat(d.get('roles', [])).concat(d.get('secondaryRoles', []));
+      let roles = [d.get('role', '')].concat(d.get('roles', [])).concat(d.get('secondaryRoles', []));
+      return roles.hasAny(['team-mentor']) && myCoachPowersOff() ? roles.removeAll(['team-mentor']).concat(['match-scout']) : roles;
     }
 
     function hasAnyRoleOf(roles) {
@@ -164,7 +173,7 @@ service cloud.firestore {
 
     // Mirrors lib/pick-list/permissions.ts PICK_LIST_EDITOR_ROLES: keep in sync.
     function canEditPickList() {
-      return signedIn() && (isAdmin() || hasAnyRoleOf(['lead-strategist', 'lead-scout', 'team-coach', 'drive-team']));
+      return signedIn() && (isAdmin() || hasAnyRoleOf(['lead-strategist', 'lead-scout', 'team-coach', 'team-mentor', 'drive-team']));
     }
 
     // Page access. `canAccessPage()` in lib/page-access/access.ts is the twin of this (keep both in sync): an admin can
@@ -191,7 +200,7 @@ service cloud.firestore {
     // The restricted pages that can be requested (the ids in lib/page-access/pages.ts; keep in sync).
     function requestablePageIds() {
       return ['lead-scout-form', 'pit-scout-form', 'team-strategy-form', 'match-strategy-form', 'drive-reflection-form',
-              'helper-form', 'scout-status', 'scout-accuracy', 'assignments', 'event-selection', 'team-management'];
+              'helper-form', 'scout-status', 'accuracy-verification', 'scout-accuracy', 'assignments', 'event-selection', 'team-management', 'guest-scout-accuracy'];
     }
 
     // Session 6: the optional `openRestrictions` map (role id -> list of OPEN page ids that role is closed out of). Rules never gated open pages, so this is a
@@ -203,10 +212,10 @@ service cloud.firestore {
 
     function validOpenRestrictions(m) {
       return m is map
-        && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'media', 'judge-awards'])
+        && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest'])
         && openRestrictionListOk(m, 'match-scout') && openRestrictionListOk(m, 'pit-scout') && openRestrictionListOk(m, 'pit-team')
         && openRestrictionListOk(m, 'drive-team') && openRestrictionListOk(m, 'lead-scout') && openRestrictionListOk(m, 'lead-strategist')
-        && openRestrictionListOk(m, 'team-coach') && openRestrictionListOk(m, 'media') && openRestrictionListOk(m, 'judge-awards');
+        && openRestrictionListOk(m, 'team-coach') && openRestrictionListOk(m, 'team-mentor') && openRestrictionListOk(m, 'media') && openRestrictionListOk(m, 'judge-awards') && openRestrictionListOk(m, 'guest');
     }
 
     function validPageAccessDoc(d) {
@@ -440,12 +449,12 @@ service cloud.firestore {
     match /scoutingFlagStates/{docId} {
       allow get: if signedIn() && (resource == null || sameTeam(resource.data.teamId));
       allow list: if sameTeam(resource.data.teamId);
-      allow create: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach'])
+      allow create: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach', 'team-mentor'])
         && sameTeam(request.resource.data.teamId);
-      allow update: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach'])
+      allow update: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach', 'team-mentor'])
         && sameTeam(resource.data.teamId)
         && request.resource.data.teamId == resource.data.teamId;
-      allow delete: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach'])
+      allow delete: if pageAccessAllowed('scout-accuracy', ['lead-scout', 'team-coach', 'team-mentor'])
         && sameTeam(resource.data.teamId);
     }
 
@@ -533,26 +542,84 @@ service cloud.firestore {
         || get(/databases/$(database)/documents/appSettings/global).data.get('adminsSeeAllProfiles', true) != false;
     }
 
+    // T-050: ONE profile per person for both programs. This root document is read and written by the FRC AND the FTC pages
+    // (programs/ftc/profiles is no longer written; its old documents stay readable under the FTC block until the owner deletes
+    // them). A teammate is someone who shares the person's team in EITHER program, read from each program's user document, or
+    // (as before) the team the profile was saved under (`teamId`, which keeps a removed member's profile readable to that team).
+    // The FTC helpers live inside `match /programs/ftc`, so the FTC side is read here directly.
+    function ftcUserPath(uid) {
+      return /databases/$(database)/documents/programs/ftc/users/$(uid);
+    }
+
+    function ftcTeamOf(uid) {
+      return exists(ftcUserPath(uid)) ? get(ftcUserPath(uid)).data.get('teamId', '') : '';
+    }
+
+    function frcTeamOf(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) ? userDocOf(uid).get('teamId', '') : '';
+    }
+
+    function ftcSameTeam(teamId) {
+      return signedIn() && teamId is string && teamId != '' && ftcTeamOf(request.auth.uid) == teamId;
+    }
+
+    function ftcIsAdminSelf() {
+      return signedIn() && exists(ftcUserPath(request.auth.uid)) && get(ftcUserPath(request.auth.uid)).data.get('isAdmin', false) == true;
+    }
+
+    function ftcIsTeamOwnerUid(uid, teamId) {
+      let team = get(/databases/$(database)/documents/programs/ftc/teams/$(teamId)).data;
+      return team.get('ownerUid', null) == uid
+        || (team.get('ownerUid', null) == null && exists(ftcUserPath(uid)) && get(ftcUserPath(uid)).data.get('isOwner', false) == true);
+    }
+
+    // A teammate of `uid` in the default program (FRC), and in FTC; `savedTeam` is the profile's own teamId ('' when none).
+    function frcProfileTeammate(uid, savedTeam) {
+      return sameTeam(frcTeamOf(uid)) || sameTeam(savedTeam);
+    }
+
+    function ftcProfileTeammate(uid, savedTeam) {
+      return ftcSameTeam(ftcTeamOf(uid)) || ftcSameTeam(savedTeam);
+    }
+
+    function profileTeammate(uid, savedTeam) {
+      return frcProfileTeammate(uid, savedTeam) || ftcProfileTeammate(uid, savedTeam);
+    }
+
+    // An admin of a team the person shares, in either program.
+    function profileAdmin(uid, savedTeam) {
+      return (isAdmin() && frcProfileTeammate(uid, savedTeam)) || (ftcIsAdminSelf() && ftcProfileTeammate(uid, savedTeam));
+    }
+
+    // The caller's own team in either program (what a save may record as `teamId`).
+    function myTeamInEitherProgram(teamId) {
+      return sameTeam(teamId) || ftcSameTeam(teamId);
+    }
+
     match /profiles/{uid} {
       allow get: if signedIn() && (
         request.auth.uid == uid
         || isPlatformOwner()
         || (resource == null
-          ? sameTeam(userDocOf(uid).get('teamId', ''))
-          : (sameTeam(resource.data.teamId)
-            && (resource.data.visibility == 'public' || (isAdmin() && adminsSeeAllProfiles())))));
+          ? profileTeammate(uid, '')
+          : (profileTeammate(uid, resource.data.teamId)
+            && (resource.data.visibility == 'public' || (profileAdmin(uid, resource.data.teamId) && adminsSeeAllProfiles())))));
 
       allow create: if signedIn() && request.auth.uid == uid
-        && sameTeam(request.resource.data.teamId)
+        && myTeamInEitherProgram(request.resource.data.teamId)
         && validProfile(request.resource.data);
 
+      // The member: the team recorded stays, or becomes their team in the program they saved from. An admin of a shared team
+      // (either program) may only clear the bio and pronouns, never of that team's owner.
       allow update: if signedIn() && (
         (request.auth.uid == uid
-          && request.resource.data.teamId == resource.data.teamId
+          && (request.resource.data.teamId == resource.data.teamId || myTeamInEitherProgram(request.resource.data.teamId))
           && validProfile(request.resource.data))
         || (request.auth.uid != uid
-          && isAdmin() && sameTeam(resource.data.teamId)
-          && !isTeamOwnerUid(uid, resource.data.teamId)
+          && ((isAdmin() && frcProfileTeammate(uid, resource.data.teamId)
+                && !isTeamOwnerUid(uid, frcTeamOf(uid) != '' ? frcTeamOf(uid) : resource.data.teamId))
+            || (ftcIsAdminSelf() && ftcProfileTeammate(uid, resource.data.teamId)
+                && !ftcIsTeamOwnerUid(uid, ftcTeamOf(uid) != '' ? ftcTeamOf(uid) : resource.data.teamId)))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bio', 'pronouns', 'updatedAt'])
           && request.resource.data.bio == '' && request.resource.data.pronouns == ''
           && request.resource.data.updatedAt == request.time));
@@ -954,11 +1021,11 @@ service cloud.firestore {
       allow get: if idInMyTeam(id);
       allow list: if sameTeam(resource.data.teamId);
 
-      allow create: if pageAccessAllowed('scout-status', ['lead-scout', 'team-coach'])
+      allow create: if pageAccessAllowed('scout-status', ['lead-scout', 'team-coach', 'team-mentor'])
         && sameTeam(request.resource.data.teamId)
         && validScoutTargets(id, request.resource.data);
 
-      allow update: if pageAccessAllowed('scout-status', ['lead-scout', 'team-coach'])
+      allow update: if pageAccessAllowed('scout-status', ['lead-scout', 'team-coach', 'team-mentor'])
         && sameTeam(resource.data.teamId)
         && request.resource.data.teamId == resource.data.teamId
         && request.resource.data.eventCode == resource.data.eventCode
@@ -1046,7 +1113,7 @@ service cloud.firestore {
     }
 
     // =================================================================================================================
-    // 2b. FTC PROGRAM (docs/MERGE_PLAN.md section 3). Generated from the sister app's rules: every document path is
+    // 2b. FTC PROGRAM (vault/MERGE_PLAN section 3). Generated from the sister app's rules: every document path is
     //     under programs/ftc/, every helper is prefixed ftc_ (so it cannot shadow the CS helpers above) and every
     //     get()/exists() reads programs/ftc/users and programs/ftc/teams, never the root FRC collections.
     //     Collection-group reads of scouts/players are not granted to FTC paths by anything here: the root recursive
@@ -1072,8 +1139,15 @@ service cloud.firestore {
         return get(/databases/$(database)/documents/programs/ftc/users/$(request.auth.uid)).data;
       }
 
+      // Memberships build 2 (TIGHTENING, deploy by hand with the other additive rules): an EMPTY team id never matches. A person who left their only team keeps their
+      // profile with `teamId: ""`, and `"" == ""` must not open any document whose team id is empty or missing (a malformed practice session, for one).
       function ftc_sameTeam(teamId) {
-        return ftc_isSignedIn() && ftc_myProfile().teamId == teamId;
+        return ftc_isSignedIn() && teamId is string && teamId != '' && ftc_myProfile().teamId == teamId;
+      }
+
+      // The caller has a team in this program (a profile whose `teamId` is a non-empty string). The rules below that compare the pointer directly use this first.
+      function ftc_hasTeam() {
+        return ftc_isSignedIn() && ftc_myProfile().teamId is string && ftc_myProfile().teamId != '';
       }
 
       function ftc_isAdmin() {
@@ -1128,6 +1202,13 @@ service cloud.firestore {
         return d.get('avatar', null) == null || ftc_validAvatar(d.avatar);
       }
 
+      // T-006 step 3: the member's own appearance extras on their user doc: their custom themes (a list of at most 5; the app checks each one) and the font id
+      // (a short string). Absent is fine. A size bound only: the shape of each theme is the app's to check (lib/custom-themes.ts reads them tolerantly).
+      function ftc_validAppearance(d) {
+        return (d.get('customThemes', null) == null || (d.customThemes is list && d.customThemes.size() <= 5))
+          && (d.get('fontId', null) == null || (d.fontId is string && d.fontId.size() <= 24));
+      }
+
       // P25: another member's user doc, for "are they an admin / the owner".
       function ftc_userDocOf(uid) {
         return get(/databases/$(database)/documents/programs/ftc/users/$(uid)).data;
@@ -1141,7 +1222,7 @@ service cloud.firestore {
       // FIX1: the ids in lib/roles.ts's ROLES — keep in sync when a role is added.
       function ftc_validRoleIds() {
         return ['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout',
-                'lead-strategist', 'team-coach', 'media', 'judge-awards'];
+                'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest'];
       }
 
       // FIX1: a team can have several active events. `activeEventCode` stays
@@ -1151,7 +1232,7 @@ service cloud.firestore {
       // the old single-event write) still passes. Rules can't loop over a list,
       // so the per-element "is a string" check isn't expressible here — only
       // admins can write this field (see below) and lib/active-events.ts
-      // always builds it from event codes; see docs/ASSUMPTIONS.md (FIX1).
+      // always builds it from event codes; see vault/ASSUMPTIONS (FIX1).
       function ftc_validActiveEvents() {
         let d = request.resource.data;
         return !('activeEventCodes' in d) || (
@@ -1172,7 +1253,7 @@ service cloud.firestore {
       // assignments are checked against below; the check here is that it is present and the same
       // length. Per-entry shape (number 1-5 digits, unique) can't be expressed in rules — only
       // admins/owners can write this and the Team Settings editor validates it first (see
-      // docs/ASSUMPTIONS.md, P19). `accountName` is an optional bounded string.
+      // vault/ASSUMPTIONS, P19). `accountName` is an optional bounded string.
       function ftc_validFieldTeams() {
         let d = request.resource.data;
         return (!('fieldTeams' in d) || (
@@ -1211,8 +1292,8 @@ service cloud.firestore {
       // PICK_LIST_EDITOR_ROLES: keep both in sync.
       function ftc_canEditPickList() {
         let p = ftc_myProfile();
-        let editors = ['lead-strategist', 'lead-scout', 'team-coach', 'drive-team'];
-        return ftc_isSignedIn() && (p.isAdmin == true || p.primaryRole in editors || p.secondaryRoles.hasAny(editors));
+        let editors = ['lead-strategist', 'lead-scout', 'team-coach', 'team-mentor', 'drive-team'];
+        return ftc_isSignedIn() && (p.isAdmin == true || ftc_myRoleList().hasAny(editors));
       }
 
       // P26: page access. `canAccessPage()` in lib/page-access/access.ts is the twin of this (keep both in sync): an admin
@@ -1226,8 +1307,20 @@ service cloud.firestore {
         return /databases/$(database)/documents/programs/ftc/teams/$(ftc_myProfile().teamId)/settings/pageAccess;
       }
 
+      // T-221: the root block's `myRoleList` twin: a Team Mentor whose Team Coach powers an admin turned off
+      // (`memberOverrides.<uid>.coachPowers == false` in this team's Page Access document) counts as a Match Scout.
+      function ftc_myCoachPowersOff() {
+        return exists(ftc_pageAccessPath())
+          && get(ftc_pageAccessPath()).data.get('memberOverrides', {}).get(request.auth.uid, {}).get('coachPowers', true) == false;
+      }
+
+      function ftc_myRoleList() {
+        let roles = [ftc_myProfile().primaryRole].concat(ftc_myProfile().get('secondaryRoles', []));
+        return roles.hasAny(['team-mentor']) && ftc_myCoachPowersOff() ? roles.removeAll(['team-mentor']).concat(['match-scout']) : roles;
+      }
+
       function ftc_hasAnyRoleOf(roles) {
-        return ftc_myProfile().primaryRole in roles || ftc_myProfile().secondaryRoles.hasAny(roles);
+        return ftc_myRoleList().hasAny(roles);
       }
 
       function ftc_pageAccessAllowed(pageId, defaultRoles) {
@@ -1245,7 +1338,7 @@ service cloud.firestore {
       // P26: the restricted pages that can be requested (the ids in lib/page-access/pages.ts; keep in sync).
       function ftc_requestablePageIds() {
         return ['lead-scout-form', 'pit-scout-form', 'team-strategy-form', 'match-strategy-form', 'drive-reflection-form',
-                'helper-form', 'scout-status', 'scout-accuracy', 'assignments', 'event-selection', 'team-management'];
+                'helper-form', 'scout-status', 'accuracy-verification', 'scout-accuracy', 'assignments', 'event-selection', 'team-management', 'guest-scout-accuracy'];
       }
 
       // Session 6: the same optional `openRestrictions` check as the root `validOpenRestrictions` (client-side control; the rules keep the doc well-formed).
@@ -1255,10 +1348,10 @@ service cloud.firestore {
 
       function ftc_validOpenRestrictions(m) {
         return m is map
-          && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'media', 'judge-awards'])
+          && m.keys().hasOnly(['match-scout', 'pit-scout', 'pit-team', 'drive-team', 'lead-scout', 'lead-strategist', 'team-coach', 'team-mentor', 'media', 'judge-awards', 'guest'])
           && ftc_openRestrictionListOk(m, 'match-scout') && ftc_openRestrictionListOk(m, 'pit-scout') && ftc_openRestrictionListOk(m, 'pit-team')
           && ftc_openRestrictionListOk(m, 'drive-team') && ftc_openRestrictionListOk(m, 'lead-scout') && ftc_openRestrictionListOk(m, 'lead-strategist')
-          && ftc_openRestrictionListOk(m, 'team-coach') && ftc_openRestrictionListOk(m, 'media') && ftc_openRestrictionListOk(m, 'judge-awards');
+          && ftc_openRestrictionListOk(m, 'team-coach') && ftc_openRestrictionListOk(m, 'team-mentor') && ftc_openRestrictionListOk(m, 'media') && ftc_openRestrictionListOk(m, 'judge-awards') && ftc_openRestrictionListOk(m, 'guest');
       }
 
       function ftc_validPageAccessDoc(d) {
@@ -1292,28 +1385,9 @@ service cloud.firestore {
         // Session A: a signed-in person with no profile yet starts a team. The id is a random 8-character join code (never the team
         // number, see data/ftc/enrollment.ts), the owner is the caller, and the same batch must write the caller's own profile on this
         // team (checked with getAfter), so a team never exists without its admin. Everything else stays server-only or admin-only.
-        allow create: if ftc_isSignedIn()
-          && ftc_teamCreationOpen()
-          && teamId.matches('^[A-HJ-NP-Z2-9]{8}$')
-          && !exists(/databases/$(database)/documents/programs/ftc/users/$(request.auth.uid))
-          && request.resource.data.keys().hasOnly(['number', 'name', 'fieldTeams', 'fieldTeamIdList', 'fieldTeamNumbers', 'location', 'ownerUid', 'joinCode',
-            'activeEventCode', 'activeSeasonId', 'activeEvent', 'activeEventCodes', 'activeEvents', 'createdAt'])
-          && request.resource.data.keys().hasAll(['number', 'name', 'fieldTeams', 'fieldTeamIdList', 'fieldTeamNumbers', 'ownerUid', 'joinCode', 'createdAt'])
-          && request.resource.data.ownerUid == request.auth.uid
-          && request.resource.data.joinCode == teamId
-          && request.resource.data.number is int && request.resource.data.number > 0 && request.resource.data.number < 100000
-          && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80
-          && (!('location' in request.resource.data) || (request.resource.data.location is string && request.resource.data.location.size() <= 80))
-          && ftc_validFieldTeams()
-          && request.resource.data.fieldTeams.size() == 1
-          && request.resource.data.fieldTeams[0].number == request.resource.data.number
-          && request.resource.data.fieldTeamIdList == [request.resource.data.fieldTeams[0].id]
-          && request.resource.data.fieldTeamNumbers == [request.resource.data.number]
-          && request.resource.data.get('activeEventCode', null) == null
-          && request.resource.data.get('activeEventCodes', []) == []
-          && request.resource.data.get('activeEvents', []) == []
-          && request.resource.data.createdAt == request.time
-          && getAfter(/databases/$(database)/documents/programs/ftc/users/$(request.auth.uid)).data.teamId == teamId;
+        // CLOSED (memberships build 3, deploy by hand AFTER the app that no longer offers it): a client can no longer start a team. A team comes only from an APPLICATION the
+        // platform owner approved, written by the Admin SDK (which bypasses these rules). The old rule (open while the platform owner's switch was on) is in git history.
+        allow create: if false;
 
         // Admins of *this* team can still update its settings directly
         // (active events/season — see lib/team.ts's setActiveEvents) the same
@@ -1322,6 +1396,8 @@ service cloud.firestore {
         // P20: `ownerUid` and `pendingTransfer` are server-only (the transfer routes): nobody can write
         // them from a client, admins and the owner included.
         allow update: if ftc_sameTeam(teamId) && ftc_canManageMembers() && ftc_validActiveEvents() && ftc_validFieldTeams() && ftc_validActiveForms()
+          // Memberships build 2 (tightening): the "joiners may choose their role" switch is a boolean when present.
+          && (!('allowMemberRoleChoice' in request.resource.data) || request.resource.data.allowMemberRoleChoice is bool)
           && request.resource.data.get('ownerUid', null) == resource.data.get('ownerUid', null)
           && request.resource.data.get('pendingTransfer', null) == resource.data.get('pendingTransfer', null);
         allow delete: if false;
@@ -1419,20 +1495,9 @@ service cloud.firestore {
         // Session A: a person creates their OWN profile, only as the admin and owner of a team created in the same batch (the team
         // must not exist before the batch, and its owner must be the caller). That is the only way to get admin rights from a client:
         // an existing team can never be claimed, and joining someone else's team needs an approval a later session adds.
-        allow create: if ftc_isSignedIn() && request.auth.uid == uid
-          && ftc_teamCreationOpen()
-          && request.resource.data.teamId is string
-          && !exists(/databases/$(database)/documents/programs/ftc/teams/$(request.resource.data.teamId))
-          && getAfter(/databases/$(database)/documents/programs/ftc/teams/$(request.resource.data.teamId)).data.ownerUid == request.auth.uid
-          && request.resource.data.keys().hasOnly(['name', 'email', 'teamId', 'primaryRole', 'secondaryRoles', 'isAdmin', 'isOwner', 'fieldTeamIds', 'themeId', 'createdAt'])
-          && request.resource.data.keys().hasAll(['name', 'teamId', 'primaryRole', 'secondaryRoles', 'isAdmin', 'isOwner', 'fieldTeamIds', 'createdAt'])
-          && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80
-          && request.resource.data.get('email', '') is string
-          && request.resource.data.isAdmin == true && request.resource.data.isOwner == true
-          && request.resource.data.primaryRole in ftc_validRoleIds()
-          && request.resource.data.secondaryRoles == []
-          && request.resource.data.fieldTeamIds == getAfter(/databases/$(database)/documents/programs/ftc/teams/$(request.resource.data.teamId)).data.fieldTeamIdList
-          && request.resource.data.createdAt == request.time;
+        // CLOSED (memberships build 3, same deploy as the team create above): the owner's own profile in the batch that created a team. The approve batch just below (an admin
+        // creating the APPLICANT's profile for a request they approve) is unchanged and stays open while the memberships switch is OFF.
+        allow create: if false;
 
         // Batch 1: approving a join request. An admin or owner of the request's own team (never the applicant) creates the applicant's profile in
         // the SAME batch that marks their pending request approved (get = before, getAfter = after). The profile is a plain member: the lowest role
@@ -1466,11 +1531,15 @@ service cloud.firestore {
           && request.resource.data.isOwner == resource.data.isOwner
           // P20: the platform-owner mirror is server-written too (the sync route sets it from OWNER_EMAILS).
           && request.resource.data.get('isPlatformOwner', false) == resource.data.get('isPlatformOwner', false)
+          // T-236: the email is the sign-in email, written only by the server (sign-in sync, join flows); teammates see it on People.
+          && request.resource.data.get('email', null) == resource.data.get('email', null)
           // P19: which FTC teams a member is assigned to is admin-only — you can't change your own
           // (an admin changes theirs through the rule below). `.get` because pre-migration docs lack it.
           && request.resource.data.get('fieldTeamIds', null) == resource.data.get('fieldTeamIds', null)
           // P25: the avatar mirror is the member's own, and must be a valid choice.
-          && ftc_validUserAvatar(request.resource.data);
+          && ftc_validUserAvatar(request.resource.data)
+          // T-006 step 3: their custom themes and font choice are their own, within the size bounds above.
+          && ftc_validAppearance(request.resource.data);
 
         // Team Management's role editor — the matrix is mirrored by canEditMember()
         // in lib/member-access.ts, so keep the two in sync:
@@ -1494,6 +1563,8 @@ service cloud.firestore {
           && request.resource.data.teamId == resource.data.teamId
           // P25: an admin's edit of someone's roles can't touch their avatar (that is the member's own choice).
           && request.resource.data.get('avatar', null) == resource.data.get('avatar', null)
+          // T-236: nor their email (server-written only).
+          && request.resource.data.get('email', null) == resource.data.get('email', null)
           && request.resource.data.isAdmin is bool
           && request.resource.data.primaryRole in ftc_validRoleIds()
           && request.resource.data.secondaryRoles is list
@@ -1506,6 +1577,40 @@ service cloud.firestore {
             : (request.auth.uid != uid || request.resource.data.isAdmin == true));
 
         allow delete: if false;
+      }
+
+      // Memberships (build 1, ADDITIVE; nothing else reads or depends on this block): programs/ftc/memberships/{teamId}_{uid}. NO client write at all: the server routes
+      // (Admin SDK) create and change them. Read:
+      //  - your own memberships (the stored `uid` is yours: the query is `uid ==` you), any status, even before you have a profile in this program;
+      //  - an ACTIVE membership of a team you are on now (the roster query is `teamId ==` and `status == 'active'`; same pointer test as every other FTC rule, so a
+      //    forged pointer reads no more here than it already reads in users);
+      //  - a PAST membership (the past roster) only for an ACTIVE ADMIN of that team proved through the reader's OWN membership document for that team, which must
+      //    have origin 'verified' (a server flow that checked the join). A membership derived from a pointer ('pointer') never opens it, and the user pointer is not
+      //    consulted at all, so a forged pointer plus an admin flag gets nothing new;
+      //  - the platform owner.
+      // The rules compare the stored `uid` and `teamId` fields, not the document id.
+      match /memberships/{membershipId} {
+        function ftc_hasProfile() {
+          return exists(/databases/$(database)/documents/programs/ftc/users/$(request.auth.uid));
+        }
+
+        function ftc_verifiedMembershipAdmin(teamId) {
+          return teamId is string && teamId != ''
+            && exists(/databases/$(database)/documents/programs/ftc/memberships/$(teamId + '_' + request.auth.uid))
+            && get(/databases/$(database)/documents/programs/ftc/memberships/$(teamId + '_' + request.auth.uid)).data.uid == request.auth.uid
+            && get(/databases/$(database)/documents/programs/ftc/memberships/$(teamId + '_' + request.auth.uid)).data.teamId == teamId
+            && get(/databases/$(database)/documents/programs/ftc/memberships/$(teamId + '_' + request.auth.uid)).data.status == 'active'
+            && get(/databases/$(database)/documents/programs/ftc/memberships/$(teamId + '_' + request.auth.uid)).data.get('origin', 'pointer') == 'verified'
+            && get(/databases/$(database)/documents/programs/ftc/memberships/$(teamId + '_' + request.auth.uid)).data.get('isAdmin', false) == true;
+        }
+
+        allow read: if ftc_isSignedIn() && (
+          resource.data.uid == request.auth.uid
+          || (resource.data.status == 'active' && ftc_hasProfile() && ftc_sameTeam(resource.data.teamId))
+          || (resource.data.status == 'past' && ftc_verifiedMembershipAdmin(resource.data.teamId))
+          || ftc_isPlatformOwner()
+        );
+        allow write: if false;
       }
 
       // P25: profiles/{uid} — a member's public/private profile (display name, bio, pronouns, avatar, visibility).
@@ -1527,6 +1632,20 @@ service cloud.firestore {
           && d.updatedAt == request.time;
       }
 
+      // Memberships build 3: a person's PRIVATE practice (an account with no team), the same rules as the root block (the helpers are the root ones). Self only by path,
+      // never a `teamId` key, bounded size. A team can never read it: sharing on joining is a server route that copies it as team sessions.
+      match /personalPractice/{uid}/sessions/{sessionId} {
+        allow read, delete: if ftc_isSignedIn() && request.auth.uid == uid;
+        allow create, update: if ftc_isSignedIn() && request.auth.uid == uid && personalSessionOk(uid, request.resource.data);
+      }
+      match /personalPractice/{uid}/entries/{entryId} {
+        allow read, delete: if ftc_isSignedIn() && request.auth.uid == uid;
+        allow create, update: if ftc_isSignedIn() && request.auth.uid == uid && personalEntryOk(uid, request.resource.data);
+      }
+      match /personalPractice/{uid}/state/{docId} {
+        allow read, write: if ftc_isSignedIn() && request.auth.uid == uid && personalStateOk(request.resource.data);
+      }
+
       match /profiles/{uid} {
         // Session G: same rule as the root block: a same-team admin reads any profile of their team while the owner's
         // appSettings/global.adminsSeeAllProfiles switch is on (missing means on); the platform owner reads any; an admin may set their own private.
@@ -1539,6 +1658,7 @@ service cloud.firestore {
               && (resource.data.visibility == 'public' || (ftc_isAdmin() && adminsSeeAllProfiles())))));
 
         allow create: if ftc_isSignedIn() && request.auth.uid == uid
+          && ftc_hasTeam()
           && request.resource.data.teamId == ftc_myProfile().teamId
           && ftc_validProfile(request.resource.data);
 
@@ -1704,6 +1824,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/programs/ftc/libraryEvents/$(d.eventCode))
           && get(/databases/$(database)/documents/programs/ftc/libraryEvents/$(d.eventCode)).data.origin == 'manual'
           && d.teamId is string
+          && ftc_hasTeam()
           && d.teamId == ftc_myProfile().teamId
           && get(/databases/$(database)/documents/programs/ftc/libraryEvents/$(d.eventCode)).data.teamId == d.teamId
           && (!('scheduledTime' in d) || d.scheduledTime == null || d.scheduledTime is string)
@@ -1720,7 +1841,7 @@ service cloud.firestore {
 
       // P3: libraryMatches/{matchId} — deliberately NOT teamId-scoped. This is
       // public, real FTC competition data (the same for every team), not this
-      // team's own scouting data — see docs/ASSUMPTIONS.md for the resulting
+      // team's own scouting data — see vault/ASSUMPTIONS for the resulting
       // trade-off (any team's admin can write any match in the shared
       // library, acceptable while the app is realistically single-team).
       //
@@ -1777,7 +1898,7 @@ service cloud.firestore {
       match /libraryEvents/{eventCode} {
         allow read: if ftc_isSignedIn() && (resource.data.origin == 'api' || ftc_ownsLibDoc(resource.data));
         allow create: if ftc_isAdmin()
-          && (request.resource.data.origin == 'api' ? !('teamId' in request.resource.data) : request.resource.data.get('teamId', '') == ftc_myProfile().teamId)
+          && (request.resource.data.origin == 'api' ? !('teamId' in request.resource.data) : (ftc_hasTeam() && request.resource.data.get('teamId', '') == ftc_myProfile().teamId))
           && request.resource.data.origin in ['api', 'manual']
           && request.resource.data.eventCode == eventCode
           && request.resource.data.eventName is string && request.resource.data.eventName.size() > 0 && request.resource.data.eventName.size() <= 120
@@ -1803,7 +1924,7 @@ service cloud.firestore {
       // Assignments page's attendance checklist); every team member can read
       // it (it drives the Scout Accuracy Event filter and People's
       // "Attending" badge). P5 guessed a different, read-only, one-doc-per-uid
-      // shape for this collection before P6 existed — see docs/ASSUMPTIONS.md
+      // shape for this collection before P6 existed — see vault/ASSUMPTIONS
       // (P6) for the reconciliation.
       match /eventAttendance/{id} {
         allow read: if ftc_sameTeam(resource.data.teamId);
@@ -1908,7 +2029,7 @@ service cloud.firestore {
       }
 
       match /forms/{docId} {
-        allow get: if ftc_isSignedIn() && docId.split('_')[0] == ftc_myProfile().teamId;
+        allow get: if ftc_hasTeam() && docId.split('_')[0] == ftc_myProfile().teamId;
         allow list: if ftc_isSignedIn() && ftc_sameTeam(resource.data.teamId);
 
         allow create: if ftc_canManageMembers()
@@ -1929,7 +2050,7 @@ service cloud.firestore {
         // Published versions are immutable: created once, in the same transaction that bumps the form doc's publishedVersion to
         // that number (getAfter), and never updated or deleted — so the form an old entry was scouted with is always recoverable.
         match /versions/{v} {
-          allow read: if ftc_isSignedIn() && docId.split('_')[0] == ftc_myProfile().teamId;
+          allow read: if ftc_hasTeam() && docId.split('_')[0] == ftc_myProfile().teamId;
           allow create: if ftc_canManageMembers()
             && ftc_sameTeam(request.resource.data.teamId)
             && docId == request.resource.data.teamId + '_' + request.resource.data.formId
@@ -2025,7 +2146,7 @@ service cloud.firestore {
       // so the *elements* of `picked` aren't type-checked — only that it's a list
       // of at most 100 — the writer is an editor and lib/pick-list/ops.ts builds it.
       match /pickLists/{id} {
-        allow read: if ftc_isSignedIn() && id.split('_')[0] == ftc_myProfile().teamId;
+        allow read: if ftc_hasTeam() && id.split('_')[0] == ftc_myProfile().teamId;
 
         allow create: if ftc_canEditPickList()
           && ftc_sameTeam(request.resource.data.teamId)
@@ -2154,17 +2275,63 @@ service cloud.firestore {
         allow read: if ftc_sameTeam(resource.data.teamId);
 
         // P26: gated by the Scout Status page's access (admins always; by default Lead Scouts and Team Coaches; configurable).
-        allow create: if ftc_pageAccessAllowed('scout-status', ['lead-scout', 'team-coach'])
+        allow create: if ftc_pageAccessAllowed('scout-status', ['lead-scout', 'team-coach', 'team-mentor'])
           && ftc_sameTeam(request.resource.data.teamId)
           && ftc_validScoutTargets(id, request.resource.data);
 
-        allow update: if ftc_pageAccessAllowed('scout-status', ['lead-scout', 'team-coach'])
+        allow update: if ftc_pageAccessAllowed('scout-status', ['lead-scout', 'team-coach', 'team-mentor'])
           && ftc_sameTeam(resource.data.teamId)
           && request.resource.data.teamId == resource.data.teamId
           && request.resource.data.eventCode == resource.data.eventCode
           && ftc_validScoutTargets(id, request.resource.data);
 
         allow delete: if false;
+      }
+
+      // T-007: teamAnnouncements/{id}: the FTC twin of the root rule (the Team Communication board). Every teammate reads their own team's posts and posts as
+      // themselves; a team admin deletes; a post is never edited.
+      match /teamAnnouncements/{docId} {
+        allow read: if ftc_sameTeam(resource.data.teamId);
+        allow create: if ftc_sameTeam(request.resource.data.teamId)
+          && request.resource.data.get('authorId', null) == request.auth.uid;
+        allow update: if false;
+        allow delete: if ftc_sameTeam(resource.data.teamId) && ftc_isAdmin();
+      }
+
+      // T-007: subInRequests/{id}: the FTC twin of the root rule (D7). Every teammate reads; any member creates their own open request; any OTHER member
+      // claims an open one (status -> claimed, claimedById = themself, nothing else changes); the requester cancels their own open one (status -> cancelled,
+      // nothing else changes); a team admin deletes (single or "clear all").
+      match /subInRequests/{docId} {
+        allow read: if ftc_sameTeam(resource.data.teamId);
+        allow create: if ftc_sameTeam(request.resource.data.teamId)
+          && request.resource.data.requestedById == request.auth.uid
+          && request.resource.data.status == 'open';
+        allow update: if ftc_sameTeam(resource.data.teamId)
+          && request.resource.data.teamId == resource.data.teamId
+          && request.resource.data.requestedById == resource.data.requestedById
+          && resource.data.status == 'open'
+          && (
+            (resource.data.requestedById != request.auth.uid
+              && request.resource.data.status == 'claimed'
+              && request.resource.data.claimedById == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimedById', 'claimedByName', 'claimedAt']))
+            || (resource.data.requestedById == request.auth.uid
+              && request.resource.data.status == 'cancelled'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+          );
+        allow delete: if ftc_sameTeam(resource.data.teamId) && ftc_isAdmin();
+      }
+
+      // T-125: accuracyRescouts/{id}: the FTC twin of the root rule (the re-scout requests of Accuracy Verification). Every teammate reads their own team's requests and
+      // writes them (a scout starts one, submits its result through Practice Scouting, and the page writes the derived accuracy and critical flag back); a request never
+      // changes team. Unlike the root rule (which refuses every real delete, a CS quirk, so its clients mark a request `deleted` instead), a team admin may delete one
+      // for real; the client's soft delete is an ordinary update.
+      match /accuracyRescouts/{docId} {
+        allow read: if ftc_sameTeam(resource.data.teamId);
+        allow create: if ftc_sameTeam(request.resource.data.teamId);
+        allow update: if ftc_sameTeam(resource.data.teamId)
+          && request.resource.data.teamId == resource.data.teamId;
+        allow delete: if ftc_sameTeam(resource.data.teamId) && ftc_isAdmin();
       }
 
       // P6: assignments/{teamId}_{eventCode} — the published scouting
@@ -2235,7 +2402,7 @@ service cloud.firestore {
       // app/api/lobby/resolve-results (Admin SDK, bypasses these rules
       // entirely) since a pair's two sessions belong to two different
       // players and neither rule below lets one teammate write another's
-      // session — see docs/ASSUMPTIONS.md (P8).
+      // session — see vault/ASSUMPTIONS (P8).
       //
       // FIX3: the lobby code is reserved the same way as a Session ID (read the
       // candidate, then create), so `get` is allowed on a missing doc — see
@@ -2261,6 +2428,67 @@ service cloud.firestore {
           allow delete: if ftc_isSignedIn() && request.auth.uid == uid;
         }
       }
+    }
+
+    // =================================================================================================================
+    // Memberships (build 1, ADDITIVE): memberships/{teamId}_{uid}. Nothing existing reads or depends on it, and no existing rule changed. NO client write at
+    // all: the server routes (Admin SDK) create and change them, so this adds no client write path and does NOT fix the CS-OPEN self-write on users/{uid}.
+    // Read:
+    //  - your own memberships (the stored `uid` is yours: the query is `uid ==` you), any status;
+    //  - an ACTIVE membership of the team you are on now (the roster query is `teamId ==` and `status == 'active'`; the same pointer test sameTeam() applies
+    //    everywhere, so a forged pointer reads no more here than it already reads in users);
+    //  - a PAST membership (the past roster) only for an ACTIVE ADMIN of that team proved through the reader's OWN membership document for that team, which
+    //    must have origin 'verified' (a server flow that checked the join). A membership derived from a pointer ('pointer') never opens it, and the user
+    //    pointer is not consulted, so a forged teamId plus an admin flag on the user document gets nothing new through memberships;
+    //  - the platform owner.
+    // The rules compare the stored `uid` and `teamId` fields, not the document id.
+    // =================================================================================================================
+    match /memberships/{membershipId} {
+      function verifiedMembershipAdmin(teamId) {
+        return signedIn() && teamId is string && teamId != ''
+          && exists(/databases/$(database)/documents/memberships/$(teamId + '_' + request.auth.uid))
+          && get(/databases/$(database)/documents/memberships/$(teamId + '_' + request.auth.uid)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/memberships/$(teamId + '_' + request.auth.uid)).data.teamId == teamId
+          && get(/databases/$(database)/documents/memberships/$(teamId + '_' + request.auth.uid)).data.status == 'active'
+          && get(/databases/$(database)/documents/memberships/$(teamId + '_' + request.auth.uid)).data.get('origin', 'pointer') == 'verified'
+          && get(/databases/$(database)/documents/memberships/$(teamId + '_' + request.auth.uid)).data.get('isAdmin', false) == true;
+      }
+
+      allow read: if signedIn() && (
+        resource.data.uid == request.auth.uid
+        || (resource.data.status == 'active' && sameTeam(resource.data.teamId))
+        || (resource.data.status == 'past' && verifiedMembershipAdmin(resource.data.teamId))
+        || isPlatformOwner()
+      );
+      allow write: if false;
+    }
+
+    // =================================================================================================================
+    // Memberships build 3: a person's PRIVATE practice (an account with NO team). `personalPractice/{uid}/sessions|entries|state` (FTC: the same under programs/ftc).
+    // ADDITIVE: no existing rule changes. Self only, decided by the PATH (the uid in it must be the caller's), the document must NOT carry a `teamId` key (an empty
+    // `teamId` was the old practice-data bug) and is bounded (key count, name length). A teammate, an admin and the platform owner read nothing here: the only way a team
+    // ever gets this data is the person's own opt-in, a server route that copies it as team sessions.
+    // =================================================================================================================
+    function personalSessionOk(uid, d) {
+      return !('teamId' in d) && d.get('uid', '') == uid && d.keys().size() <= 40
+        && d.get('scoutName', '') is string && d.get('scoutName', '').size() <= 120;
+    }
+    function personalEntryOk(uid, d) {
+      return !('teamId' in d) && d.get('uid', '') == uid && d.keys().size() <= 60;
+    }
+    function personalStateOk(d) {
+      return !('teamId' in d) && d.keys().size() <= 10;
+    }
+    match /personalPractice/{uid}/sessions/{sessionId} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && personalSessionOk(uid, request.resource.data);
+    }
+    match /personalPractice/{uid}/entries/{entryId} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && personalEntryOk(uid, request.resource.data);
+    }
+    match /personalPractice/{uid}/state/{docId} {
+      allow read, write: if signedIn() && request.auth.uid == uid && personalStateOk(request.resource.data);
     }
 
     // =================================================================================================================

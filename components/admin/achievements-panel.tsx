@@ -11,6 +11,7 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { ShowcaseSettingsPanel } from "@/components/admin/showcase-settings-panel";
 import { ApiError, authedApi } from "@/lib/api-client";
 import { ACHIEVEMENT_LIMITS, EMPTY_ACHIEVEMENT_CONFIG, cleanText, effectiveAchievements, parseAchievementConfig, type AchievementConfig, type EffectiveAchievement } from "@/lib/achievements/config";
 import { blankCustom, isDirty, moveAchievement, newCustomId, removeCustom, resetBuiltin, setBuiltinOverride, setCustomHidden, upsertCustom } from "@/lib/achievements/edit";
@@ -168,6 +169,8 @@ export function AchievementsPanel() {
           />
         ))}
       </ul>
+
+      <ShowcaseSettingsPanel />
 
       {editing && (
         <EditDialog

@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, onSnapshot, query, where } from "@/lib/firebase/metered";
 import { useEffect, useState } from "react";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { reportFirestoreError } from "@/lib/firestore-errors";
@@ -11,11 +11,12 @@ import { toLeadLog, type LeadLog } from "@/lib/analytics/accuracy-verification";
 
 const COLLECTION = "scouting";
 
-export function useLeadMatchLogs(teamId: string | null): { logs: LeadLog[]; loaded: boolean; error: boolean } {
+/** The team's lead match logs, live. `enabled` is false for a program with no lead mode (`verification.leadLogs`): nothing is read and the list is empty. */
+export function useLeadMatchLogs(teamId: string | null, enabled: boolean = true): { logs: LeadLog[]; loaded: boolean; error: boolean } {
   const [held, setHeld] = useState<{ teamId: string; logs: LeadLog[]; error: boolean } | null>(null);
 
   useEffect(() => {
-    if (!teamId || !isFirebaseConfigured()) return;
+    if (!enabled || !teamId || !isFirebaseConfigured()) return;
     return onSnapshot(
       query(collection(db, COLLECTION), where("teamId", "==", teamId), where("entryType", "==", "lead")),
       (snap) => setHeld({ teamId, logs: snap.docs.flatMap((d) => toLeadLog(d.id, d.data()) ?? []), error: false }),
@@ -25,8 +26,8 @@ export function useLeadMatchLogs(teamId: string | null): { logs: LeadLog[]; load
         setHeld({ teamId, logs: [], error: true });
       }
     );
-  }, [teamId]);
+  }, [enabled, teamId]);
 
-  if (!teamId) return { logs: [], loaded: true, error: false };
+  if (!enabled || !teamId) return { logs: [], loaded: true, error: false };
   return held?.teamId === teamId ? { logs: held.logs, loaded: true, error: held.error } : { logs: [], loaded: false, error: false };
 }

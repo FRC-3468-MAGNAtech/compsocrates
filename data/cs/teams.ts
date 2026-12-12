@@ -1,5 +1,5 @@
 /**
- * Adapter between CS's `teams/{TEAMCODE}` document and the app's `TeamDoc` (lib/team.ts). docs/ROUTES.md D1, D10, D12.
+ * Adapter between CS's `teams/{TEAMCODE}` document and the app's `TeamDoc` (lib/team.ts). vault/ROUTES D1, D10, D12.
  * No React, no Firebase.
  *
  * `selectedEvents: string[]` (TBA keys) is the SINGLE source of truth for a team's active events. The app's `activeEvents` /
@@ -9,7 +9,7 @@
  * simply lacks it): the names of the selected events as the Event Select admin saw them, written (merge) beside `selectedEvents`
  * by `selectedEventNamesPatch` so an event keeps its name when the data API is down. It is read here (`readSelectedEventNames`)
  * and is the "stored" step of the name chain in lib/events/names.ts. It never replaces a field CS owns, and a stale entry for
- * an event that was later deselected is harmless. Documented in docs/REMAINING.md ("additive fields").
+ * an event that was later deselected is harmless. Documented in vault/REMAINING ("additive fields").
  * Every other CS team field (`eventAttendees`, `manualTeamListsByEvent`, `formAccessOverrides`, `submissionControls`,
  * `tbaApiKey*`, `judgeBookCards`, ...) is never written by this adapter, so a merge write leaves it untouched.
  */
@@ -100,6 +100,7 @@ export function csTeamToTeamDoc(id: string, doc: CsTeamDoc): TeamDoc {
     ...(Object.keys(selectedEventNames).length > 0 ? { selectedEventNames } : {}),
     ...(archivedEvents.length > 0 ? { archivedEvents } : {}),
     ...(isRecord(record.formSubmissionSettings) ? { formSubmissionSettings: readFormSubmissionSettings(record.formSubmissionSettings) } : {}),
+    ...(record.allowMemberRoleChoice === true ? { allowMemberRoleChoice: true } : {}),
     ...(controls ? { submissionControls: controls } : {}),
     submissionLockout: readSubmissionLockout(controls),
     ...(isRecord(doc.eventAttendees) ? { eventAttendees: doc.eventAttendees as Record<string, string[]> } : {}),

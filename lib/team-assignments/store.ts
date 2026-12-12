@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, onSnapshot, query, where, type Query } from "firebase/firestore";
+import { collection, onSnapshot, query, where, type Query } from "@/lib/firebase/metered";
 import { useEffect, useMemo, useState } from "react";
 import { normalizeEventKey } from "@/config/event";
 import { CS_MATCH_ASSIGNMENTS, CS_PIT_ASSIGNMENTS, CS_TEAM_ASSIGNMENTS, csTeamRowsToDocs, eventKeyVariants, planAssignmentWrite, teamsToCsRows, type CsAssignmentRow } from "@/data/cs/assignments";
@@ -12,6 +12,7 @@ import { DEFAULT_PROGRAM, type ProgramId } from "@/config/programs/types";
 import { programData, useProgramData } from "@/lib/program/data";
 import type { FormEntryType } from "@/lib/form-entries-model";
 import { assignedTeamCounts, type TeamAssignKind, type TeamAssignmentsDoc, type TeamAssignVersion } from "@/lib/team-assignments/model";
+import { sharedSubscription } from "@/lib/shared-subscription";
 
 // D1: persistence for the Pit Scouting and Team Strategy assignments, in CS's collections (data/cs/assignments.ts):
 //   pit            -> pitAssignments   (one doc per team x scout)
@@ -31,7 +32,80 @@ function mirrorQuery(teamId: string, eventCode?: string): Query {
 
 const toRows = (docs: { id: string; data: () => Record<string, unknown> }[]): CsAssignmentRow[] => docs.map((d) => ({ id: d.id, data: d.data() }));
 
-type Held = { teamId: string; pit: CsAssignmentRow[]; team: CsAssignmentRow[]; mirror: CsAssignmentRow[]; answered: readonly string[] };
+type TeamRows = { pit: CsAssignmentRow[]; team: CsAssignmentRow[]; mirror: CsAssignmentRow[]; answered: readonly string[] };
+type Held = TeamRows & { teamId: string };
+
+type RowKey = "pit" | "team" | "mirror";
+
+/** The three listeners (pit, team, and the team-strategy mirror) of one scope. Each answer replaces its part; a listener the rules deny answers with no rows, which counts as answered. */
+function listenRows(queries: Record<RowKey, [Query, string]>, emit: (rows: TeamRows) => void): () => void {
+  let rows: TeamRows = { pit: [], team: [], mirror: [], answered: [] };
+  const apply = (key: RowKey, next: CsAssignmentRow[]) => {
+    rows = { ...rows, [key]: next, answered: rows.answered.includes(key) ? rows.answered : [...rows.answered, key] };
+    emit(rows);
+  };
+  const stops = (Object.keys(queries) as RowKey[]).map((key) =>
+    onSnapshot(
+      queries[key][0],
+      (snap) => apply(key, toRows(snap.docs)),
+      (err) => {
+        reportFirestoreError("team assignments subscription failed", err, queries[key][1]);
+        apply(key, []);
+      }
+    )
+  );
+  return () => stops.forEach((stop) => stop());
+}
+
+/**
+ * T-240 (c): the three team-scoped listeners, opened once per tab and team and shared by every `useTeamAssignmentDocs` (Recap, the profile, achievements, Scout
+ * Status, the dashboard and the forms each mounted their own).
+ */
+const teamRows = sharedSubscription<TeamRows>((teamId, emit) =>
+  listenRows(
+    {
+      pit: [query(collection(db, CS_PIT_ASSIGNMENTS), where("teamId", "==", teamId)), `${CS_PIT_ASSIGNMENTS} where teamId == ${teamId}`],
+      team: [query(collection(db, CS_TEAM_ASSIGNMENTS), where("teamId", "==", teamId)), `${CS_TEAM_ASSIGNMENTS} where teamId == ${teamId}`],
+      mirror: [mirrorQuery(teamId), `${CS_MATCH_ASSIGNMENTS} team mirror where teamId == ${teamId}`],
+    },
+    emit
+  )
+);
+
+/** Firestore's `in` takes at most 30 values. */
+const IN_LIMIT = 30;
+const SCOPE_SEPARATOR = "\u0000";
+
+/** The stored event keys (every alias) of the given events, sorted and unique; null when they do not fit one `in` query. */
+export function eventScopeKeys(eventCodes: readonly string[]): string[] | null {
+  const keys = [...new Set(eventCodes.flatMap((code) => eventKeyVariants(code)))].sort();
+  return keys.length <= IN_LIMIT ? keys : null;
+}
+
+/**
+ * T-251: the same three listeners narrowed to some events (`eventKey in` their aliases), shared per tab, team and event set: the shell's new-assignment watcher
+ * reads only the team's active events, live, instead of every event the team ever had.
+ */
+const eventRows = sharedSubscription<TeamRows>((scope, emit) => {
+  const [teamId, joined] = scope.split(SCOPE_SEPARATOR);
+  const keys = joined.split(",");
+  const scoped = (name: string) => query(collection(db, name), where("teamId", "==", teamId), where("eventKey", "in", keys));
+  const mirror = query(collection(db, CS_MATCH_ASSIGNMENTS), where("teamId", "==", teamId), where("assignmentType", "==", "team"), where("eventKey", "in", keys));
+  const label = (name: string) => `${name} where teamId == ${teamId} and eventKey in [${keys.join(", ")}]`;
+  return listenRows({ pit: [scoped(CS_PIT_ASSIGNMENTS), label(CS_PIT_ASSIGNMENTS)], team: [scoped(CS_TEAM_ASSIGNMENTS), label(CS_TEAM_ASSIGNMENTS)], mirror: [mirror, label(`${CS_MATCH_ASSIGNMENTS} team mirror`)] }, emit);
+});
+
+/** The held rows as the app's docs, with this tab's undo copy laid over. */
+function rowsToDocs(teamId: string, rows: TeamRows): TeamAssignmentsDoc[] {
+  const pit = csTeamRowsToDocs("pit", rows.pit, teamId);
+  const strategy = csTeamRowsToDocs("teamStrategy", [...rows.team, ...rows.mirror], teamId);
+  return [...pit, ...strategy].map((d) => {
+    const prev = previousRows.get(teamAssignmentDocId(teamId, d.eventCode, d.kind));
+    if (!prev) return d;
+    const kindRows = d.kind === "pit" ? prev.primary : [...prev.primary, ...prev.mirror];
+    return { ...d, previous: csTeamRowsToDocs(d.kind, kindRows, teamId).find((p) => p.eventCode === d.eventCode)?.current ?? null };
+  });
+}
 
 /**
  * Every Pit Scouting / Team Strategy assignment doc of the team, live: all events and both kinds (the notification, dashboard, form
@@ -54,43 +128,52 @@ export function useTeamAssignmentDocs(teamId: string | null): { docs: TeamAssign
   }, [data, connected, teamId]);
   useEffect(() => {
     if (data || !connected || !teamId || !isFirebaseConfigured()) return;
-    const apply = (key: "pit" | "team" | "mirror", rows: CsAssignmentRow[]) =>
-      setHeld((prev) => {
-        const base: Held = prev?.teamId === teamId ? prev : { teamId, pit: [], team: [], mirror: [], answered: [] };
-        return { ...base, [key]: rows, answered: base.answered.includes(key) ? base.answered : [...base.answered, key] };
-      });
-    const listen = (q: Query, key: "pit" | "team" | "mirror", label: string) =>
-      onSnapshot(
-        q,
-        (snap) => apply(key, toRows(snap.docs)),
-        (err) => {
-          reportFirestoreError("team assignments subscription failed", err, label);
-          apply(key, []);
-        }
-      );
-    const stops = [
-      listen(query(collection(db, CS_PIT_ASSIGNMENTS), where("teamId", "==", teamId)), "pit", `${CS_PIT_ASSIGNMENTS} where teamId == ${teamId}`),
-      listen(query(collection(db, CS_TEAM_ASSIGNMENTS), where("teamId", "==", teamId)), "team", `${CS_TEAM_ASSIGNMENTS} where teamId == ${teamId}`),
-      listen(mirrorQuery(teamId), "mirror", `${CS_MATCH_ASSIGNMENTS} team mirror where teamId == ${teamId}`),
-    ];
-    return () => stops.forEach((stop) => stop());
+    return teamRows.subscribe(teamId, (rows) => setHeld({ ...rows, teamId }));
   }, [data, connected, teamId]);
 
   const current = teamId && held?.teamId === teamId ? held : null;
-  const docs = useMemo(() => {
-    if (!teamId || !current) return [];
-    const pit = csTeamRowsToDocs("pit", current.pit, teamId);
-    const strategy = csTeamRowsToDocs("teamStrategy", [...current.team, ...current.mirror], teamId);
-    return [...pit, ...strategy].map((d) => {
-      const prev = previousRows.get(teamAssignmentDocId(teamId, d.eventCode, d.kind));
-      if (!prev) return d;
-      const rows = d.kind === "pit" ? prev.primary : [...prev.primary, ...prev.mirror];
-      return { ...d, previous: csTeamRowsToDocs(d.kind, rows, teamId).find((p) => p.eventCode === d.eventCode)?.current ?? null };
-    });
-  }, [teamId, current]);
+  const docs = useMemo(() => (teamId && current ? rowsToDocs(teamId, current) : []), [teamId, current]);
   if (!connected || !teamId || !isFirebaseConfigured()) return { docs: [], loaded: true };
   if (data) return ported?.teamId === teamId ? { docs: ported.docs, loaded: true } : { docs: [], loaded: false };
   // Loaded once each of the three listeners has answered (a listener the rules deny answers with an error, which counts).
+  return { docs, loaded: (current?.answered.length ?? 0) >= 3 };
+}
+
+/**
+ * T-251: the Pit Scouting / Team Strategy docs of the given events only (the shell's watcher passes the team's active events), live. The root program narrows its three
+ * listeners to those events (`eventScopeKeys`; more aliases than one `in` query takes fall back to the team-wide listeners); a namespaced program keeps one small document
+ * per team, event and kind, so its port's team feed is filtered here. No events: nothing is read.
+ */
+export function useEventAssignmentDocs(teamId: string | null, eventCodes: readonly string[]): { docs: TeamAssignmentsDoc[]; loaded: boolean } {
+  const { assignments: connected } = useProgramConfig().connection.features;
+  const data = useProgramData();
+  const keys = useMemo(() => eventScopeKeys(eventCodes), [eventCodes]);
+  const scope = teamId && keys && keys.length > 0 ? `${teamId}${SCOPE_SEPARATOR}${keys.join(",")}` : null;
+  const wanted = useMemo(() => new Set(eventCodes.map((c) => normalizeEventKey(c))), [eventCodes]);
+  const none = eventCodes.length === 0;
+  const tooMany = keys === null;
+  const [ported, setPorted] = useState<{ teamId: string; docs: TeamAssignmentsDoc[] } | null>(null);
+  const [held, setHeld] = useState<(TeamRows & { scope: string }) | null>(null);
+  useEffect(() => {
+    if (!data || !connected || !teamId || none || !isFirebaseConfigured()) return;
+    return data.teamAssignments.subscribeTeam(
+      teamId,
+      (docs) => setPorted({ teamId, docs }),
+      () => setPorted({ teamId, docs: [] }) // already reported by the port
+    );
+  }, [data, connected, teamId, none]);
+  useEffect(() => {
+    if (data || !connected || !teamId || none || !isFirebaseConfigured()) return;
+    if (tooMany) return teamRows.subscribe(teamId, (rows) => setHeld({ ...rows, scope: teamId }));
+    if (!scope) return;
+    return eventRows.subscribe(scope, (rows) => setHeld({ ...rows, scope }));
+  }, [data, connected, teamId, none, tooMany, scope]);
+
+  const heldScope = tooMany ? teamId : scope;
+  const current = heldScope && held?.scope === heldScope ? held : null;
+  const docs = useMemo(() => (teamId && current ? rowsToDocs(teamId, current).filter((d) => wanted.has(normalizeEventKey(d.eventCode))) : []), [teamId, current, wanted]);
+  if (!connected || !teamId || none || !isFirebaseConfigured()) return { docs: [], loaded: true };
+  if (data) return ported?.teamId === teamId ? { docs: ported.docs.filter((d) => wanted.has(normalizeEventKey(d.eventCode))), loaded: true } : { docs: [], loaded: false };
   return { docs, loaded: (current?.answered.length ?? 0) >= 3 };
 }
 

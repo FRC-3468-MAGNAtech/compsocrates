@@ -74,7 +74,8 @@ body {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  /* --app-font is set by the font selector (html[data-font], lib/font-css.ts); unset means the default face. */
+  font-family: var(--app-font, var(--font-sans), ui-sans-serif, system-ui, sans-serif);
 }
 
 ::selection {
@@ -384,6 +385,39 @@ html body[data-scroll-locked] {
   .bg-blob {
     animation: none !important;
   }
+}
+
+/* T-228: the Legacy themes take the previous app's LOOK as well as its colors (owner, Brain Dump checklist: "match the design of old CS
+   without following the layout"): flat solid cards with the old 12px corners and soft shadow (old CS: `bg-white rounded-xl shadow`), solid
+   buttons in the primary color instead of the gradient, small-radius pills (old buttons were `rounded`), no glass blur and no drifting
+   background. The layout stays the new app's. Every Legacy theme id starts with `legacy-` (lib/themes.ts), which <html data-theme> carries. */
+html[data-theme^="legacy-"] {
+  --radius-lg: 12px;
+  --radius-md: 12px;
+  --radius-sm: 6px;
+  --theme-gradient: linear-gradient(var(--color-primary), var(--color-primary));
+  --theme-gradient-h: linear-gradient(var(--color-primary), var(--color-primary));
+}
+
+html[data-theme^="legacy-"] .glass-panel,
+html[data-theme^="legacy-"] .glass-card,
+html[data-theme^="legacy-"] .glass-strong,
+html[data-theme^="legacy-"] .glass-pill,
+html[data-theme^="legacy-"] .table-shell {
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.06);
+  /* The blur made each shape its own stacking context; without it, a highlight drawn at -z-10 inside (the selected segment) would fall behind the card. */
+  isolation: isolate;
+}
+
+html[data-theme^="legacy-"] .glass-pill {
+  border-radius: 6px;
+}
+
+html[data-theme^="legacy-"] .bg-blob {
+  display: none;
 }
 
 /* ------------------------------------------------------------------------

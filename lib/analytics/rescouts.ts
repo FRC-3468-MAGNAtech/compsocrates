@@ -39,6 +39,15 @@ export type Rescout = {
   submittedAt: number;
   practiceSessionId: string;
   originalScouts: string[];
+  /** T-099: the uids of the people who scouted the alliance live (additive; absent on requests made before T-099, which credit no one). */
+  originalScoutIds: string[];
+  /** T-099: the live alliance accuracy (percent) when the re-scout was requested (additive; absent on older requests, the entries are then used). */
+  originalAccuracy: number | null;
+  /**
+   * T-198: the practice session this re-scout verifies (additive). Empty for a real-event re-scout (every request made before T-198). A practice match can be
+   * practice-scouted many times, so a practice re-scout is grouped by its session as well as its match and alliance.
+   */
+  originalSessionId: string;
 };
 
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -79,6 +88,9 @@ export function toRescout(id: string, data: Record<string, unknown>): Rescout {
     submittedAt: ms(data.submittedAt),
     practiceSessionId: text(data.practiceSessionId),
     originalScouts: Array.isArray(data.originalScouts) ? data.originalScouts.filter((s): s is string => typeof s === "string") : [],
+    originalScoutIds: Array.isArray(data.originalScoutIds) ? data.originalScoutIds.filter((s): s is string => typeof s === "string" && s !== "") : [],
+    originalAccuracy: finite(data.originalAccuracy),
+    originalSessionId: text(data.originalSessionId),
   };
 }
 
@@ -96,15 +108,18 @@ export function calculateRescoutAccuracy(scoutedScore: number, officialScore: nu
   return Math.round(Math.max(0, (1 - Math.abs(officialScore - scoutedScore) / officialScore) * 100));
 }
 
-export const rescoutGroupKey = (eventKey: string, matchKey: string, alliance: RescoutAlliance): string =>
-  `${normalizeEventKey(String(eventKey || "").trim())}::${normalizeCsMatchId(matchKey)}::${alliance}`;
+/** The group key: `event::match::alliance`, plus `::session:<id>` for a practice re-scout (T-198), so a live verification never mixes with a practice one. */
+export const rescoutGroupKey = (eventKey: string, matchKey: string, alliance: RescoutAlliance, sessionId: string = ""): string =>
+  `${normalizeEventKey(String(eventKey || "").trim())}::${normalizeCsMatchId(matchKey)}::${alliance}${sessionId ? `::session:${sessionId}` : ""}`;
 
 export type RescoutGroup = {
   key: string;
   eventKey: string;
   matchKey: string;
   alliance: RescoutAlliance;
-  /** One submitted re-scout per team (the earliest wins). */
+  /** T-198: the practice session the group verifies; empty for a real-event group. */
+  originalSessionId: string;
+  /** One submitted re-scout per team (the latest wins: T-099, an alliance that is re-scouted again is judged on the new session). */
   rescouts: Rescout[];
   teamNumbers: number[];
   officialScore: number | null;
@@ -126,17 +141,17 @@ export function groupRescouts(rescouts: readonly Rescout[], allianceSize: number
     const eventKey = normalizeEventKey(row.eventKey);
     const matchKey = normalizeCsMatchId(row.matchKey);
     if (!eventKey || !matchKey) continue;
-    const key = `${eventKey}::${matchKey}::${alliance}`;
+    const key = rescoutGroupKey(eventKey, matchKey, alliance, row.originalSessionId);
     let group = groups.get(key);
     if (!group) {
-      group = { key, eventKey, matchKey, alliance, rescouts: [], teamNumbers: [], officialScore: null, penaltyPoints: null, totalScoutedScore: null, accuracy: null, complete: false };
+      group = { key, eventKey, matchKey, alliance, originalSessionId: row.originalSessionId, rescouts: [], teamNumbers: [], officialScore: null, penaltyPoints: null, totalScoutedScore: null, accuracy: null, complete: false };
       groups.set(key, group);
     }
     const existing = group.rescouts.find((r) => r.teamNumber === row.teamNumber);
     if (existing) {
       const t0 = rescoutTime(existing);
       const t1 = rescoutTime(row);
-      if (t1 > 0 && (t0 === 0 || t1 < t0)) group.rescouts = [...group.rescouts.filter((r) => r.teamNumber !== row.teamNumber), row];
+      if (t1 > t0) group.rescouts = [...group.rescouts.filter((r) => r.teamNumber !== row.teamNumber), row];
     } else {
       group.rescouts.push(row);
       group.teamNumbers.push(row.teamNumber);
@@ -186,20 +201,4 @@ export function planRescoutUpdates(groups: Iterable<RescoutGroup>, comparisons: 
     }
   }
   return patches;
-}
-
-/** `event::match::team` of every robot that already has a submitted re-scout, except robots of a complete group below the compare accuracy (those may be re-scouted again). */
-export function rescoutedTeamKeys(rescouts: readonly Rescout[], groups: Iterable<RescoutGroup>): Set<string> {
-  const keys = new Set<string>();
-  for (const row of rescouts) {
-    if (!isSubmittedRescout(row) || row.teamNumber <= 0) continue;
-    const eventKey = normalizeEventKey(row.eventKey);
-    const matchKey = normalizeCsMatchId(row.matchKey);
-    if (eventKey && matchKey) keys.add(`${eventKey}::${matchKey}::${row.teamNumber}`);
-  }
-  for (const group of groups) {
-    if (!group.complete || (group.accuracy ?? 0) >= RESCOUT_COMPARE_MIN_ACCURACY) continue;
-    for (const team of group.teamNumbers) keys.delete(`${group.eventKey}::${group.matchKey}::${team}`);
-  }
-  return keys;
 }

@@ -148,15 +148,26 @@ function NoteTextarea({ note, testId, autoFocus, disabled, onChange }: { note: S
   );
 }
 
-/** The one big notes box of the form pages: a single text area that fills its panel (saved as one note; analytics shows it as one block). */
-function NotesTextArea({ value, onChange, disabled }: { value: string; onChange: (text: string) => void; disabled?: boolean }) {
+/**
+ * The one big notes box of the form pages: a single text area that fills its panel (saved as one note; analytics shows it as one block).
+ * `testId` replaces the default `notes-box` id; bump `focusKey` to put the cursor in the box (the practice workspace's drawer was opened on purpose).
+ */
+function NotesTextArea({ value, onChange, disabled, testId = "notes-box", focusKey = 0 }: { value: string; onChange: (text: string) => void; disabled?: boolean; testId?: string; focusKey?: number }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const lastFocusKey = useRef(0);
+  useEffect(() => {
+    if (focusKey === 0 || focusKey === lastFocusKey.current) return;
+    lastFocusKey.current = focusKey;
+    requestAnimationFrame(() => requestAnimationFrame(() => ref.current?.focus({ preventScroll: true })));
+  }, [focusKey]);
   return (
     <textarea
+      ref={ref}
       value={value}
       disabled={disabled}
       maxLength={MAX_NOTES_BOX_LENGTH}
       aria-label="Notes"
-      data-testid="notes-box"
+      data-testid={testId}
       placeholder="Write your notes here…"
       onChange={(e) => onChange(e.target.value)}
       className="h-full min-h-0 w-full flex-1 resize-none rounded-2xl bg-transparent p-2 text-base outline-none placeholder:text-[var(--muted-foreground)] focus-visible:ring-2 focus-visible:ring-[rgba(var(--glow),0.5)]"
@@ -180,8 +191,8 @@ function TabButton({ count, onClick, expanded, label, className, children }: { c
 }
 
 /** The notes box over a `StickyNote[]` (the form pages with sticky notes on): one note, see `setNotesBoxText`. */
-function NotesBox({ notes, onChange, disabled }: { notes: StickyNote[]; onChange: (notes: StickyNote[]) => void; disabled?: boolean }) {
-  return <NotesTextArea value={notesBoxText(notes)} disabled={disabled} onChange={(text) => onChange(setNotesBoxText(notes, text))} />;
+export function NotesBox({ notes, onChange, disabled, testId, focusKey }: { notes: StickyNote[]; onChange: (notes: StickyNote[]) => void; disabled?: boolean; testId?: string; focusKey?: number }) {
+  return <NotesTextArea value={notesBoxText(notes)} disabled={disabled} testId={testId} focusKey={focusKey} onChange={(text) => onChange(setNotesBoxText(notes, text))} />;
 }
 
 /**

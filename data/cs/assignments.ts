@@ -1,5 +1,5 @@
 /**
- * Adapter between CS's flat assignment collections and the app's assignment model (docs/ROUTES.md D1, D10). No React, no Firebase.
+ * Adapter between CS's flat assignment collections and the app's assignment model (vault/ROUTES D1, D10). No React, no Firebase.
  *
  * CS stores one document per scout x match (`matchAssignments`) or per scout x team (`pitAssignments`, `teamAssignments`,
  * plus a `matchAssignments` mirror of team-strategy rows with `assignmentType: "team"`, `matchKey: "team"`) and

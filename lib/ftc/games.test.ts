@@ -19,6 +19,18 @@ const oracleFields = oracle.allFields(oracle.BIOBUZZ_FORM_SCHEMA);
 const phases = (s: { auto: number; teleop: number; endgame: number; total: number }) => ({ auto: s.auto, teleop: s.teleop, endgame: s.endgame, total: s.total });
 const oracleScore = (values: oracle.FormValues) => oracle.calculateScore(oracle.BIOBUZZ_FORM_SCHEMA, values);
 
+// T-043: the one intended difference from the frozen original. Bottom Nectar is no longer an on/off toggle (`flowerBottomNectar`, 5 once) but a count of owned
+// flowers with it (`flowerBottomNectarCount`, 5 each), plus a no-points `flowerOwnedCount`. An original-shaped value set is translated (on = 1 flower, off = 0)
+// before the generated scorers see it, which is what `readEntryValues` does for a stored old entry; everything else must still match the original.
+const OLD_BOTTOM = "flowerBottomNectar";
+const NEW_KEYS = ["flowerOwnedCount", "flowerBottomNectarCount"];
+/** The generated form field keys for the original keys: the old toggle becomes the owned count and the Bottom Nectar count. */
+const generatedKeys = (keys: string[]): string[] => keys.flatMap((k) => (k === OLD_BOTTOM ? NEW_KEYS : [k]));
+const fromOracle = (values: oracle.FormValues): oracle.FormValues => {
+  const { [OLD_BOTTOM]: old, ...rest } = values;
+  return old === undefined ? rest : { ...rest, flowerBottomNectarCount: old ? 1 : 0 };
+};
+
 /** A small seeded PRNG so the fuzz cases are the same on every run. */
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -74,8 +86,8 @@ describe("BIOBUZZ golden: the generated scoring equals the frozen original", () 
     const off = oracle.defaultValuesForSchema(oracle.BIOBUZZ_FORM_SCHEMA);
     const on = Object.fromEntries(oracleFields.map((f) => [f.key, f.type === "counter" ? 5 : f.type === "text" ? "" : true]));
     for (const values of [off, on]) {
-      expect(phases(plugin.scoreValues(values))).toEqual(oracleScore(values));
-      expect(phases(calculateScore(form, values as FormValues))).toEqual(oracleScore(values));
+      expect(phases(plugin.scoreValues(fromOracle(values)))).toEqual(oracleScore(values));
+      expect(phases(calculateScore(form, fromOracle(values) as FormValues))).toEqual(oracleScore(values));
     }
     expect(oracleScore(on).total).toBe(3 + 5 + 5 * 20 + 5 * 20 + 5 + 5 * 2 + 5 * 1 + 5);
   });
@@ -85,9 +97,10 @@ describe("BIOBUZZ golden: the generated scoring equals the frozen original", () 
     for (let i = 0; i < 300; i++) {
       const values = randomValues(rand);
       const expected = oracleScore(values);
-      expect(phases(plugin.scoreValues(values)), `plugin #${i}`).toEqual(expected);
-      expect(phases(plugin.scoreDoc(values)), `scoreDoc #${i}`).toEqual(expected);
-      expect(phases(calculateScore(form, values as FormValues)), `form #${i}`).toEqual(expected);
+      const mine = fromOracle(values);
+      expect(phases(plugin.scoreValues(mine)), `plugin #${i}`).toEqual(expected);
+      expect(phases(plugin.scoreDoc(mine)), `scoreDoc #${i}`).toEqual(expected);
+      expect(phases(calculateScore(form, mine as FormValues)), `form #${i}`).toEqual(expected);
     }
   });
 
@@ -101,15 +114,16 @@ describe("BIOBUZZ config matches the original form", () => {
   const phaseOfSection = new Map<string, string>(def.sections.map((s) => [s.id, s.phase]));
 
   it("has exactly the original fields, in the original order", () => {
-    expect(def.fields.map((f) => f.key)).toEqual(oracleFields.map((f) => f.key));
+    expect(def.fields.map((f) => f.key)).toEqual(generatedKeys(oracleFields.map((f) => f.key)));
   });
 
   it("every scored field has the original points, rule and phase", () => {
     for (const f of oracleFields) {
-      const mine = def.fields.find((x) => x.key === f.key);
+      // Bottom Nectar is now a per-flower count (5 each) under its new key
+      const mine = def.fields.find((x) => x.key === (f.key === OLD_BOTTOM ? "flowerBottomNectarCount" : f.key));
       expect(mine, f.key).toBeDefined();
       if (f.points && f.phase) {
-        expect(mine?.points, f.key).toEqual({ mode: f.type === "counter" ? "perTally" : "whenOn", value: f.points });
+        expect(mine?.points, f.key).toEqual({ mode: f.type === "counter" || f.key === OLD_BOTTOM ? "perTally" : "whenOn", value: f.points });
         expect(phaseOfSection.get(mine?.section ?? ""), f.key).toBe(f.phase);
       } else {
         expect(mine?.points, f.key).toBeUndefined();
@@ -134,7 +148,8 @@ describe("BIOBUZZ config matches the original form", () => {
   it("carries the original unrealistic-scoring limits and primary scoring fields", () => {
     expect(BIOBUZZ_UNREALISTIC).toEqual({ autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40 });
     const limits = Object.fromEntries(def.fields.filter((f) => f.unrealisticAbove !== undefined).map((f) => [f.key, f.unrealisticAbove]));
-    expect(limits).toEqual(BIOBUZZ_UNREALISTIC);
+    // T-043: the two flower counts cannot exceed the four flowers on the field
+    expect(limits).toEqual({ ...BIOBUZZ_UNREALISTIC, flowerOwnedCount: 4, flowerBottomNectarCount: 4 });
     expect(def.fields.filter((f) => f.statRoles?.includes("primaryScoring")).map((f) => f.key)).toEqual(["autoTipHive", "teleTipHive"]);
     expect(def.fields.find((f) => f.key === "comments")?.statRoles).toEqual(["comments"]);
   });
@@ -151,7 +166,7 @@ describe("BIOBUZZ generated form", () => {
     expect(checkForm(form).filter((i) => i.severity === "error")).toEqual([]);
     expect(form).toMatchObject({ id: "biobuzz", name: "BIOBUZZ", formType: "match-scout", version: 1, status: "published", scoringEnabled: true, origin: "built-in" });
     // the alliance role select is the one added key (the original had none); every original key keeps its place
-    expect(valueFields(form).map((f) => f.key).filter((k) => k !== "allianceRole")).toEqual(oracleFields.map((f) => f.key));
+    expect(valueFields(form).map((f) => f.key).filter((k) => k !== "allianceRole")).toEqual(generatedKeys(oracleFields.map((f) => f.key)));
   });
 
   it("scores by its fields' own rules (no custom scorer) and has the sticky notes panel on", () => {
@@ -161,12 +176,16 @@ describe("BIOBUZZ generated form", () => {
 
   it("has the original defaults", () => {
     const now = defaultValues(form);
-    for (const [key, value] of Object.entries(oracle.defaultValuesForSchema(oracle.BIOBUZZ_FORM_SCHEMA))) expect(now[key], key).toEqual(value);
+    for (const [key, value] of Object.entries(fromOracle(oracle.defaultValuesForSchema(oracle.BIOBUZZ_FORM_SCHEMA)))) expect(now[key], key).toEqual(value);
+    expect(now.flowerOwnedCount).toBe(0);
+    expect(now.flowerBottomNectarCount).toBe(0);
+    expect("flowerBottomNectar" in now).toBe(false);
   });
 
   it("carries the unrealistic limits and stat roles onto its fields", () => {
     const byKey = new Map(valueFields(form).map((f) => [f.key, f]));
     for (const [key, limit] of Object.entries(BIOBUZZ_UNREALISTIC)) expect(byKey.get(key)?.unrealisticAbove, key).toBe(limit);
+    for (const key of NEW_KEYS) expect(byKey.get(key)?.max, key).toBe(4);
     expect(byKey.get("diedDuringMatch")?.statRoles).toEqual(["reliability", "died"]);
     expect(byKey.get("teleTipHive")?.statRoles).toEqual(["primaryScoring"]);
   });
@@ -174,7 +193,7 @@ describe("BIOBUZZ generated form", () => {
   it("puts teleop's fields in the Hive, Flower and Garden groups", () => {
     const teleop = form.sections.find((s) => s.id === "teleop");
     expect(teleop?.groups?.map((g) => g.id)).toEqual(["hive", "flower", "garden"]);
-    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", flowerBottomNectar: "flower", flowerPollenNectar: "flower", gardenPollenNectar: "garden" });
+    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower", gardenPollenNectar: "garden" });
   });
 });
 

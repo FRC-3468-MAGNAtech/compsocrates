@@ -5,6 +5,9 @@ import { DEFAULT_PROGRAM, isProgramId, type ProgramId } from "@/config/programs/
 /** Top-level paths that belong to the platform, not to a program: never prefixed. */
 export const PLATFORM_PATHS = ["/", "/login", "/signup", "/apply", "/finish-setup", "/privacy-policy", "/terms-of-service", "/api"] as const;
 
+/** The sign-in page. A signed-in person is sent away from it, so the pre-paint theme script treats whatever it finds there as a signed-out visit. */
+export const LOGIN_PATH = "/login";
+
 export function isPlatformPath(path: string): boolean {
   const p = path.split(/[?#]/)[0] || "/";
   return PLATFORM_PATHS.some((x) => (x === "/" ? p === "/" : p === x || p.startsWith(`${x}/`)));

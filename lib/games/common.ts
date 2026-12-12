@@ -17,6 +17,7 @@ import type {
   RescoutDiff,
   RescoutField,
   TacticalPrediction,
+  PredictionShape,
   VerificationMetric,
   VerificationResult,
 } from "@/lib/games/types";
@@ -100,11 +101,20 @@ export function compareScoutToLead(
 // Prediction (predictionEngine.ts)
 // ---------------------------------------------------------------------------------------------------------------------
 
-function sourceMatches(doc: CsDoc, source: PredictionSource): boolean {
+/** What the page shows for a game whose plugin names no `predictionShape`: REBUILT's start, role and "Climb %", no alliance objectives. */
+export const DEFAULT_PREDICTION_SHAPE: PredictionShape = { startingPosition: true, role: true, successLabel: "Climb %", objectives: [] };
+
+export function sourceMatches(doc: CsDoc, source: PredictionSource): boolean {
   const isPractice = Boolean(doc.isPracticeScouting || doc.practiceMode || doc.matchType === "practice");
   if (source === "official") return !isPractice;
   if (source === "practice") return isPractice;
   return true;
+}
+
+/** The estimate the page shows: mean and the confidence percentile averaged (just the value for one row). */
+export function conservativeEstimateOf(scores: number[], confidence: ConfidenceTier): number {
+  const average = scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length : 0;
+  return Math.round((average + percentile(scores, confidence)) / (scores.length > 1 ? 2 : 1));
 }
 
 function percentile(values: number[], confidence: ConfidenceTier): number {
@@ -129,8 +139,7 @@ export function buildTacticalPrediction(
   const climbRows = rows.filter((doc) => Boolean(autoClimbed(doc) || statusOf(doc)));
   const successPattern = new RegExp(PREDICTION.climbSuccessStatusPattern, "i");
   const climbSuccesses = climbRows.filter((doc) => autoClimbed(doc) || successPattern.test(statusOf(doc))).length;
-  const average = scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length : 0;
-  const conservativeEstimate = Math.round((average + percentile(scores, confidenceTier)) / (scores.length > 1 ? 2 : 1));
+  const conservativeEstimate = conservativeEstimateOf(scores, confidenceTier);
   const role: TacticalPrediction["role"] =
     conservativeEstimate >= PREDICTION.offenseMinPoints
       ? "Offense"
@@ -166,13 +175,19 @@ function toNumber(value: unknown): number {
   return 0;
 }
 
+/** No value stored at all (a field the scout never recorded), as opposed to a recorded zero, false or empty text. */
+const isAbsent = (value: unknown): boolean => value === undefined || value === null;
+
+/** T-265: one row's difference is at most 100%, so a single far-off count cannot outweigh the rest of the comparison. */
+const capDiff = (diff: number): number => Math.min(1, diff);
+
 function compareField(spec: RescoutFieldSpec, original: unknown, exemplar: unknown): RescoutField {
   const { key, label, weight } = spec;
   switch (spec.kind) {
     case "number": {
       const orig = toNumber(original);
       const ex = toNumber(exemplar);
-      const diff = Math.abs(orig - ex) / Math.max(1, Math.abs(orig));
+      const diff = capDiff(Math.abs(orig - ex) / Math.max(1, Math.abs(orig)));
       return { key, label, original: orig, exemplar: ex, diff, weight };
     }
     case "boolean": {
@@ -190,14 +205,16 @@ function compareField(spec: RescoutFieldSpec, original: unknown, exemplar: unkno
       const exArray = Array.isArray(exemplar) ? exemplar.map(toNumber) : [];
       const avg = (values: number[]) => (values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : 0);
       const origAvg = avg(origArray);
-      const diff = Math.abs(origAvg - avg(exArray)) / Math.max(1, Math.abs(origAvg));
+      const diff = capDiff(Math.abs(origAvg - avg(exArray)) / Math.max(1, Math.abs(origAvg)));
       return { key, label, original: origArray, exemplar: exArray, diff, weight };
     }
   }
 }
 
 export function computeRescoutDiff(original: CsDoc, exemplar: CsDoc, specs: readonly RescoutFieldSpec[]): RescoutDiff {
-  const fields = specs.map((spec) => compareField(spec, readPath(original, spec.key), readPath(exemplar, spec.key)));
+  const fields = specs
+    .filter((spec) => !(spec.skipWhenAbsent === true && isAbsent(readPath(original, spec.key))))
+    .map((spec) => compareField(spec, readPath(original, spec.key), readPath(exemplar, spec.key)));
   const totalWeight = fields.reduce((sum, f) => sum + f.weight, 0) || 1;
   const weightedDiff = fields.reduce((sum, f) => sum + f.diff * f.weight, 0);
   const diffPercent = Math.round((weightedDiff / totalWeight) * 1000) / 10;

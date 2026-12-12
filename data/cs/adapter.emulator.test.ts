@@ -558,6 +558,7 @@ describe("2. scouting writes", () => {
       manualNoteText: "",
       manualFlaggedAt: expect.any(Number),
       manualFlaggedBy: lead,
+      updatedAt: expect.any(Number),
     });
     expect((await scoutEntries.getEntries(team))[0].manualFlags[0]).toMatchObject({ reason: "No teleop score" });
 
@@ -679,7 +680,7 @@ describe("3. users and teams", () => {
     await as(admin1);
     await teamMembers.updateMemberAccess({ teamId: team, uid: admin1, name: "Admin" }, member, { primaryRole: "pit-scout", secondaryRoles: ["drive-team"], isAdmin: true });
     const after = (await raw(`users/${ada}`))!;
-    expect(after).toEqual({ ...before, role: "pit-scout", roles: ["pit-scout", "drive-team"], secondaryRoles: ["drive-team"], isTeamAdmin: true });
+    expect(after).toEqual({ ...before, role: "pit-scout", roles: ["pit-scout", "drive-team"], secondaryRoles: ["drive-team"], isTeamAdmin: true, rosterChangedAt: expect.any(Number) }); // T-280: every user write stamps rosterChangedAt
     expect(after.encryptedUserData).toBe("ENCRYPTED-BLOB");
     const logs = await admin().collection("auditLog").get();
     expect(logs.size).toBe(1);
@@ -1186,7 +1187,7 @@ describe("6. sub-in requests", () => {
   it("request -> visible to teammates -> claimed by another member -> visible as claimed", async () => {
     const { team, ada, grace, actor } = await setup();
     await as(ada);
-    const res = await subIns.requestSubIn({ teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: [] });
+    const res = await subIns.requestSubIn({ program: "frc", teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: [] });
     expect(res).toEqual({ ok: true });
     const [stored] = await rowsOf("subInRequests", team);
     expect(stored.data).toEqual({ teamId: team, eventKey: "2026arli", matchKey: "Q12", matchLabel: "Qualification 12", teamNumber: 1234, requestedById: ada, requestedByName: "ada", requestedAt: NOW, status: "open", claimedById: null, claimedByName: null, claimedAt: null, expiresAt: NOW });
@@ -1199,30 +1200,30 @@ describe("6. sub-in requests", () => {
 
     // asking again for the same robot is refused client-side (existing request) and nothing more is written
     await as(ada);
-    expect(await subIns.requestSubIn({ teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: requests })).toMatchObject({ ok: false, reason: expect.stringContaining("already been requested") });
+    expect(await subIns.requestSubIn({ program: "frc", teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: requests })).toMatchObject({ ok: false, reason: expect.stringContaining("already been requested") });
     expect(await rowsOf("subInRequests", team)).toHaveLength(1);
     // the requester cannot take their own request
-    expect(await subIns.claimSubIn(stored.id, actor(ada))).toMatchObject({ ok: false, reason: expect.stringContaining("own request") });
+    expect(await subIns.claimSubIn("frc", stored.id, actor(ada))).toMatchObject({ ok: false, reason: expect.stringContaining("own request") });
 
     await as(grace);
-    expect(await subIns.claimSubIn(stored.id, actor(grace))).toEqual({ ok: true });
+    expect(await subIns.claimSubIn("frc", stored.id, actor(grace))).toEqual({ ok: true });
     expect((await raw(`subInRequests/${stored.id}`))!).toEqual({ ...stored.data, status: "claimed", claimedById: grace, claimedByName: "grace", claimedAt: NOW });
     await hook.waitFor((s) => s.requests[0]?.status === "claimed");
     expect(subInModel.claimedAssignments(hook.result.current.requests, "2026arli", grace)).toEqual([{ matchType: "Qualification", matchNumber: 12, teamNumber: 1234, requestId: stored.id }]);
     // a third member is told it is gone
     const { hank } = { hank: `${team}-hank` };
     await as(hank);
-    expect(await subIns.claimSubIn(stored.id, actor(hank))).toMatchObject({ ok: false, reason: expect.stringContaining("already took") });
+    expect(await subIns.claimSubIn("frc", stored.id, actor(hank))).toMatchObject({ ok: false, reason: expect.stringContaining("already took") });
     hook.unmount();
   });
 
   it("two simultaneous claims: the transaction lets exactly one win", async () => {
     const { team, ada, grace, actor } = await setup();
     await as(ada);
-    await subIns.requestSubIn({ teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: [] });
+    await subIns.requestSubIn({ program: "frc", teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: [] });
     const [{ id }] = await rowsOf("subInRequests", team);
     await as(grace);
-    const results = await Promise.all([subIns.claimSubIn(id, actor(grace)), subIns.claimSubIn(id, actor(grace))]);
+    const results = await Promise.all([subIns.claimSubIn("frc", id, actor(grace)), subIns.claimSubIn("frc", id, actor(grace))]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.filter((r) => !r.ok)).toHaveLength(1);
     expect((await raw(`subInRequests/${id}`))!.status).toBe("claimed");
@@ -1231,16 +1232,17 @@ describe("6. sub-in requests", () => {
   it("cancel: only the requester, only while open; the doc stays as `cancelled` and is hidden from the dashboard list", async () => {
     const { team, ada, grace, actor } = await setup();
     await as(ada);
-    await subIns.requestSubIn({ teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: [] });
+    await subIns.requestSubIn({ program: "frc", teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: [] });
     const [{ id, data }] = await rowsOf("subInRequests", team);
     await as(grace);
-    expect(await subIns.cancelSubIn(id)).toMatchObject({ ok: false }); // the rules: only the requester cancels
+    expect(await subIns.cancelSubIn("frc", id)).toMatchObject({ ok: false }); // the rules: only the requester cancels
     expect((await raw(`subInRequests/${id}`))!.status).toBe("open");
     await as(ada);
-    expect(await subIns.cancelSubIn(id)).toEqual({ ok: true });
+    expect(await subIns.cancelSubIn("frc", id)).toEqual({ ok: true });
     expect(await raw(`subInRequests/${id}`)).toEqual({ ...data, status: "cancelled" });
     const hook = feed(team);
-    const { requests } = await hook.waitFor((s) => s.requests.length === 1);
+    // The client's local cache still holds the "open" copy this client wrote; the listener shows it first, then the server's "cancelled" one.
+    const { requests } = await hook.waitFor((s) => s.requests.length === 1 && s.requests[0].status === "cancelled");
     expect(subInModel.visibleRequests(requests, "2026arli", Date.now())).toEqual([]);
     hook.unmount();
   });
@@ -1259,30 +1261,32 @@ describe("6. sub-in requests", () => {
     expect(subInModel.visibleRequests(requests, "2026arli", Date.now()).map((r) => r.id)).toEqual(["fresh"]);
     expect(subInModel.claimableFor(requests, "2026arli", grace, Date.now()).map((r) => r.id)).toEqual(["fresh"]);
     const before = (await raw("subInRequests/old"))!;
-    expect(await subIns.claimSubIn("old", actor(grace))).toMatchObject({ ok: false, reason: expect.stringContaining("expired") });
+    expect(await subIns.claimSubIn("frc", "old", actor(grace))).toMatchObject({ ok: false, reason: expect.stringContaining("expired") });
     expect(await raw("subInRequests/old")).toEqual(before);
     // an expired request no longer blocks a new one for the same robot
     await as(ada);
-    expect(await subIns.requestSubIn({ teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: requests })).toEqual({ ok: true });
+    expect(await subIns.requestSubIn({ program: "frc", teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: requests })).toEqual({ ok: true });
     hook.unmount();
   });
 
   it("a member of ANOTHER team is denied: reading, requesting into, claiming, cancelling and deleting", async () => {
     const { team, ada, zed, actor } = await setup();
     await as(ada);
-    await subIns.requestSubIn({ teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: [] });
+    await subIns.requestSubIn({ program: "frc", teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: [] });
     const [{ id, data }] = await rowsOf("subInRequests", team);
 
     await as(zed);
     const hook = feed(team);
-    await hook.waitFor((s) => s.loaded);
+    // The same client wrote the request as ada, so its local cache shows it to the new listener first; the server then refuses the query and the
+    // hook reports the error and empties the list.
+    await hook.waitFor((s) => s.loaded && s.requests.length === 0);
     expect(hook.result.current.requests).toEqual([]); // the team-scoped query is refused
     await denied(getDocs(query(collection(db, "subInRequests"), where("teamId", "==", team))));
     await denied(getDoc(doc(db, "subInRequests", id)));
-    expect(await subIns.requestSubIn({ teamId: team, eventKey: "2026arli", actor: actor(zed), target: { ...target, matchNumber: 20 }, existing: [] })).toMatchObject({ ok: false });
-    expect(await subIns.claimSubIn(id, actor(zed))).toMatchObject({ ok: false });
-    expect(await subIns.cancelSubIn(id)).toMatchObject({ ok: false });
-    expect(await subIns.deleteSubIn(id)).toMatchObject({ ok: false });
+    expect(await subIns.requestSubIn({ program: "frc", teamId: team, eventKey: "2026arli", actor: actor(zed), target: { ...target, matchNumber: 20 }, existing: [] })).toMatchObject({ ok: false });
+    expect(await subIns.claimSubIn("frc", id, actor(zed))).toMatchObject({ ok: false });
+    expect(await subIns.cancelSubIn("frc", id)).toMatchObject({ ok: false });
+    expect(await subIns.deleteSubIn("frc", id)).toMatchObject({ ok: false });
     expect(await raw(`subInRequests/${id}`)).toEqual(data);
     expect(await rowsOf("subInRequests", team)).toHaveLength(1);
     hook.unmount();
@@ -1291,16 +1295,16 @@ describe("6. sub-in requests", () => {
   it("delete and clear-all are for team admins only", async () => {
     const { team, admin1, ada, actor } = await setup();
     await as(ada);
-    for (const n of [12, 13, 14]) await subIns.requestSubIn({ teamId: team, eventKey: "2026arli", actor: actor(ada), target: { ...target, matchNumber: n }, existing: [] });
+    for (const n of [12, 13, 14]) await subIns.requestSubIn({ program: "frc", teamId: team, eventKey: "2026arli", actor: actor(ada), target: { ...target, matchNumber: n }, existing: [] });
     const stored = await rowsOf("subInRequests", team);
     expect(stored).toHaveLength(3);
     const parsed = stored.map((r) => subInModel.parseSubInRequest(r.id, r.data));
-    expect(await subIns.deleteSubIn(parsed[0].id)).toMatchObject({ ok: false });
-    expect(await subIns.clearAllSubIns(parsed)).toMatchObject({ ok: false });
+    expect(await subIns.deleteSubIn("frc", parsed[0].id)).toMatchObject({ ok: false });
+    expect(await subIns.clearAllSubIns("frc", parsed)).toMatchObject({ ok: false });
     expect(await rowsOf("subInRequests", team)).toHaveLength(3);
     await as(admin1);
-    expect(await subIns.deleteSubIn(parsed[0].id)).toEqual({ ok: true });
-    expect(await subIns.clearAllSubIns(parsed.slice(1))).toEqual({ ok: true });
+    expect(await subIns.deleteSubIn("frc", parsed[0].id)).toEqual({ ok: true });
+    expect(await subIns.clearAllSubIns("frc", parsed.slice(1))).toEqual({ ok: true });
     expect(await rowsOf("subInRequests", team)).toHaveLength(0);
   });
 });

@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { IdRow, IdToolShell, ID_ROW_CAP, useOneShot } from "@/components/admin/id-tool-shell";
 import { useAuth } from "@/lib/auth";
+import { useProgram } from "@/lib/program/context";
 import { filterMatchScoutIdRows, formatSubmitted, matchScoutIdRows } from "@/lib/admin/id-tools";
 import { getEntries, type ScoutEntry } from "@/lib/scout-entries";
 
@@ -14,7 +15,9 @@ const NO_ENTRIES: ScoutEntry[] = [];
  */
 export function MatchScoutIdsPanel() {
   const { profile } = useAuth();
-  const { data, error, loading, refreshing, refresh } = useOneShot(profile?.teamId ?? null, getEntries, "match scout IDs load failed", NO_ENTRIES);
+  const program = useProgram();
+  const loadEntries = useCallback((teamId: string) => getEntries(teamId, program), [program]);
+  const { data, error, loading, refreshing, refresh } = useOneShot(profile?.teamId ?? null, loadEntries, "match scout IDs load failed", NO_ENTRIES);
   const [search, setSearch] = useState("");
   const rows = useMemo(() => matchScoutIdRows(data ?? NO_ENTRIES), [data]);
   const filtered = useMemo(() => filterMatchScoutIdRows(rows, search), [rows, search]);

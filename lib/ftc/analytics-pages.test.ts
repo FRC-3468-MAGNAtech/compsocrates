@@ -4,13 +4,13 @@ import { FTC_UNAVAILABLE_PATHS } from "@/config/programs/ftc";
 import { analyticsNav } from "@/lib/nav";
 import { resolveSidebar, type SidebarNode } from "@/lib/sidebar/resolve";
 
-// Performance Reliability and Robot Radar exist in BOTH programs: the same links in the sidebar section (Analytics), the tab strip and the customizer.
+// Performance Reliability, Robot Radar, Accuracy Verification, Accuracy Compare and Match Prediction exist in BOTH programs: the same links in the sidebar section (Analytics), the tab strip and the customizer.
 
-const PAGES = ["/analytics/performance-reliability", "/analytics/robot-radar"];
+const PAGES = ["/analytics/performance-reliability", "/analytics/robot-radar", "/analytics/accuracy-verification", "/analytics/accuracy-compare", "/analytics/match-prediction"];
 const tabsFor = (program: "frc" | "ftc") => analyticsNav.filter((item) => !isUnavailableInProgram(program, item.href)).map((item) => item.href);
 const flat = (nodes: SidebarNode[]): SidebarNode[] => nodes.flatMap((n) => [n, ...(n.children ?? [])]);
 
-describe("the three pages are connected and available for both programs", () => {
+describe("the analytics pages are connected and available for both programs", () => {
   it("the two analytics pages and any event key are connected and not greyed out", () => {
     for (const program of ["frc", "ftc"] as const) {
       for (const path of [...PAGES, "/events/2025-USCALAB", "/events/2026lake"]) {
@@ -20,8 +20,8 @@ describe("the three pages are connected and available for both programs", () => 
     }
   });
 
-  it("the greyed-out list keeps only the pages that still do not exist in FTC", () => {
-    expect([...FTC_UNAVAILABLE_PATHS]).toEqual(["/analytics/accuracy-compare", "/analytics/accuracy-verification", "/analytics/match-prediction", "/judge-book"]);
+  it("the hidden-page list is empty: no page is FRC-only any more (the mechanism stays in code)", () => {
+    expect([...FTC_UNAVAILABLE_PATHS]).toEqual([]);
   });
 });
 
@@ -32,9 +32,9 @@ describe("tab strip", () => {
     expect(tabsFor("frc").filter((h) => ftc.includes(h))).toEqual(ftc);
   });
 
-  it("FTC lacks only the pages that are still FRC-only", () => {
+  it("FTC lacks no analytics tab the other program has", () => {
     const missing = tabsFor("frc").filter((h) => !tabsFor("ftc").includes(h));
-    expect(missing.sort()).toEqual(["/analytics/accuracy-compare", "/analytics/accuracy-verification", "/analytics/match-prediction"]);
+    expect(missing).toEqual([]);
   });
 });
 

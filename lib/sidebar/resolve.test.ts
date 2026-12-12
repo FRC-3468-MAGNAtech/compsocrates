@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BarChart3, Star } from "lucide-react";
+import { PROGRAMS } from "@/config/programs";
 import { NAV_PAGES, mainNav, secondaryNav } from "@/lib/nav";
 import { canAccessPage, defaultPageAccessConfig, type AccessUser } from "@/lib/page-access/access";
 import { defaultEntries, normalizeEntries, parseSidebarConfig } from "@/lib/sidebar/layout";
@@ -15,6 +16,18 @@ const FORM_IDS = ["match-scout-form", "lead-scout-form", "match-strategy-form", 
 /** The default entries with some entries replaced or added. */
 const withEntries = (change: (e: SidebarEntry[]) => SidebarEntry[]) => cfg(change(defaultEntries()));
 
+/** Runs `fn` while FTC lacks the Judge Book. No page is missing from FTC's sidebar any more (the Judge Book was built for both programs), so the "a program hides a page it lacks" rule is exercised with a stand-in. */
+function whileFtcLacksJudgeBook<T>(fn: () => T): T {
+  const ftc = PROGRAMS.ftc as unknown as { unavailablePaths: readonly string[] };
+  const was = ftc.unavailablePaths;
+  ftc.unavailablePaths = ["/judge-book"];
+  try {
+    return fn();
+  } finally {
+    ftc.unavailablePaths = was;
+  }
+}
+
 describe("default layout (no config)", () => {
   it("has a Forms group holding every form page, in the code's order", () => {
     const out = resolveSidebar(input());
@@ -27,13 +40,38 @@ describe("default layout (no config)", () => {
 
   it("keeps non-form pages (Analytics, Practice Scouting, Judge Book) outside the group, and today's order otherwise", () => {
     const out = resolveSidebar(input());
-    expect(topIds(out.main)).toEqual(["event-selection", "assignments", "dashboard", "match-list", "forms", "analytics", "practice-scouting", "scout-accuracy", "my-scouting", "judge-book", "people", "achievements", "team-management"]);
+    expect(topIds(out.main)).toEqual(["event-selection", "assignments", "dashboard", "match-list", "forms", "analytics", "practice-scouting", "scout-accuracy", "my-scouting", "judge-book", "people", "achievements", "recap", "team-management"]);
     expect(topIds(out.footer)).toEqual(secondaryNav.map((i) => i.id));
   });
 
-  it("shows exactly the code's pages for an admin who can open everything", () => {
+  it("shows exactly the code's pages for an admin who can open everything, except a page reached from another page (T-102)", () => {
     const out = resolveSidebar(input());
-    expect(ids([...out.main, ...out.footer]).filter((id) => id !== FORMS_GROUP_ID).sort()).toEqual(NAV_PAGES.map((p) => p.id).sort());
+    const reachedElsewhere = NAV_PAGES.filter((p) => p.hideWhenCan).map((p) => p.id);
+    expect(reachedElsewhere).toEqual(["guest-scout-accuracy"]);
+    expect(ids([...out.main, ...out.footer]).filter((id) => id !== FORMS_GROUP_ID).sort()).toEqual(NAV_PAGES.map((p) => p.id).filter((id) => !reachedElsewhere.includes(id)).sort());
+  });
+
+  it("T-102: Guest Scout Accuracy has a sidebar item only for someone who cannot open Scout Accuracy (a guest account)", () => {
+    const sidebarFor = (primaryRole: AccessUser["primaryRole"]) => {
+      const u: AccessUser = { uid: "u1", isAdmin: false, isOwner: false, primaryRole, secondaryRoles: [] };
+      return ids(resolveSidebar(input({ isAdmin: false, can: (id) => canAccessPage(u, id, null) })).main);
+    };
+    expect(sidebarFor("guest")).toContain("guest-scout-accuracy");
+    for (const role of ["lead-scout", "team-coach", "team-mentor"] as const) {
+      const shown = sidebarFor(role);
+      expect(shown, role).toContain("scout-accuracy");
+      expect(shown, role).not.toContain("guest-scout-accuracy");
+    }
+  });
+
+  it("T-205: on the guest page Scout Accuracy stays selected for the team, and a guest's own item is the selected one", () => {
+    const activeFor = (primaryRole: AccessUser["primaryRole"]) => {
+      const u: AccessUser = { uid: "u1", isAdmin: false, isOwner: false, primaryRole, secondaryRoles: [] };
+      const out = resolveSidebar(input({ isAdmin: false, can: (id) => canAccessPage(u, id, null), pathname: "/scout-accuracy/guests" }));
+      return flat(out.main).filter((n) => n.active).map((n) => n.id);
+    };
+    expect(activeFor("lead-scout")).toEqual(["scout-accuracy"]);
+    expect(activeFor("guest")).toEqual(["guest-scout-accuracy"]);
   });
 
   it("is the same for every team that never customized (null, an empty config, an unreadable one)", () => {
@@ -73,7 +111,7 @@ describe("config handling", () => {
       { id: "admin-panel", kind: "page", parent: FOOTER_ZONE, order: 0 },
     ]);
     const out = resolveSidebar(input({ config }));
-    expect(ids([...out.main, ...out.footer]).sort()).toEqual(NAV_PAGES.map((p) => p.id).sort());
+    expect(ids([...out.main, ...out.footer]).sort()).toEqual(NAV_PAGES.filter((p) => !p.hideWhenCan).map((p) => p.id).sort());
     expect(out.main[0].id).toBe("dashboard");
     // Footer pages come back in the footer; a form page with no Forms group in the config lands at the top level.
     expect(topIds(out.footer)).toContain("changelog");
@@ -145,14 +183,17 @@ describe("gating is applied after the config (customization never grants access)
 
   it("HIDES a page the program does not have (FTC), in the default layout and under a config, and keeps it for FRC", () => {
     const has = (r: ReturnType<typeof resolveSidebar>) => flat([...r.main, ...r.footer]).some((n) => n.id === "judge-book");
-    expect(has(resolveSidebar(input({ program: "ftc" })))).toBe(false);
-    expect(has(resolveSidebar(input({ program: "ftc", config: withEntries((e) => e) })))).toBe(false);
+    whileFtcLacksJudgeBook(() => {
+      expect(has(resolveSidebar(input({ program: "ftc" })))).toBe(false);
+      expect(has(resolveSidebar(input({ program: "ftc", config: withEntries((e) => e) })))).toBe(false);
+    });
     expect(has(resolveSidebar(input({ program: "frc" })))).toBe(true);
+    expect(has(resolveSidebar(input({ program: "ftc" })))).toBe(true); // built for both programs
   });
 
   it("hides an FTC-unavailable page when the config hides it too", () => {
     const config = withEntries((e) => e.map((x) => (x.id === "judge-book" ? { ...x, hidden: true } : x)));
-    expect(ids(resolveSidebar(input({ program: "ftc", config })).main)).not.toContain("judge-book");
+    whileFtcLacksJudgeBook(() => expect(ids(resolveSidebar(input({ program: "ftc", config })).main)).not.toContain("judge-book"));
   });
 
   it("hides a group with no visible children (all denied by access, or all hidden by the config)", () => {
@@ -217,6 +258,6 @@ describe("active route", () => {
 
   it("matches the code list: every main page of the old list is reachable", () => {
     const out = resolveSidebar(input());
-    for (const item of mainNav) expect(ids(out.main)).toContain(item.id);
+    for (const item of mainNav.filter((p) => !p.hideWhenCan)) expect(ids(out.main)).toContain(item.id);
   });
 });

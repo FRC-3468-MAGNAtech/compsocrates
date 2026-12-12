@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { EventAttendance } from "@/lib/event-attendance";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import { computeProfileStats } from "@/lib/profile/stats";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { TeamMember } from "@/lib/team-members";
-import { BUILTIN_ACHIEVEMENTS } from "./builtins";
+import { BUILTIN_ACHIEVEMENTS, CORE_BUILTIN_ACHIEVEMENTS } from "./builtins";
 import { ACHIEVEMENT_LIMITS, EMPTY_ACHIEVEMENT_CONFIG, achievementName, applyOverride, cleanText, effectiveAchievements, parseAchievementConfig, validateConfigInput } from "./config";
 import { evaluate, type AchievementDefinition } from "./engine";
-import { METRICS, METRIC_IDS, metricsForProgram, type AchievementFacts } from "./metrics";
+import { BASE_METRIC_IDS, METRICS, METRIC_IDS, metricsForProgram, type AchievementFacts } from "./metrics";
 import { buildItems, earnedOnly, filterAndSort, groupByCategory, summarize } from "./view";
 
 const def = (o: Partial<AchievementDefinition> = {}): AchievementDefinition => ({ id: "custom-a", name: "Practice Pro", description: "Five practice sessions.", icon: "Trophy", metric: "practice-sessions", threshold: 5, scope: "all", hidden: false, ...o });
@@ -71,8 +70,10 @@ describe("engine", () => {
 });
 
 describe("built-ins", () => {
-  it("are eight, all-time, with thresholds that are whole numbers of at least 1", () => {
-    expect(BUILTIN_ACHIEVEMENTS).toHaveLength(8);
+  it("are the original eight plus King of the Hill (T-045) and one per game and practice mode (T-044), all-time, with thresholds that are whole numbers of at least 1", () => {
+    expect(CORE_BUILTIN_ACHIEVEMENTS).toHaveLength(8);
+    expect(BUILTIN_ACHIEVEMENTS).toHaveLength(8 + 1 + 8);
+    expect(new Set(BUILTIN_ACHIEVEMENTS.map((d) => d.id)).size).toBe(BUILTIN_ACHIEVEMENTS.length);
     for (const d of BUILTIN_ACHIEVEMENTS) {
       expect(d.scope).toBe("all");
       expect(Number.isInteger(d.threshold) && d.threshold >= 1).toBe(true);
@@ -185,19 +186,19 @@ describe("view: items, filter, next up, hidden, others' view", () => {
   const config = parseAchievementConfig({ custom: [{ id: "practice-pro", name: "Practice Pro", description: "Five sessions.", icon: "Trophy", metric: "practice-sessions", threshold: 5, scope: "all" }] });
 
   it("a custom 'Practice Pro' (5 sessions) shows 3 of 5 for a scout who has 3", () => {
-    const item = buildItems(config, f, "all").find((i) => i.id === "practice-pro")!;
+    const item = buildItems(config, f, BASE_METRIC_IDS).find((i) => i.id === "practice-pro")!;
     expect(item.progress).toMatchObject({ current: 3, target: 5, earned: false });
     expect(item.progress.ratio).toBeCloseTo(0.6);
   });
   it("hidden built-ins and hidden customs do not appear and do not count", () => {
     const hidden = parseAchievementConfig({ overrides: { "first-session": { hidden: true } }, custom: [{ id: "practice-pro", name: "P", description: "d", icon: "Trophy", metric: "practice-sessions", threshold: 5, scope: "all", hidden: true }] });
-    const items = buildItems(hidden, f, "all");
+    const items = buildItems(hidden, f, BASE_METRIC_IDS);
     expect(items.map((i) => i.id)).not.toContain("first-session");
     expect(items.map((i) => i.id)).not.toContain("practice-pro");
-    expect(summarize(items).total).toBe(7);
+    expect(summarize(items).total).toBe(8); // the nine shared built-ins (with King of the Hill, T-045) minus the hidden First Session
   });
   it("filters, and 'Next up' puts the closest unearned first, earned last", () => {
-    const items = buildItems(config, f, "all");
+    const items = buildItems(config, f, BASE_METRIC_IDS);
     const inProgress = filterAndSort(items, "in-progress");
     expect(inProgress.every((i) => !i.progress.earned)).toBe(true);
     const ratios = inProgress.map((i) => i.progress.ratio);
@@ -208,16 +209,16 @@ describe("view: items, filter, next up, hidden, others' view", () => {
     expect(all.slice(firstEarned).every((i) => i.progress.earned)).toBe(true);
   });
   it("summary: earned count and the closest next", () => {
-    const s = summarize(buildItems(config, f, "all"));
+    const s = summarize(buildItems(config, f, BASE_METRIC_IDS));
     expect(s.earned).toBe(2); // First Session (3 >= 1) and Event Veteran (3 >= 3)
     expect(s.next?.id).toBe("streak"); // 4 of 5 days is the closest unearned (ten-sessions is 3/10)
   });
   it("what another person sees is the earned ones only, with the rest not in the list at all", () => {
-    const shown = earnedOnly(buildItems(config, f, "all"));
+    const shown = earnedOnly(buildItems(config, f, BASE_METRIC_IDS));
     expect(shown.map((i) => i.id).sort()).toEqual(["event-veteran", "first-session"]);
   });
   it("groups by category in a fixed order, dropping empty groups", () => {
-    expect(groupByCategory(buildItems(config, f, "all")).map((g) => g.category)).toEqual(["Practice", "Accuracy", "Events and scouting"]);
+    expect(groupByCategory(buildItems(config, f, BASE_METRIC_IDS)).map((g) => g.category)).toEqual(["Practice", "Accuracy", "Events and scouting"]);
     expect(groupByCategory([]).length).toBe(0);
   });
 });
@@ -233,8 +234,7 @@ describe("facts from profile data (both programs' shapes)", () => {
     completedRobots: [1, 2], entryIds: [], accuracy, scoutedTotal: 0, penaltyPoints: 0, officialScore: 0, platform: "pc", flags: [], excluded: false, lobbyId: null, pairId: null,
     startedAt: "2026-03-01T10:00:00.000Z", finishedAt: "2026-03-01T10:10:00.000Z", matchType: null, matchNumber: null, allianceTeams: null, streamUrl: null, streamStartSec: null, streamEndSec: null, ...o,
   });
-  const run = (o: Parameters<typeof computeProfileStats>[0] extends infer T ? Partial<T> : never) => computeProfileStats({ uid: "me", members: [me], sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], now: new Date(2026, 5, 1), ...o }).achievementFacts;
-  const att = (code: string): EventAttendance => ({ id: code, teamId: "t", eventCode: code, uids: ["me"], updatedAt: null });
+  const run = (o: Parameters<typeof computeProfileStats>[0] extends infer T ? Partial<T> : never) => computeProfileStats({ uid: "me", members: [me], sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], assignedEventCodes: [], now: new Date(2026, 5, 1), ...o }).achievementFacts;
 
   it("matches scouted counts event and live entries only, never practice or excluded; season scope follows the event key", () => {
     const f = run({
@@ -247,7 +247,7 @@ describe("facts from profile data (both programs' shapes)", () => {
   it("season-code event keys (season start year): events attended and entries in the current season", () => {
     const f = run({
       entries: [entry("a", { eventCode: "2025-USCALAB" }), entry("b", { eventCode: "2024-USCALAB" })],
-      attendance: [att("2025-USCALAB"), att("2024-USCALAB")],
+      assignedEventCodes: ["2025-USCALAB", "2024-USCALAB"],
       eventScope: { season: 2025, keyShape: "season-code" } as never,
     });
     expect(f["events-attended"]?.all.value).toBe(2);

@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { useEventQuery } from "@/lib/events/use-event-query";
 import { getTeamsForEvent } from "@/lib/events/actions";
 import { useProgram } from "@/lib/program/context";
+import { useManualEventTeams } from "@/lib/use-manual-event-teams";
+import { withManualTeams } from "@/lib/manual-event-teams";
 import { scopedKey } from "@/lib/program/paths";
 import { TEAM_MARK_LABEL, type TeamMark } from "@/components/scout/team-status";
 import type { EventTeam } from "@/lib/events/types";
@@ -42,8 +44,11 @@ export function TeamPickerDialog({
   const program = useProgram();
   const teamsQuery = useEventQuery(scopedKey(program, `teams:${eventCode}:${season}`), () => getTeamsForEvent(eventCode, season, program));
 
+  // T-041: teams an admin typed in for this event join the official list (a team the events API lists wins over its typed-in number).
+  const { forEvent } = useManualEventTeams();
+  const manualNumbers = forEvent(eventCode);
   const teams = useMemo(() => {
-    const list = teamsQuery.data ?? [];
+    const list = withManualTeams(teamsQuery.data ?? [], manualNumbers);
     const prioritized = new Set(priorityTeamNumbers ?? []);
     const q = search.trim().toLowerCase();
     const filtered = q
@@ -55,7 +60,11 @@ export function TeamPickerDialog({
       const bP = rank(b.teamNumber);
       return aP !== bP ? aP - bP : a.teamNumber - b.teamNumber;
     });
-  }, [teamsQuery.data, search, priorityTeamNumbers, highlightTeam]);
+  }, [teamsQuery.data, manualNumbers, search, priorityTeamNumbers, highlightTeam]);
+
+  // An unpublished event answers "empty" (or a failed lookup "error"); the typed-in teams still show then.
+  const hasManual = manualNumbers.length > 0;
+  const listReady = teamsQuery.status === "success" || (hasManual && (teamsQuery.status === "empty" || teamsQuery.status === "error"));
 
   const handleOpenChange = (next: boolean) => {
     onOpenChange(next);
@@ -140,17 +149,17 @@ export function TeamPickerDialog({
                   </Button>
                 </div>
               )}
-              {teamsQuery.status === "empty" && (
+              {teamsQuery.status === "empty" && !hasManual && (
                 <div className="glass-card p-6 text-center text-sm text-[var(--muted-foreground)]">
                   No teams found for this event yet.
                 </div>
               )}
-              {teamsQuery.status === "success" && teams.length === 0 && (
+              {listReady && teams.length === 0 && (
                 <div className="glass-card p-6 text-center text-sm text-[var(--muted-foreground)]">
                   No teams match &ldquo;{search}&rdquo;.
                 </div>
               )}
-              {teamsQuery.status === "success" &&
+              {listReady &&
                 teams.map((team) => (
                   <TeamRow
                     key={team.teamNumber}
@@ -204,6 +213,7 @@ function TeamRow({ team, prioritized, mark, highlighted, onClick }: { team: Even
       <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
         {mark && <Badge variant={MARK_VARIANT[mark]}>{TEAM_MARK_LABEL[mark]}</Badge>}
         {prioritized && <Badge variant="accent">In match</Badge>}
+        {team.manual && <Badge variant="outline">Entered by admin</Badge>}
       </div>
     </button>
   );

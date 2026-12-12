@@ -3,6 +3,8 @@ import { canonicalEventKey, seasonOfEventKey, type EventKeyShape } from "@/lib/e
 import type { LibraryMatch } from "@/lib/match-library";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { AchievementFacts, MetricValue } from "@/lib/achievements/metrics";
+import { perfectTrialStreak, perfectTrialStreakFact } from "@/lib/achievements/perfect-trial-streak";
+import { practiceMetricFacts } from "@/lib/achievements/practice-game-metrics";
 import { computeBadges, type BadgeResult } from "@/lib/profile/badges";
 import { RECENT_SESSIONS_SHOWN } from "@/lib/profile/config";
 import { currentStreak, longestStreak } from "@/lib/profile/streak";
@@ -31,7 +33,9 @@ export type ProfileStats = {
   sessionCount: number;
   streak: number;
   longestStreak: number;
-  /** Events of the shown season this member is on the attendance list of, with the event and live entries they scouted there (practice excluded). */
+  /** T-045 / T-047: days in a row with a 100% Trial session (any game): the run still alive and the longest ever. */
+  perfectTrialStreak: { current: number; longest: number };
+  /** Events of the shown season where this member has a published assignment, with the event and live entries they scouted there (practice excluded). */
   events: EventEntries[];
   /** The latest session or entry activity (ms), or null when there's none. */
   lastActiveMs: number | null;
@@ -46,7 +50,10 @@ export type ProfileStatsInput = {
   sessions: PracticeSession[];
   entries: ScoutEntry[];
   libraryMatchesById: Map<string, LibraryMatch>;
+  /** The attendance lists (Assignments > attendance checklist): the input of the scout stats engine (Event filter), and an event listed with the member counts as attended (T-226). */
   attendance: EventAttendance[];
+  /** The event codes where the member has a published assignment (`assignedEventCodes()`): with the attendance lists, what "attended" means on a profile (T-054, T-226). Not canonical yet. */
+  assignedEventCodes: readonly string[];
   now?: Date;
   /**
    * The season the Events card shows and the program's event-key shape (both from `ProgramConfig`: `event.keyShape`, and the season from
@@ -93,6 +100,7 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
 
   const ownCompleted = sessions.filter((s) => s.uid === uid && s.kind === "solo" && s.status === "completed" && (s.mode === "trial" || s.mode === "competitive"));
   const practiceDates = ownCompleted.map((s) => s.finishedAt ?? s.startedAt);
+  const perfectSessions = ownCompleted.map((s) => ({ mode: s.mode as "trial" | "competitive", excluded: !!s.excluded, accuracy: s.accuracy, when: s.finishedAt ?? s.startedAt }));
   const streak = currentStreak(practiceDates, input.now);
   const longest = longestStreak(practiceDates);
 
@@ -102,8 +110,10 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
   const canon = (key: string) => (scope ? canonicalEventKey(scope.keyShape, key) : key);
   const entriesByEvent = new Map<string, number>();
   for (const e of ownEntries) entriesByEvent.set(canon(e.eventCode), (entriesByEvent.get(canon(e.eventCode)) ?? 0) + 1);
-  // Attended = the member is on that event's attendance list. Entries never add an event the member is not listed for.
-  const attendedKeys = [...new Set(attendance.filter((a) => a.uids.includes(uid)).map((a) => canon(a.eventCode)))];
+  // Attended = the member has a published assignment at that event (match slot, pit or team strategy), or an admin listed them in that event's
+  // attendance checklist on Assignments (T-226). Entries never add an event without one of the two.
+  const listedCodes = attendance.filter((a) => a.eventCode && a.uids.includes(uid)).map((a) => a.eventCode);
+  const attendedKeys = [...new Set([...input.assignedEventCodes, ...listedCodes].map(canon))];
   const events: EventEntries[] = attendedKeys
     .filter((key) => !scope || seasonOfEventKey(scope.keyShape, key) === scope.season)
     .map((key) => ({ eventCode: key, entries: entriesByEvent.get(key) ?? 0 }))
@@ -141,9 +151,14 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
     "average-accuracy": { all: measured(mean === null ? null : Math.round(mean), nonExcludedAccuracies.length), season: null },
     "excellent-categories": { all: measured(excellentCount, 3), season: null },
     "perfect-entries": { all: measured(perfectCount, ownEntries.length), season: null },
+    // T-045: the longest run of days with a 100% Trial session (any game).
+    "perfect-trial-streak": perfectTrialStreakFact(perfectSessions, input.now),
+    // T-044: the best session per game and practice mode (the same sessions as above: completed solo Trial and Competitive).
+    ...practiceMetricFacts(ownCompleted),
   };
 
-  return { categories, recentSessions, sessionCount: ownCompleted.length, streak, longestStreak: longest, events, lastActiveMs, badges, achievementFacts };
+  const perfect = perfectTrialStreak(perfectSessions, input.now);
+  return { categories, recentSessions, sessionCount: ownCompleted.length, streak, longestStreak: longest, perfectTrialStreak: { current: perfect.current, longest: perfect.longest }, events, lastActiveMs, badges, achievementFacts };
 }
 
 export type EventTargetProgress = {

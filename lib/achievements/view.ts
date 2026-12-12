@@ -30,7 +30,7 @@ export function filterAndSort(items: AchievementItem[], filter: AchievementFilte
   });
 }
 
-export const CATEGORY_ORDER: readonly MetricCategory[] = ["Practice", "Accuracy", "Events and scouting"];
+export const CATEGORY_ORDER: readonly MetricCategory[] = ["Practice", "Accuracy", "Practice Scouting", "Events and scouting"];
 
 export function groupByCategory(items: AchievementItem[]): { category: MetricCategory; items: AchievementItem[] }[] {
   return CATEGORY_ORDER.map((category) => ({ category, items: items.filter((i) => i.category === category) })).filter((g) => g.items.length > 0);

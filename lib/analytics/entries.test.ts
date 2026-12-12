@@ -155,3 +155,22 @@ describe("selectAnalyticsEntries", () => {
     expect(ids(used)).not.toContain("prac");
   });
 });
+
+describe("App Testing entries (T-005)", () => {
+  const real = entry("real", { eventCode: "2026lake" });
+  const test = entry("test", { eventCode: "app-testing" });
+  const all = [real, test];
+  const pick = (events: AnalyticsFilters["events"], active: string[] = ["2026lake"]) =>
+    selectAnalyticsEntries({ entries: all, sessionsById: new Map(), filters: filters({ events }), activeEventCodes: active }).used.map((e) => e.id);
+
+  it("keeps test entries out of the active events and out of All events", () => {
+    expect(pick({ kind: "active" })).toEqual(["real"]);
+    expect(pick({ kind: "all" })).toEqual(["real"]);
+  });
+
+  it("shows them only when App Testing is chosen as an event", () => {
+    expect(pick({ kind: "custom", codes: ["app-testing"] })).toEqual(["test"]);
+    expect(pick({ kind: "custom", codes: ["2026lake", "app-testing"] })).toEqual(["real", "test"]);
+    expect(pick({ kind: "custom", codes: ["2026lake"] })).toEqual(["real"]);
+  });
+});

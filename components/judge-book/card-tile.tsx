@@ -2,6 +2,7 @@
 
 import Link from "@/components/program/link";
 import { Pencil, Trash2 } from "lucide-react";
+import { AwardChips } from "@/components/judge-book/award-picker";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Button } from "@/components/ui/button";
 import type { JudgeBookCard } from "@/lib/judge-book/model";
@@ -33,6 +34,7 @@ export function CardTile({
         </Link>
       </h2>
       <p className="line-clamp-5 whitespace-pre-wrap break-words text-sm text-[var(--muted-foreground)]">{card.answer || "No answer yet."}</p>
+      <AwardChips awards={card.awards} />
       <p className="mt-auto pt-1 text-xs text-[var(--muted-foreground)]">Updated {formatUpdated(card)}</p>
       {canEdit && (
         <div className="relative z-10 flex gap-2 pt-1">

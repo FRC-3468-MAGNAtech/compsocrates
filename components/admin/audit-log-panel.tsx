@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 import { useTeamMembers } from "@/lib/team-members";
+import { personName, shownPersonName } from "@/lib/people/display-name";
 import { useAuditLog, type AuditAction, type AuditLogEntry } from "@/lib/audit-log";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
@@ -20,6 +21,10 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "refresh-official-scores": "Refresh Official Scores",
   "export-backup": "Export Backup",
   "edit-member-roles": "Edit Member Roles",
+  "approve-join-request": "Join Request Approved",
+  "deny-join-request": "Join Request Denied",
+  "leave-team": "Left the Team",
+  "remove-member": "Member Removed",
   "approve-team-application": "Team Application Approved",
   "request-ownership-transfer": "Ownership Transfer Requested",
   "transfer-ownership": "Ownership Transferred",
@@ -50,7 +55,13 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "clear-profile-text": "Cleared Profile Bio / Pronouns",
   "edit-page-access": "Edit Page Access",
   "edit-achievements": "Edit Achievements",
+  "edit-showcase": "Edit Best Scout Settings",
+  "edit-outreach": "Edit Outreach Events",
+  "edit-recap-awards": "Edit Recap Awards",
+  "record-showcase-winner": "Record Best Scout Winner",
+  "clear-showcase-winner": "Clear Best Scout Winner",
   "remove-member-photo": "Remove Member Photo",
+  "switch-team": "Switch Team",
   "decide-page-access-request": "Decide Page Access Request",
   "edit-sidebar": "Edit Sidebar",
   "edit-form-entry": "Edit Form Entry",
@@ -75,7 +86,7 @@ export function AuditLogPanel() {
   const { profile } = useAuth();
   const teamId = profile?.teamId ?? null;
   const { entries } = useAuditLog(teamId);
-  const { members } = useTeamMembers(teamId);
+  const { members } = useTeamMembers(teamId, { live: true });
 
   const [actorFilter, setActorFilter] = useState("all");
   const [actionFilter, setActionFilter] = useState<AuditAction | "all">("all");
@@ -97,7 +108,7 @@ export function AuditLogPanel() {
       <GlassPanel className="flex flex-wrap items-center gap-3">
         <Select value={actorFilter} onValueChange={setActorFilter}>
           <SelectTrigger className="w-44">
-            <SelectValue>{actorFilter === "all" ? "All actors" : members.find((m) => m.uid === actorFilter)?.name ?? "Actor"}</SelectValue>
+            <SelectValue>{actorFilter === "all" ? "All actors" : personName(actorFilter, members, "Actor")}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All actors</SelectItem>
@@ -146,7 +157,7 @@ function AuditRow({ entry, expanded, onToggle }: { entry: AuditLogEntry; expande
         <Badge variant="glass" className="text-[10px]">
           {ACTION_LABELS[entry.action] ?? entry.action}
         </Badge>
-        <span className="text-sm font-medium">{entry.actorName}</span>
+        <span className="text-sm font-medium">{shownPersonName(entry.actorName)}</span>
         <span className="text-xs text-[var(--muted-foreground)]">{formatDate(entry.createdAt)}</span>
         <span className="ml-auto text-xs text-[var(--muted-foreground)]">{expanded ? "Hide" : "Details"}</span>
       </button>

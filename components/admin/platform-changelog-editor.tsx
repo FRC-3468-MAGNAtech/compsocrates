@@ -245,7 +245,7 @@ export function PlatformChangelogEditor({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <Label htmlFor="pcl-version">Version (optional)</Label>
-                <Input id="pcl-version" value={version} maxLength={MAX_VERSION} placeholder="CompSocrates v2.0.0" onChange={(e) => setVersion(e.target.value)} aria-invalid={!!errors.version} />
+                <Input id="pcl-version" value={version} maxLength={MAX_VERSION} placeholder="CompSocrates v2.1.0" onChange={(e) => setVersion(e.target.value)} aria-invalid={!!errors.version} />
                 <FieldError>{errors.version}</FieldError>
               </div>
               <EntryDateField value={date} onChange={setDate} error={errors.date} legacy={entry?.legacy ?? false} unlocked={dateUnlocked} onUnlock={() => setDateUnlocked(true)} />

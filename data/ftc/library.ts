@@ -7,7 +7,7 @@
  * API-imported docs (`origin == 'api'`, public competition data) and a team's own hand-made docs (`teamId == <mine>`), and the rules can prove a list query
  * only from its constraints: `origin == 'api'` for the first, `teamId == <mine>` for the second (see the `programs/ftc` block of firestore.rules).
  */
-import { deleteField, getDocs, onSnapshot, query, where, writeBatch, type Query, type Unsubscribe, type WriteBatch } from "firebase/firestore";
+import { deleteField, getDocs, onSnapshot, query, where, writeBatch, type Query, type Unsubscribe, type WriteBatch } from "@/lib/firebase/metered";
 import { db } from "@/lib/firebase/client";
 import { programCollection, programDoc } from "@/lib/firebase/paths";
 import { buildAuditEntry, newAuditLogRef } from "@/lib/audit-log";
@@ -91,6 +91,18 @@ export function subscribeLibraryMatches(teamId: string, filter: LibraryMatchFilt
   return watchMerged("Couldn't load the library matches", twoQueries(matchesRef(), teamId, filters), ftcDocsToLibraryMatches, ({ matches, unreadable }) => onData(matches, unreadable), onError);
 }
 
+/** The shared official matches of one season, once: the one query a person with no team may make (published and `origin == "api"`), converted like every other read. */
+export async function fetchSharedLibraryMatches(seasonId: string): Promise<{ matches: LibraryMatch[]; unreadable: number }> {
+  const q = query(matchesRef(), where("seasonId", "==", seasonId), where("published", "==", true), where("origin", "==", "api"));
+  try {
+    const snap = await getDocs(q);
+    return ftcDocsToLibraryMatches(snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> })));
+  } catch (err) {
+    reportFirestoreError("Couldn't load the library matches", err, `${matchesRef().path} where seasonId == ${seasonId}, published == true, origin == api`);
+    throw err;
+  }
+}
+
 async function readEventMatches(event: Pick<LibraryEvent, "eventCode" | "origin">, teamId: string): Promise<Map<string, Record<string, unknown>>> {
   const base = [where("eventCode", "==", event.eventCode)];
   const q = event.origin === "api" ? query(matchesRef(), ...base, where("origin", "==", "api")) : query(matchesRef(), ...base, where("teamId", "==", teamId));
@@ -113,6 +125,9 @@ type Op = { kind: "set"; id: string; data: Record<string, unknown>; merge: boole
 /** Commits operations on `libraryMatches` in batches of LIBRARY_BATCH_SIZE; the audit entry rides in the first one. Re-running the same ops is harmless. */
 async function commitMatchOps(actor: Actor, ops: Op[], auditTarget: Record<string, unknown>, auditAfter: unknown = null, extra?: (batch: WriteBatch) => void): Promise<number> {
   const groups = ops.length === 0 ? [[]] : chunk(ops, LIBRARY_BATCH_SIZE);
+  // T-278: every library write carries updatedAt (the library snapshot's change-check). Each caller stamps its own; one that forgets gets this one.
+  const stampedAt = new Date().toISOString();
+  const stamped = (data: Record<string, unknown>) => ("updatedAt" in data ? data : { ...data, updatedAt: stampedAt });
   for (let i = 0; i < groups.length; i++) {
     const batch = writeBatch(db);
     if (i === 0) {
@@ -121,8 +136,10 @@ async function commitMatchOps(actor: Actor, ops: Op[], auditTarget: Record<strin
     }
     for (const op of groups[i]) {
       const ref = programDoc(db, PROGRAM, MATCHES, op.id);
-      if (op.kind === "set") batch.set(ref, op.data, { merge: op.merge });
-      else if (op.kind === "update") batch.update(ref, op.data);
+      // stamps updatedAt: stamped() adds it when the op lacks it
+      if (op.kind === "set") batch.set(ref, stamped(op.data), { merge: op.merge });
+      // stamps updatedAt: stamped() adds it when the op lacks it
+      else if (op.kind === "update") batch.update(ref, stamped(op.data));
       else batch.delete(ref);
     }
     try {

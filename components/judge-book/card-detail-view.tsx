@@ -5,6 +5,7 @@ import Link from "@/components/program/link";
 import { ArrowLeft, Pencil, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
+import { AwardChips } from "@/components/judge-book/award-picker";
 import { CardImage } from "@/components/judge-book/card-image";
 import { formatUpdated } from "@/components/judge-book/card-tile";
 import { EditCardDialog } from "@/components/judge-book/edit-card-dialog";
@@ -45,6 +46,7 @@ export function CardDetailView({ cardId }: { cardId: string }) {
           <header>
             <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{card.prompt}</h1>
             <p className="mt-2 text-xs text-[var(--muted-foreground)]">Updated {formatUpdated(card)}</p>
+            <AwardChips awards={card.awards} className="mt-3" />
           </header>
           <div className={image ? "grid gap-6 lg:grid-cols-[2fr_1fr]" : undefined}>
             <p className="min-h-24 whitespace-pre-wrap break-words">{card.answer}</p>

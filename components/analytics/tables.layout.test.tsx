@@ -6,9 +6,10 @@ import { SessionIdCell, SESSION_ID_VISIBLE_CHARS } from "@/components/analytics/
 import { columnCanGrow, middleTruncate } from "@/lib/analytics/table-text";
 import { withPracticeColumns } from "@/lib/analytics/game-schema";
 import { GAMES, DEFAULT_GAME_ID } from "@/lib/analytics/game-schema";
+import { themes, tokensFor } from "@/lib/themes";
 
 // Unit tests have no layout engine, so these pin what produces the layout: the text rules, the cell markup, and the classes. The visual check
-// (360px width, 2 and 3 team data) is the manual step in docs/SESSION2_RESULTS.md.
+// (360px width, 2 and 3 team data) is the manual step in vault/SESSION2_RESULTS.
 const root = path.resolve(__dirname, "../..");
 const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
 
@@ -102,6 +103,60 @@ describe("table surfaces", () => {
       expect(src).toContain("[overflow-wrap:anywhere]");
       expect(src).toContain("overflow-auto");
       expect(src).toContain("table-shell");
+    }
+  });
+});
+
+// T-003: the pinned header and pinned columns are fully opaque (alpha 1) in every theme and mode, so scrolled text can never show through them.
+describe("opaque table surfaces (T-003)", () => {
+  const HEX6 = /^#[0-9a-f]{6}$/i;
+  const tables = ["components/analytics/data-table.tsx", "components/analytics/team-table.tsx"];
+  it("every theme's background, in light and dark, is a plain 6-digit hex (alpha 1), the base of both table tokens", () => {
+    for (const theme of themes) {
+      for (const mode of ["light", "dark"] as const) {
+        expect(tokensFor(theme, mode).background, `${theme.id} ${mode}`).toMatch(HEX6);
+      }
+    }
+  });
+  it("both table tokens mix only that background with solid black: no transparent or alpha colour", () => {
+    const css = read("app/globals.css");
+    for (const token of ["--table-head-bg", "--table-pinned-bg"]) {
+      const line = css.split("\n").find((l) => l.trim().startsWith(token + ":"));
+      expect(line, token).toMatch(/color-mix\(in srgb, var\(--background\) \d+%, black \d+%\);/);
+      expect(line, token).not.toMatch(/transparent|rgba|oklab/);
+    }
+  });
+  it("header rows size to their wrapped text: a minimum height, no fixed one, and no per-cell top offset that would leave a gap", () => {
+    for (const f of tables) {
+      const src = read(f);
+      expect(src, f).not.toMatch(/style=\{\{ height: HEADER/);
+      expect(src, f).toMatch(/minHeight: HEADER/);
+      expect(src, f).not.toMatch(/top: (sticky|col\.sticky) \?/);
+      expect(src, f).toContain("fitColumnWidth");
+    }
+  });
+  it("header labels are centered in their cell, in every header tier and on the sort button (owner request 2026-12-05)", () => {
+    for (const f of tables) {
+      const src = read(f);
+      const lines = src.split("\n").filter((l) => l.includes("table-head-cell flex"));
+      expect(lines.length, f).toBeGreaterThan(0);
+      for (const line of lines) {
+        expect(line, f).toContain("justify-center");
+        expect(line, f).toContain("text-center");
+        expect(line, f).not.toMatch(/justify-(start|end)|text-left/);
+      }
+      const sortButton = src.split("\n").find((l) => l.includes('type="button"') === false && l.includes("items-center") && l.includes("gap-1") && l.includes("font-medium") && !l.includes("table-head-cell"))
+        ?? src.split("\n").find((l) => l.includes("min-h-9 items-center"));
+      expect(sortButton, f).toContain("justify-center");
+      expect(sortButton, f).not.toContain("text-left");
+    }
+  });
+  it("header labels wrap inside their cell instead of running on (no nowrap in a header)", () => {
+    for (const f of tables) {
+      const src = read(f);
+      const head = src.slice(src.indexOf("table-head-cell"), src.indexOf("table-pinned-cell") > 0 ? src.indexOf("table-pinned-cell") : undefined);
+      expect(head, f).not.toContain("whitespace-nowrap");
+      expect(src, f).toContain("[overflow-wrap:anywhere]");
     }
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Adapter between CS's `scouting` collection (+ `scoutingFlagStates`) and the app's `ScoutEntry` (docs/ROUTES.md D1, D10).
+ * Adapter between CS's `scouting` collection (+ `scoutingFlagStates`) and the app's `ScoutEntry` (vault/ROUTES D1, D10).
  *
  * Pure converters, no Firebase and no React:
  *  - `classifyCsRow(doc)`            what kind of row a `scouting` doc is (official / practice / sub-in / lead / other)
@@ -567,6 +567,8 @@ export function entryFlagStatePatch(
     entityType: "scoutingEntry",
     entityId: entry.id,
     ...patch,
+    // T-281: the flags snapshot's change-check reads the newest stamp
+    updatedAt: now,
   };
 }
 

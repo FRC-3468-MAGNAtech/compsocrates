@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { collection, doc, getDoc, getDocs, onSnapshot, query, setDoc, updateDoc, where, writeBatch, type WriteBatch } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, onSnapshot, query, setDoc, updateDoc, where, writeBatch, type WriteBatch } from "@/lib/firebase/metered";
 import { buildAuditEntry, newAuditLogRef } from "@/lib/audit-log";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { getEvent } from "@/lib/events/actions";
@@ -275,6 +275,7 @@ export async function upsertManualMatches(actor: Actor, event: LibraryEvent, mat
   const groups = chunk(writes, BATCH_SIZE);
   for (let i = 0; i < groups.length; i++) {
     const batch = writeBatch(db);
+    // stamps updatedAt: buildManualMatchDoc sets it (checked in lib/library/library-stamp.guard.test.ts)
     for (const w of groups[i]) batch.set(doc(db, MATCHES, w.id), w.data);
     if (i === 0) audit(batch, actor, { op: "upsert-matches", eventCode: event.eventCode }, null, { created, updated, skipped: skipped.length });
     await batch.commit();
@@ -354,9 +355,10 @@ export async function backfillLibraryMetadata(actor: Pick<Actor, "uid">): Promis
   const knownEvents = new Set(eventSnap.docs.map((d) => d.id));
 
   const needStamp = matchSnap.docs.filter((d) => d.data().origin === undefined || d.data().published === undefined);
+  const stampedAt = new Date().toISOString();
   for (const group of chunk(needStamp, BATCH_SIZE)) {
     const batch = writeBatch(db);
-    for (const d of group) batch.update(d.ref, { origin: originOf(d.data()), published: d.data().published ?? true });
+    for (const d of group) batch.update(d.ref, { origin: originOf(d.data()), published: d.data().published ?? true, updatedAt: stampedAt });
     await batch.commit();
   }
 

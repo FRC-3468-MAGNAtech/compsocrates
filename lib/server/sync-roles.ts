@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import type { CsRecord, CsUserDoc } from "@/data/cs/types";
 import { buildBaseUserDoc, ownerUidOfTeam } from "@/data/cs/join-requests";
 import { toEpochMs } from "@/data/cs/util";
@@ -7,6 +8,8 @@ import { isAdminFromCsUser } from "@/data/cs/users";
 import { isOwnerUid } from "@/lib/server/owner-admin";
 import { chooseBootstrapOwner } from "@/lib/team-owner";
 import { applyPendingApprovalForUser } from "@/lib/server/join-requests";
+import { readPointerRoster } from "@/lib/server/team-roster";
+import { DEFAULT_PROGRAM } from "@/config/programs/types";
 
 export type SyncRolesInput = {
   uid: string;
@@ -33,7 +36,8 @@ async function bootstrapTeamOwner(db: Firestore, teamId: string, caller: { uid: 
   const teamRef = db.collection("teams").doc(teamId);
   const firstLook = await teamRef.get();
   if (!firstLook.exists || ownerUidOfTeam(firstLook.data() as CsRecord)) return false;
-  const membersSnap = await db.collection("users").where("teamId", "==", teamId).get();
+  // The owner bootstrap works on user documents (it writes the owner flag there), so it reads the pointer side of the roster seam: the same single query as before.
+  const membersSnap = { docs: (await readPointerRoster(db, DEFAULT_PROGRAM, teamId)).map((r) => ({ id: r.uid, data: () => r.data })) };
   return db.runTransaction(async (txn) => {
     const teamSnap = await txn.get(teamRef);
     if (!teamSnap.exists || ownerUidOfTeam(teamSnap.data() as CsRecord)) return false;
@@ -45,8 +49,8 @@ async function bootstrapTeamOwner(db: Firestore, teamId: string, caller: { uid: 
     if (!choice.ownerUid) return false;
     txn.update(teamRef, { verifiedOwnerId: choice.ownerUid });
     const chosen = users.find((u) => u.uid === choice.ownerUid);
-    if (chosen && !chosen.isOwner) txn.update(db.collection("users").doc(choice.ownerUid), { isOwner: true, isTeamAdmin: true });
-    for (const uid of choice.demoteUids) txn.update(db.collection("users").doc(uid), { isOwner: false });
+    if (chosen && !chosen.isOwner) txn.update(db.collection("users").doc(choice.ownerUid), { isOwner: true, isTeamAdmin: true, ...rosterStamp() });
+    for (const uid of choice.demoteUids) txn.update(db.collection("users").doc(uid), { isOwner: false, ...rosterStamp() });
     return true;
   });
 }
@@ -91,6 +95,7 @@ export async function syncRolesForCaller(db: Firestore, input: SyncRolesInput): 
       teamId: team.id,
       isTeamAdmin: true,
       isPlatformOwner: true,
+      ...rosterStamp(),
     });
     await input.setClaims({ platformOwner: true, admin: true });
     await bootstrapTeamOwner(db, team.id, { uid, isPlatformOwner: true });
@@ -117,7 +122,7 @@ export async function syncRolesForCaller(db: Firestore, input: SyncRolesInput): 
     if (isOwnerNow && !currentIsAdmin) patch.isTeamAdmin = true;
   }
   const firestoreChanged = Object.keys(patch).length > 0;
-  if (firestoreChanged) await userRef.set(patch, { merge: true });
+  if (firestoreChanged) await userRef.set({ ...patch, ...rosterStamp() }, { merge: true });
 
   // `owner` is the pre-P20 claim: it must go, so a stale token can't keep acting as an owner anywhere.
   const claimsChanged = Boolean(input.claims.platformOwner) !== platformOwner || Boolean(input.claims.admin) !== nextIsAdmin || input.claims.owner !== undefined;

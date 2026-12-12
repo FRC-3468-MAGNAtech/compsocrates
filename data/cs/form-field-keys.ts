@@ -1,5 +1,5 @@
 /**
- * The value keys each CS form needs (docs/ROUTES.md D1). Pure typed data: no imports, no React, no Firebase.
+ * The value keys each CS form needs (vault/ROUTES D1). Pure typed data: no imports, no React, no Firebase.
  *
  * WHY THIS FILE EXISTS. The built-in pit / team / lead / helper forms (`lib/forms/builtin-rebuilt-forms.ts`) are REBUILT's. For those forms to persist into CS's six collections through `data/cs/forms.ts`, their field `key`s
  * must be exactly the keys listed here. This table is also what the converters in `data/cs/forms.ts` run on, so a key listed

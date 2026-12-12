@@ -25,10 +25,10 @@ import type { AccountTeamsChange } from "@/lib/account-teams";
 import type { PickOp } from "@/lib/pick-list/ops";
 import type { PickListDoc } from "@/lib/pick-list/store";
 import type { MemberAccess } from "@/lib/member-access";
-import type { RoleId } from "@/lib/roles";
 import type { TeamMember } from "@/lib/team-members";
 import type { FormDoc, FormVersion } from "@/lib/forms/resolve";
 import type { FormSubmissionSettings } from "@/lib/forms/submission-settings";
+import type { FullGamePlugin } from "@/lib/games/types";
 import type { Form, FormValues, StickyNote } from "@/lib/forms/types";
 import { useProgram } from "@/lib/program/context";
 import type { SaveEntryInput, ScoutEntry } from "@/lib/scout-entries";
@@ -46,7 +46,7 @@ import type { LobbyDoc, LobbyPlayer } from "@/lib/lobby";
 export type DataError = (failure: FirestoreFailure) => void;
 
 /** A request to join the viewer's team, waiting for a decision. `requestedAtMs` is null until the server time has arrived. */
-export type PendingJoinRequest = { uid: string; name: string; requestedAtMs: number | null };
+export type PendingJoinRequest = { uid: string; name: string; requestedAtMs: number | null; /** The role the person asked for (a request field only; the server decides the real one). */ requestedRole?: string };
 
 /** A season (a game the program scouts), as the form picker and the form resolver need it. */
 export type ProgramSeason = {
@@ -65,7 +65,7 @@ export type ProgramData = {
   profile: {
     subscribe(uid: string, onData: (profile: UserDoc | null) => void, onError: DataError): Unsubscribe;
     /** A person changes their own name, theme or avatar. */
-    update(uid: string, patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar">>): Promise<void>;
+    update(uid: string, patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>): Promise<void>;
     /**
      * Preference fields of the person's own user doc that the shared UI saves (glass level, workspace layout, changelog last-seen, push tokens).
      * Values may be Firestore sentinels. Callers go through `saveUserFields` (lib/program/user-fields.ts), which turns a failure into an error to show.
@@ -78,8 +78,14 @@ export type ProgramData = {
     setActiveEvents(teamId: string, state: ActiveEventsState): Promise<void>;
     /** Writes the team's archived event codes (admins and the owner). Writes that one field and nothing else. */
     setArchivedEvents(teamId: string, codes: string[]): Promise<void>;
+    /** T-041: writes the team numbers an admin entered for one event (`manualTeamListsByEvent.{eventCode}`; admins and the owner). Writes that one entry and nothing else. */
+    setManualEventTeams(teamId: string, eventCode: string, numbers: number[]): Promise<void>;
     /** Writes the team's form-submission switches (ADDITIVE `formSubmissionSettings`; admins and the owner). Writes that one field and nothing else. */
     setFormSubmissionSettings(teamId: string, settings: FormSubmissionSettings): Promise<void>;
+    /** Memberships build 2: the team's "joiners may choose their role" switch (ADDITIVE `allowMemberRoleChoice`; admins and the owner). Writes that one field and nothing else. */
+    setAllowMemberRoleChoice(teamId: string, value: boolean): Promise<void>;
+    /** Team Settings: the team's optional organization name (`accountName`; admins and the owner; at most 60 characters; empty removes it). Writes that one field and nothing else. */
+    setAccountName(teamId: string, value: string): Promise<void>;
     /** Team Settings: saves the account's teams and/or members' team assignments with one audit entry, in one batch (admins and the owner, by the rules). */
     saveAccountTeams(actor: { teamId: string; uid: string; name: string }, change: AccountTeamsChange): Promise<void>;
     /** Team Settings: asks the program's events API (on the server, keys never reach the browser) for a team's name by number. Rejects with a message to show; "found: false" for an unknown number. */
@@ -90,7 +96,12 @@ export type ProgramData = {
   scoutEntries: {
     /** Every entry of the team, all events and sources. */
     subscribeTeam(teamId: string, onData: (entries: ScoutEntry[]) => void, onError: DataError): Unsubscribe;
-    save(teamId: string, uid: string, input: SaveEntryInput): Promise<void>;
+    /** Resolves with the new entry's id (a program may resolve with nothing; then its own new entries are not laid over a snapshot). */
+    save(teamId: string, uid: string, input: SaveEntryInput): Promise<string | void>;
+    /** T-240 (b): one entry by id, or null (a list served from the entries snapshot reads what this device just wrote). Absent: the snapshot is not used for this program. */
+    getOne?(id: string): Promise<ScoutEntry | null>;
+    /** T-240 (b): the entries snapshot's raw `{ id, data }` rows converted with the same converter the program's own read uses. Absent: the snapshot is not used. */
+    snapshotRows?(rows: readonly { id: string; data: Record<string, unknown> }[]): ScoutEntry[];
     /** Applies an app-shaped patch to a stored entry (admins only, by the rules). */
     update(id: string, patch: Partial<ScoutEntry>): Promise<void>;
     delete(id: string): Promise<void>;
@@ -117,6 +128,8 @@ export type ProgramData = {
   assignments: {
     /** One event's published match assignments (null while there are none). */
     subscribe(teamId: string, eventCode: string, onData: (doc: AssignmentsDoc | null) => void, onError: DataError): Unsubscribe;
+    /** One read of the team's published match assignments, every event (no listener): what the profile's "events attended" is derived from. */
+    getTeam(teamId: string): Promise<AssignmentsDoc[]>;
     publish(teamId: string, eventCode: string, version: AssignmentVersion): Promise<void>;
     undo(teamId: string, eventCode: string): Promise<void>;
     swapSlot(teamId: string, eventCode: string, matchType: MatchType, matchNumber: number, slot: ScheduleSlot["slot"], newScoutUid: string | null): Promise<void>;
@@ -138,12 +151,6 @@ export type ProgramData = {
     subscribe(teamId: string, onData: (members: TeamMember[]) => void, onError: DataError): Unsubscribe;
     /** Saves a role or admin change and its audit entry in one batch (admins and the owner, by the rules). */
     updateAccess(actor: { teamId: string; uid: string; name: string }, member: Pick<TeamMember, "uid" | "name"> & MemberAccess, changes: Partial<MemberAccess>): Promise<void>;
-  };
-  enrollment: {
-    /** Starts a team and the caller's profile on it (team admin and owner), in one batch. The team id is a fresh random join code. */
-    createTeam(input: { uid: string; email: string; name: string; teamNumber: number; teamName: string; location: string; role?: RoleId }): Promise<{ teamId: string; joinCode: string }>;
-    /** Sends a request to join the team with this (normalized) join code. */
-    requestToJoin(joinCode: string, input: { uid: string; name: string }): Promise<void>;
   };
   /** Approving or denying the requests to join the viewer's team (a member-manager of that team only, by the rules). */
   joinRequests: {
@@ -176,6 +183,10 @@ export type ProgramData = {
   library: {
     /** The shared (imported) events plus the team's own hand-made ones, optionally of one season. */
     subscribeEvents(teamId: string, seasonId: string | null, onData: (events: LibraryEvent[]) => void, onError: DataError): Unsubscribe;
+    /** The SHARED official matches of one season, read once (published, `origin == "api"`): what an account with no team practises on. Never a team's hand-made matches. */
+    fetchSharedMatches(seasonId: string): Promise<{ matches: LibraryMatch[]; unreadable: number }>;
+    /** Read reduction 2a: the program's own converter for the raw `{ id, data }` documents a library snapshot carries (the same one `subscribeMatches` applies). Absent = this program reads its library directly. */
+    snapshotRows?(rows: readonly { id: string; data: Record<string, unknown> }[]): { matches: LibraryMatch[]; unreadable: number };
     /** One event's, one season's or all matches; `includeUnpublished` is for admins (a scout's query must ask for published only). */
     subscribeMatches(teamId: string, filter: { eventCode?: string | null; seasonId?: string | null; includeUnpublished: boolean }, onData: (matches: LibraryMatch[], unreadable: number) => void, onError: DataError): Unsubscribe;
     /** Creates a hand-made event owned by the actor's team (no API key needed). */
@@ -218,7 +229,9 @@ export type ProgramData = {
     /** Every entry saved so far for one session (both robots), found by the session id. */
     entriesForSession(teamId: string, sessionId: string): Promise<ScoutEntry[]>;
     /** The team's live sessions only (`teamId ==`, `kind ==`). */
-    subscribeTeamLiveSessions(teamId: string, onData: (sessions: PracticeSession[]) => void, onError: DataError): Unsubscribe;
+    subscribeTeamLiveSessions(teamId: string, onData: (sessions: PracticeSession[]) => void, onError: DataError, ownUid?: string): Unsubscribe;
+    /** Optional (read reduction 2b): converts the raw documents of a team-sessions snapshot, exactly as `subscribeTeamSessions` converts its own read. A program without it always reads its sessions directly. */
+    snapshotRows?(rows: readonly { id: string; data: Record<string, unknown> }[]): PracticeSession[];
   };
   /**
    * Live practice presence (FTC: `programs/ftc/liveMatches/{key}/scouts/{uid}`). The root program has none: `lib/live-presence.ts` reads its own collections
@@ -254,6 +267,8 @@ export type ProgramData = {
     defaultSeasonId: string;
     /** The program's built-in forms by id: its games' match forms and its other forms in code (pit scout, lead scout, strategy ...). */
     builtinForms: Readonly<Record<string, Form>>;
+    /** The program's game plugins (T-125: the re-scout comparison finds an entry's game here when the default program's adapter does not know it). */
+    plugins: readonly FullGamePlugin<string>[];
   };
 };
 

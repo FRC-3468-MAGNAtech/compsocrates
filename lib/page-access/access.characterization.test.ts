@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accessiblePages, canAccessPage, explainAccess, parsePageAccess, setMemberPageState, type AccessUser, type PageAccessConfig } from "./access";
-import { PAGES } from "./pages";
+import { PAGES, isAlwaysOnPage } from "./pages";
 import { PROGRAMS, isUnavailableInProgram } from "@/config/programs";
 import type { ProgramId } from "@/config/programs/types";
 import { canShowPage } from "@/lib/sidebar/resolve";
@@ -12,7 +12,7 @@ import { ROLES, type RoleId } from "@/lib/roles";
 const user = (over: Partial<AccessUser> = {}): AccessUser => ({ uid: "u1", isAdmin: false, isOwner: false, primaryRole: "match-scout", secondaryRoles: [], ...over });
 const ids = (u: AccessUser, cfg?: PageAccessConfig | null) => accessiblePages(u, cfg).map((p) => p.id);
 
-const OPEN = ["dashboard", "match-scout-form", "analytics", "practice-scouting", "my-scouting", "people", "achievements", "changelog", "credits", "account-settings", "match-list", "event-details", "judge-book"];
+const OPEN = ["dashboard", "match-scout-form", "analytics", "practice-scouting", "my-scouting", "people", "achievements", "recap", "changelog", "credits", "account-settings", "match-list", "event-details", "judge-book"];
 const ALL = PAGES.map((p) => p.id);
 
 /** What each role opens beyond the open pages, with no stored config. */
@@ -21,18 +21,23 @@ const ROLE_PAGES: Record<RoleId, string[]> = {
   "pit-scout": ["pit-scout-form", "helper-form"],
   "pit-team": ["helper-form"],
   "drive-team": ["drive-reflection-form"],
-  "lead-scout": ["lead-scout-form", "scout-status", "scout-accuracy", "assignments", "event-selection"],
+  "lead-scout": ["lead-scout-form", "scout-status", "scout-accuracy", "guest-scout-accuracy", "assignments", "event-selection"],
   "lead-strategist": ["team-strategy-form", "match-strategy-form", "event-selection"],
-  "team-coach": ["accuracy-verification", "scout-status", "scout-accuracy", "event-selection", "team-management"],
+  "team-coach": ["accuracy-verification", "scout-status", "scout-accuracy", "guest-scout-accuracy", "event-selection", "team-management"],
+  // T-049: a Team Mentor opens exactly what a Team Coach opens.
+  "team-mentor": ["accuracy-verification", "scout-status", "scout-accuracy", "guest-scout-accuracy", "event-selection", "team-management"],
   media: [],
   "judge-awards": [],
+  // T-048: a guest starts with every restrictable open page closed (ROLE_DEFAULT_OPEN_RESTRICTIONS), and opens its own accuracy page.
+  guest: ["guest-scout-accuracy"],
 };
 
 describe("characterization: effective access per role (no config, empty config, defaults)", () => {
   const empty: PageAccessConfig = { roleGrants: {}, memberOverrides: {} };
   for (const role of ROLES) {
     it(`${role.id}: open pages plus ${ROLE_PAGES[role.id].length} restricted`, () => {
-      const expected = new Set([...OPEN, ...ROLE_PAGES[role.id]]);
+      // A guest starts with every restrictable open page closed (T-048): only the always-on pages stay open to it.
+      const expected = new Set([...(role.id === "guest" ? OPEN.filter(isAlwaysOnPage) : OPEN), ...ROLE_PAGES[role.id]]);
       for (const cfg of [undefined, null, empty, parsePageAccess(undefined), parsePageAccess({})]) {
         expect(new Set(ids(user({ primaryRole: role.id }), cfg))).toEqual(expected);
       }
@@ -42,7 +47,7 @@ describe("characterization: effective access per role (no config, empty config, 
 
 describe("characterization: page types", () => {
   it("an open page is open to every role, with source 'open'", () => {
-    for (const role of ROLES) expect(explainAccess(user({ primaryRole: role.id }), "match-list", null)).toEqual({ allowed: true, source: "open", viaRoles: [] });
+    for (const role of ROLES.filter((r) => r.id !== "guest")) expect(explainAccess(user({ primaryRole: role.id }), "match-list", null)).toEqual({ allowed: true, source: "open", viaRoles: [] });
   });
   it("a role-gated page: allowed through the role (source 'role'), a secondary role counts", () => {
     expect(explainAccess(user({ primaryRole: "team-coach" }), "team-management", null)).toEqual({ allowed: true, source: "role", viaRoles: ["team-coach"] });
@@ -60,14 +65,27 @@ describe("characterization: page types", () => {
     expect(canAccessPage(undefined, "dashboard", null)).toBe(false);
   });
   it("a page the program lacks (an unavailable path) is hidden by the shared resolver even though access allows it, and a program that has it shows it", () => {
-    const judgeBook = { id: "judge-book", href: "/judge-book", label: "Judge Book", icon: (() => null) as never };
+    // No page is FRC-only now, so the hide is exercised by listing Match Prediction as unavailable for FTC for the length of the test (no page-access id: the resolver is
+    // driven by its path alone); Accuracy Verification is in both.
+    const prediction = { id: "match-prediction", href: "/analytics/match-prediction", label: "Match Prediction", icon: (() => null) as never };
+    const verification = { id: "accuracy-verification", href: "/analytics/accuracy-verification", label: "Accuracy Verification", icon: (() => null) as never };
     const programs = Object.keys(PROGRAMS) as ProgramId[];
-    const lacking = programs.filter((id) => isUnavailableInProgram(id, "/judge-book"));
-    const having = programs.filter((id) => !isUnavailableInProgram(id, "/judge-book"));
-    expect(lacking.length).toBe(1);
-    expect(canAccessPage(user(), "judge-book", null)).toBe(true);
-    for (const program of lacking) expect(canShowPage(judgeBook, { program, isAdmin: true, can: () => true })).toBe(false);
-    for (const program of having) expect(canShowPage(judgeBook, { program, isAdmin: false, can: (id) => canAccessPage(user(), id, null) })).toBe(true);
+    for (const program of programs) expect(canShowPage(prediction, { program, isAdmin: true, can: () => true }), program).toBe(true);
+    const ftc = PROGRAMS.ftc as unknown as { unavailablePaths: readonly string[] };
+    const was = ftc.unavailablePaths;
+    ftc.unavailablePaths = [prediction.href];
+    try {
+      const lacking = programs.filter((id) => isUnavailableInProgram(id, prediction.href));
+      const having = programs.filter((id) => !isUnavailableInProgram(id, prediction.href));
+      expect(lacking).toEqual(["ftc"]);
+      for (const program of lacking) expect(canShowPage(prediction, { program, isAdmin: true, can: () => true })).toBe(false);
+      for (const program of having) expect(canShowPage(prediction, { program, isAdmin: true, can: () => true })).toBe(true);
+    } finally {
+      ftc.unavailablePaths = was;
+    }
+    expect(canAccessPage(user({ primaryRole: "team-coach" }), "accuracy-verification", null)).toBe(true);
+    for (const program of programs) expect(isUnavailableInProgram(program, verification.href), program).toBe(false);
+    for (const program of programs) expect(canShowPage(verification, { program, isAdmin: false, can: (id) => canAccessPage(user({ primaryRole: "team-coach" }), id, null) })).toBe(true);
   });
 });
 

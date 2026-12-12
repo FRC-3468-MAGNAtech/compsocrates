@@ -1,6 +1,7 @@
 import { getStatus, rankWithTies } from "@/lib/accuracy/engine";
 import { formatMatch } from "@/lib/analytics/game-schema";
 import { FLAG_RULES_BY_ID } from "@/lib/analytics/flags";
+import { isRescoutExcluded } from "@/lib/analytics/rescout-flag";
 import type { EventAttendance } from "@/lib/event-attendance";
 import type { LibraryMatch } from "@/lib/match-library";
 import type { PracticeSession } from "@/lib/practice-sessions";
@@ -52,6 +53,8 @@ export function buildRealEventObservations(entries: ScoutEntry[], eventCode: str
     (e) =>
       isRealEventEntry(e) &&
       !e.excluded &&
+      // T-201: an alliance whose re-scout check failed (live, un-dismissed flag) no longer counts toward its scouts' accuracy.
+      !isRescoutExcluded(e) &&
       e.accuracy?.status === "complete" &&
       e.accuracy.value !== null &&
       (eventCode === null || e.eventCode === eventCode)
@@ -118,7 +121,7 @@ export function practiceEntryCount(entries: readonly ScoutEntry[], uid: string, 
 export type SeasonOfEntry = (entry: ScoutEntry) => string | null;
 
 /** The default program's rule: the CS `game` field, else the form id, mapped to a known season (an unknown one is the default season). */
-const defaultSeasonOfEntry: SeasonOfEntry = (e) => seasonIdForGame(e.game ?? e.formId);
+export const defaultSeasonOfEntry: SeasonOfEntry = (e) => seasonIdForGame(e.game ?? e.formId);
 
 /** A game filter keeps an entry whose season matches; an entry whose season cannot be told is kept (never silently dropped). */
 function entryInSeason(e: ScoutEntry, seasonId: string | null, seasonOf: SeasonOfEntry): boolean {
@@ -186,7 +189,7 @@ function realEventEntrySummary(entry: ScoutEntry): RealEventEntrySummary {
     accuracy: entry.accuracy?.status === "complete" && entry.accuracy.value !== null ? entry.accuracy.value * 100 : null,
     activeAutoFlagTitles: entry.autoFlags.filter((f) => !f.dismissed).map((f) => FLAG_RULES_BY_ID[f.ruleId]?.title ?? f.ruleId),
     manualFlagReasons: entry.manualFlags.map((f) => f.reason),
-    excluded: entry.excluded,
+    excluded: entry.excluded || isRescoutExcluded(entry),
   };
 }
 

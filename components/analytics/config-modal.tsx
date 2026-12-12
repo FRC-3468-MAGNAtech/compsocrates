@@ -99,6 +99,7 @@ export function ConfigModal({
                         <AlertTriangle className="h-4 w-4 shrink-0" /> {rule.title}
                       </div>
                       <p className="mt-1 text-xs text-amber-200/80">{rule.explanation}</p>
+                      {f.detail && <p className="mt-1 text-xs text-amber-200/80">{f.detail}</p>}
                     </div>
                   );
                 })}

@@ -3,6 +3,7 @@
  * so a component asks `useProgram()` instead of naming a program. Pure data, safe to import from client code.
  */
 
+import type { RegistryEntry } from "@/lib/deletion/registry";
 import type { RadarProfile } from "@/config/games/radar";
 import type { EventKeyShape } from "@/lib/events/event-key";
 
@@ -31,13 +32,18 @@ export type ProgramEventRules = {
   seasonKind: "calendar" | "start-year";
   /** The season id a stored record with no `game` field counts as (old CS data). Absent: the program's default game. */
   unspecifiedGameId?: string;
-  /** Does this program have EPA (Statbotics) data? */
+  /** Does the Pick List show EPA (an in-house, Statbotics-style rating from the event's official scores, `lib/epa`)? False hides the column and the Columns toggle. */
   hasEpa: boolean;
   /**
    * Games that have events but no scouting config: `upcoming` ones (not announced yet) are a place in Analytics' Game list for the season's registered events and
    * show a notice where the stats would be; the rest (a past game that is not scouted) only appear in Event Select's game list.
    */
   otherGames?: { apiSeason: number; name: string; upcoming?: boolean }[];
+  /**
+   * T-234: the day each season's World Championship ended (`YYYY-MM-DD`), the end of that season. Best Scout resets the day after: from then it counts the next season's
+   * game (plus older games an admin marks as related). A session adds each year's date.
+   */
+  championshipEnds?: { apiSeason: number; date: string }[];
   /** The shape of the event key in `/events/[eventKey]` (`lib/events/event-key.ts`): "tba" is `2026lake`, "season-code" is `2025-USCALAB`. */
   keyShape: EventKeyShape;
   /** What the event's key is called on screen. */
@@ -103,6 +109,7 @@ export const ADMIN_TAB_IDS = [
   "page-access",
   "sidebar",
   "achievements",
+  "recap",
   "submissions",
   "entries",
   "sessions",
@@ -111,11 +118,15 @@ export const ADMIN_TAB_IDS = [
   "rescore",
   "audit-log",
   "backups",
+  "account-requests",
   "applications",
   "templates",
   "recovery",
   "platform-changelog",
   "platform-credits",
+  "verify-admins",
+  "account-deletions",
+  "read-usage",
   "setup-check",
 ] as const;
 export type AdminTabId = (typeof ADMIN_TAB_IDS)[number];
@@ -125,8 +136,6 @@ export type ProgramAdmin = {
   tabs: readonly AdminTabId[];
   /** The platform owner's "Allow team creation" card (it reads root collections). */
   platformSettings: boolean;
-  /** Public templates, "request to publish" and the owner's review (cross-team sharing). Off: the Forms tab shows the team's own templates only. */
-  templateSharing: boolean;
 };
 
 export type ProgramConfig = {
@@ -140,7 +149,9 @@ export type ProgramConfig = {
    * other program: every program collection lives under it (see lib/firebase/paths.ts).
    */
   firestorePrefix: string;
-  /** App paths (without the program segment) that exist only for another program and are shown greyed out here. */
+  /** The program's collection names (relative to `firestorePrefix`) the read estimate counts before a heavy admin tool runs (lib/read-meter/estimate.ts). */
+  readEstimate: { entries: string; sessions: string; library: string; auditLog: string; members: string };
+  /** App paths (without the program segment) that exist only for another program and are hidden here (never greyed out). */
   unavailablePaths: readonly string[];
   /**
    * Are the shared pages wired to this program's data? When false the signed-in shell shows the program gate instead of
@@ -154,16 +165,17 @@ export type ProgramConfig = {
   /** May one account hold several teams and switch between them (lib/our-team.ts)? Off: one team per account, and no switcher is shown. */
   multiTeam: boolean;
   /**
-   * What Team Settings shows beyond the team's name and number (a multi-team program edits its teams list instead of the single name/number).
-   * `ownershipTransfer`: the Ownership card (its actions call a server route that only knows the default program's teams).
-   */
-  teamSettings: { ownershipTransfer: boolean };
-  /**
    * Practice Scouting copy and rules that differ by program (the screens themselves are shared).
    * `noScoreIsResult`: a finished session whose library match has no official score yet shows its result (no accuracy) instead of a loading skeleton.
    * `liveTileText`: the sentence under the "Live" tile (only shown where `connection.features.live` is on).
    */
   practice: { noScoreIsResult: boolean; liveTileText: string };
+  /**
+   * Accuracy Verification (T-125). `leadLogs`: the program has a lead scout's match log to verify junior entries against (a lead mode of the match scouting form that
+   * writes `entryType: "lead"` entries). Off: the "Lead Scout Verification Engine" section is not shown and the lead logs are never read. The re-scout parts (High
+   * Accuracy Matches, Compare, the critical flag) do not depend on it.
+   */
+  verification: { leadLogs: boolean };
   /**
    * The practice difficulty cut-offs of the games this program has that the default program's registry does not know, by game id (upper case):
    * `lib/difficulty.ts` reads them for this program. Absent: the default program's own game table applies.
@@ -184,4 +196,86 @@ export type ProgramConfig = {
    * listed (the program's radar game), and skips entries of other games.
    */
   radar: Readonly<Record<string, RadarProfile>>;
+  /** How an account's membership in a team maps onto this program's user document (lib/server/memberships.ts). Data only. */
+  membership: ProgramMembership;
+  /** Account deletion: this program's own person-data entries (`lib/deletion/registry.ts`). Data only. */
+  deletion: { readonly entries: readonly RegistryEntry[] };
+  /**
+   * The Judge Book's awards: groups of awards, each with a stable id (stored on cards, never renamed) and a label. The book shows one section per award and a card
+   * can be filed under several. Adding an award is data only. Data only.
+   */
+  judgeBook: {
+    /** The old top-level `judgeBookCards` collection is still read (while the team document holds no cards): only the program whose data came from the old site has one. */
+    readonly legacyCollection: boolean;
+    readonly groups: readonly { readonly id: string; readonly label: string; readonly awards: readonly { readonly id: string; readonly label: string }[] }[];
+  };
+};
+
+/**
+ * Memberships (vault/MEMBERSHIP_PLAN): the membership document uses ONE set of field names (`role`, `roles`, `secondaryRoles`, `isAdmin`, `isOwner`,
+ * `fieldTeamIds`); `userFields` says which field of THIS program's user document each one is saved from and restored to (`null`: the program has no such
+ * field). `isPlatformOwner` is never part of a membership.
+ */
+export type ProgramMembership = {
+  /** The role a NEW membership gets from a future join flow (a role id of `lib/roles.ts`). Never applied to an existing user's stored role. */
+  defaultJoinRole: string;
+  userFields: {
+    role: string;
+    roles: string | null;
+    secondaryRoles: string;
+    isAdmin: string;
+    isOwner: string;
+    /** Absent or null: this program has no such field. */
+    fieldTeamIds?: string | null;
+  };
+  /** The user-document fields the display-name snapshot is read from, first non-empty wins. */
+  nameFields: readonly string[];
+  /** Build 2 (join, leave, removal): how this program stores what the shared server flows touch. Data only. */
+  flows: MembershipFlows;
+};
+
+/**
+ * Where and how the shared membership flows (lib/server/membership-flows.ts) read and write this program's documents. Every name here is DATA: the flows
+ * never ask which program they are serving.
+ */
+export type MembershipFlows = {
+  /** Team-document fields that name the owner's uid, first non-empty wins. */
+  ownerFields: readonly string[];
+  /** The team-document field listing the units a new member is assigned to (copied onto a new member), or null when the program has none. */
+  assignableListField: string | null;
+  /** The team-document field that lists the robot teams (each `{ number, name }`) of a team that has several, or null. Only the label snapshot reads it (`teamSnapshotOfDoc`). */
+  robotTeamsField: string | null;
+  /** A raw role value the program's rules treat as an admin (legacy), or null. */
+  legacyAdminRole: string | null;
+  /** Extra user-document fields reset when a person's LAST team ends (besides the mapped role, admin, owner and field-team fields). */
+  leaveExtras: Readonly<Record<string, string | number | boolean | null | readonly never[]>>;
+  /** How a team is found from a typed code: by document id only, or by id and then by its `joinCode` field. */
+  teamLookup: "id" | "idOrJoinCode";
+  /** Build 3 (applications): the length of a new team's random join code (also its document id), and how the team document stores its number (the field, and string or number). */
+  newTeam: { joinCodeLength: number; numberField: string; numberKind: "string" | "number" };
+  /** The route a join request goes through while the memberships switch is OFF (body `{ joinCode, name }`). With the switch ON every program uses `/api/team/membership/request-join`. */
+  legacyJoinPath: string;
+  /** The user document a person with no profile gets when their first request here is approved. */
+  newUser: { storeUid: boolean; emailField: string | null; extras: Readonly<Record<string, string | number | boolean>>; createOnRequest: boolean };
+  /** Is the admin flag on a user document locked against the person's own writes by this program's rules? Only says so in the "Verify admins" evidence note; it proves nothing by itself. */
+  adminFlagLocked: boolean;
+  /** The join-request documents. `flat`: one collection, an auto id, the team in a field. `perTeam`: `teams/{teamId}/joinRequests/{uid}`. */
+  requests: {
+    layout: "flat" | "perTeam";
+    collection: string;
+    userId: string;
+    name: string;
+    email: string | null;
+    teamId: string | null;
+    /** The field that holds the role the person asked for. */
+    role: string;
+    /** A second field that mirrors the asked-for role (written with it), or null. */
+    alsoRole: string | null;
+    /** `ms`: epoch milliseconds. `timestamp`: a Firestore Timestamp. */
+    timeKind: "ms" | "timestamp";
+    /** Extra fields every approved request carries (the program's own outcome fields). The value "@now" stands for the decision time. */
+    approvedExtras: Readonly<Record<string, string | number | boolean>>;
+    /** The program's own "who decided and when" fields (written beside the shared `decidedBy` / `decidedAt`), or null. */
+    outcomeFields: { by: string; at: string } | null;
+  };
 };

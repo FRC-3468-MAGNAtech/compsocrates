@@ -24,7 +24,7 @@ import {
   stepSplit,
   widthToFraction,
 } from "@/lib/workspace/layout";
-import { StickyNotesList } from "@/components/forms/sticky-notes-panel";
+import { NotesBox } from "@/components/forms/sticky-notes-panel";
 import type { StickyNote } from "@/lib/forms/types";
 import { noteCount } from "@/lib/sticky-notes";
 import { spring } from "@/lib/motion";
@@ -104,9 +104,9 @@ function VideoStage({ children, dragging, className }: { children: ReactNode; dr
 }
 
 /**
- * The comments drawer's contents (P28): which robot, and the robot's sticky notes: the same note cards as every other form (add, colour, pin, delete). Opened on
- * purpose (the tab, the C key) it puts the cursor in the first note, starting one when there are none; closed, it never takes focus. The first note's text box keeps
- * the old `comments-input` test id.
+ * The comments drawer's contents (P28, T-065): which robot, and the robot's notes in one large text box (the same box as the Match Scout Form's notes; the text is
+ * stored as one sticky note). Opened on purpose (the tab, the C key) it puts the cursor in the box; closed, it never takes focus. The box keeps the old
+ * `comments-input` test id.
  */
 function CommentsPanel({ comments, onClose, className, autoFocusKey }: { comments: WorkspaceComments; onClose: () => void; className?: string; autoFocusKey: number }) {
   return (
@@ -119,8 +119,9 @@ function CommentsPanel({ comments, onClose, className, autoFocusKey }: { comment
           <X className="h-4 w-4" />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <StickyNotesList notes={comments.notes} onChange={comments.onChange} firstInputTestId="comments-input" focusKey={autoFocusKey} />
+      {/* T-065: one large text box, the same as the Match Scout Form's notes box (it is saved as one note). */}
+      <div className="flex min-h-[8rem] min-w-0 flex-1 flex-col">
+        <NotesBox notes={comments.notes} onChange={comments.onChange} testId="comments-input" focusKey={autoFocusKey} />
       </div>
       <p className="text-[11px] text-[var(--muted-foreground)]">Saved with this robot&apos;s entry. The video keeps playing.</p>
     </section>
@@ -348,7 +349,9 @@ export function ScoutingWorkspace({ video, videoNote, form, actions, notice, com
 
   /** The form panel: the form scrolls in its own box, the action bar is pinned under it. `overlay` (the phone's comments sheet) sits on the scroll box, so it never covers the bar. */
   const formPanel = (overlay?: ReactNode) => (
-    <div data-testid="workspace-form-panel" className="flex h-full min-h-0 flex-1 flex-col">
+    // `@container`: the action bar tightens its padding in a narrow form column (below 400px: Cancel + "Next Robot (1/2)" need about 375px at the normal padding,
+    // and the column can be as narrow as FORM_MIN_PX = 320px), so no button ever reaches past the bar or the screen (T-064).
+    <div data-testid="workspace-form-panel" className="@container flex h-full min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <div data-testid="workspace-form-scroll" className="h-full overflow-y-auto overscroll-contain pb-2 pr-1">
           {form}
@@ -356,7 +359,7 @@ export function ScoutingWorkspace({ video, videoNote, form, actions, notice, com
         {overlay}
       </div>
       {notice}
-      <div data-testid="workspace-actions" className="glass-strong mt-2 flex shrink-0 items-center justify-between gap-3 rounded-full px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl [&>:only-child]:ml-auto">
+      <div data-testid="workspace-actions" className="glass-strong mt-2 flex shrink-0 items-center justify-between gap-3 rounded-full px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl @max-[399px]:gap-2 @max-[399px]:px-3 @max-[399px]:[&>button]:shrink @max-[399px]:[&>button]:px-3.5 [&>:only-child]:ml-auto">
         {actions}
       </div>
     </div>

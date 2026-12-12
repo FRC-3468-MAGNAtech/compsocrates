@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, updateDoc, where, type DocumentData, type Query } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, updateDoc, where, type DocumentData, type Query } from "@/lib/firebase/metered";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { DEFAULT_PROGRAM } from "@/config/programs/types";
 import { programPath } from "@/lib/firebase/paths";
-import { useProgram, useProgramConfig } from "@/lib/program/context";
+import { useProgram } from "@/lib/program/context";
 import { authedApi } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth";
 import { useTeamDoc } from "@/lib/team";
@@ -43,15 +43,14 @@ export function TemplatesProvider({ children }: { children: ReactNode }) {
   const name = profile?.name ?? "";
   const isPlatformOwner = profile?.isPlatformOwner ?? false;
   const { team } = useTeamDoc(teamId);
-  // Batch 5b: the collection is the program's own; a program with no cross-team sharing reads only its account's templates and applies one through its own route.
+  // The collection is the program's own; another program applies a template through its own route (program and team in the body).
   const program = useProgram();
-  const sharing = useProgramConfig().admin.templateSharing;
   const col = programPath(program, COL);
 
   const ready = isFirebaseConfigured() && !!teamId;
-  const publicQ = useMemo(() => (ready && sharing ? query(collection(db, col), where("visibility", "==", "public")) : null), [ready, sharing, col]);
+  const publicQ = useMemo(() => (ready ? query(collection(db, col), where("visibility", "==", "public")) : null), [ready, col]);
   const mineQ = useMemo(() => (ready ? query(collection(db, col), where("ownerTeamId", "==", teamId)) : null), [ready, teamId, col]);
-  const queueQ = useMemo(() => (ready && sharing && isPlatformOwner ? query(collection(db, col), where("visibility", "==", "public-pending")) : null), [ready, sharing, isPlatformOwner, col]);
+  const queueQ = useMemo(() => (ready && isPlatformOwner ? query(collection(db, col), where("visibility", "==", "public-pending")) : null), [ready, isPlatformOwner, col]);
   const pub = useLive(publicQ);
   const mine = useLive(mineQ);
   const queue = useLive(queueQ);
@@ -69,7 +68,6 @@ export function TemplatesProvider({ children }: { children: ReactNode }) {
     // The default program's route is the original; another program has its own (`program` and `teamId` in the body, both checked on the server).
     const apiPath = program === DEFAULT_PROGRAM ? "/api/templates" : `/api/${program}/templates`;
     const api = (body: Record<string, unknown>) => {
-      if (!sharing && body.action !== "import") return Promise.reject(new Error("That isn't available here."));
       return authedApi<Record<string, any>>(apiPath, { body: program === DEFAULT_PROGRAM ? body : { ...body, program, teamId } }); // eslint-disable-line @typescript-eslint/no-explicit-any
     };
     const build = (input: TemplateInput) => {
@@ -79,7 +77,6 @@ export function TemplatesProvider({ children }: { children: ReactNode }) {
     };
     return {
       loaded: pub.loaded && mine.loaded,
-      sharing,
       publicTemplates: pub.list,
       mine: mine.list,
       isPlatformOwner,
@@ -157,7 +154,7 @@ export function TemplatesProvider({ children }: { children: ReactNode }) {
         return r.results as { id: string; result: string }[];
       },
     };
-  }, [pub.list, pub.loaded, mine.list, mine.loaded, queue.list, isPlatformOwner, teamId, uid, name, authorName, program, sharing, col]);
+  }, [pub.list, pub.loaded, mine.list, mine.loaded, queue.list, isPlatformOwner, teamId, uid, name, authorName, program, col]);
 
   return <TemplatesContext.Provider value={service}>{children}</TemplatesContext.Provider>;
 }

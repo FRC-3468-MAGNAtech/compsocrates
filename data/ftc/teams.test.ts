@@ -108,6 +108,11 @@ describe("ftcTeamToTeamDoc", () => {
     expect(team).toMatchObject({ number: 4242, name: "Old", joinCode: "team-1" });
   });
 
+  it("passes the typed-in team lists through, and leaves the field off when there are none", () => {
+    expect(ftcTeamToTeamDoc("t", { manualTeamListsByEvent: { USWABON1: [254, 971] } }).manualTeamListsByEvent).toEqual({ USWABON1: [254, 971] });
+    expect(ftcTeamToTeamDoc("t", {})).not.toHaveProperty("manualTeamListsByEvent");
+  });
+
   it("a sparse doc does not throw", () => {
     const team = ftcTeamToTeamDoc("t", {});
     expect(team).toMatchObject({ number: 0, name: null, joinCode: "t", activeEventCode: null, activeSeasonId: null, activeEvent: null, activeEventCodes: [], activeEvents: [] });

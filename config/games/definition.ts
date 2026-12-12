@@ -11,9 +11,9 @@
  * KEY CONVENTION (shared with the adapter in `data/cs/`): a CS doc field at path `phase.field` is the form value key `phase_field`;
  * a top-level CS field keeps its name. A field spells out both (`key` and `path`) so nothing is guessed.
  */
-import type { StatRole } from "@/lib/forms/types";
+import type { AlliancePointers, StatRole } from "@/lib/forms/types";
 import type { RadarSource } from "@/config/games/radar";
-import type { RescoutFieldSpec } from "@/config/games/shared";
+import type { GameVerification, RescoutFieldSpec } from "@/config/games/shared";
 
 export type GameId = "REBUILT" | "REEFSCAPE" | "CHARGED_UP";
 
@@ -69,8 +69,12 @@ export type GameField = {
   flagGroup?: GameFlagGroup;
   /** Auto-flag: a counter or number above this is "unrealistic scoring" (carried onto the generated form field, which the flag rules read). */
   unrealisticAbove?: number;
+  /** `counter` only: the form cannot raise the tally above this (a count of game elements that cannot exceed a fixed number). */
+  max?: number;
   /** `textarea`/`text` that mirrors to the entry's summary comment (CS `notes`). */
   statRoles?: readonly StatRole[];
+  /** `counter` only: also offer recording it per item, each item owned by an alliance (a game's "pointers" mode; see `lib/forms/alliance-pointers.ts`). Scoring is unchanged. */
+  alliancePointers?: AlliancePointers;
 };
 
 export type GameIncident = { value: string; label: string; statRoles?: readonly StatRole[] };
@@ -80,6 +84,19 @@ export type GameFlagRules = {
   humanPlayerHeavy: { label: string; detail: string; minHumanPoints: number; shareOfRobotPoints: number };
   autoOnlyNoTeleop: { label: string; detail: string; minAutoPoints: number };
   zeroMainScoring: { label: string; detail: string };
+};
+
+/**
+ * What Match Prediction shows for a game (T-007). Absent: REBUILT's behavior (a starting position, a role from a points cut-off, "Climb %" from the
+ * endgame status). Present: only what the game records. A game with `allianceRoles` also gets one "alliance objectives" line per role.
+ */
+export type GamePrediction = {
+  /** The game records a starting position (the Start column). */
+  startingPosition: boolean;
+  /** Offense / Feeder / Defense is meaningful for the game (the Role column). It needs a points scale, so a game without one leaves it off. */
+  role: boolean;
+  /** A yes/no success measure shown as a percent: its label and the toggle keys (any one on is a success; a field never stored counts as off). Null: none. */
+  success: { label: string; fieldKeys: readonly string[] } | null;
 };
 
 /** What every game has, whichever way its plugin and form are made. */
@@ -102,6 +119,10 @@ export type GameBase<Id extends string = GameId> = {
   incidents: readonly GameIncident[];
   /** Rescout (exemplar) comparison fields, in CS order. */
   rescoutFields: readonly RescoutFieldSpec[];
+  /** The metrics and pass share of the lead-versus-junior verification. Absent: the shared defaults (`DEFAULT_VERIFICATION_METRICS`, which name REBUILT's fields). */
+  verification?: GameVerification;
+  /** What Match Prediction shows (T-007). Absent: the shared REBUILT-shaped behavior. */
+  prediction?: GamePrediction;
   /** Alliance-score cut-offs CS's practice flow uses to label a match easy / medium / hard (`practice-scouting scoreToDifficulty`). */
   thresholds: { difficulty: { easyMax: number; mediumMax: number } };
   /** Strings the generated form shows. */

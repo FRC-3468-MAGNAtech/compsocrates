@@ -12,6 +12,7 @@ import { storageKey } from "@/config/brand";
 import { defaultThemeId, isThemeId, type ColorModePreference } from "@/lib/themes";
 import { DEFAULT_COLOR_MODE, parseColorModePreference, parseGradientIntensity, resolveColorModePreference, resolveGradientIntensity, resolveThemeId } from "@/lib/theme-prefs";
 import { DEFAULT_GRADIENT_INTENSITY, type GradientIntensity } from "@/lib/theme-gradient";
+import { isCustomThemeId } from "@/lib/custom-themes";
 
 export type ThemeScope = "account" | "device";
 
@@ -39,7 +40,7 @@ export const DEFAULT_LOOK: ThemeLook = { themeId: defaultThemeId, colorMode: DEF
 function parseLook(raw: unknown): ThemeLook | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  if (!isThemeId(r.themeId)) return null;
+  if (!isThemeId(r.themeId) && !isCustomThemeId(r.themeId)) return null;
   return {
     themeId: r.themeId,
     colorMode: parseColorModePreference(r.colorMode) ?? DEFAULT_COLOR_MODE,

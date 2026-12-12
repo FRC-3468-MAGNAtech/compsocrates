@@ -332,7 +332,7 @@ describe("Robot Radar REBUILT golden", () => {
   });
 
   // NOTE: nothing in the rebuild stores `endgame.attemptedClimb` (the entry round trip drops it), so through the real pipeline every sample reads
-  // attempted=false and the plot is empty. That is today's FRC behavior and is pinned as is (reported in docs/BATCH7_RESULTS.md, not fixed).
+  // attempted=false and the plot is empty. That is today's FRC behavior and is pinned as is (reported in vault/BATCH7_RESULTS, not fixed).
   it("climb box plot through the real pipeline (empty boxes today)", () => {
     expect(roundDeep(buildClimbBoxes(samples, [254, 1678, 118, 999]))).toMatchInlineSnapshot(`
       [

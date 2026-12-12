@@ -239,4 +239,21 @@ describe("computeScoutStats — real event", () => {
     expect(result.rows[0].accuracy).toBeNull();
     expect(result.rows[0].sessionsOrForms).toBe(2); // "forms completed" still counts raw real-entry activity
   });
+
+  it("T-201: leaves out an entry whose re-scout check failed, unless the flag was dismissed", () => {
+    const complete = { status: "complete" as const, value: 1.0, scoutedTotal: 100, penaltyPoints: 0, officialScore: 100 };
+    const failed = { ruleId: "rescout-check-failed", dismissed: false, detail: "" };
+    const run = (dismissed: boolean) =>
+      computeScoutStats(
+        baseInput({
+          category: "real-event",
+          members: [member({ uid: "a" })],
+          entries: [entry({ id: "e1", uid: "a", accuracy: complete, autoFlags: [{ ...failed, dismissed }] })],
+        })
+      );
+    const flagged = run(false);
+    expect(flagged.rows[0].accuracy).toBeNull();
+    expect(flagged.detailsByUid.get("a")!.recentRealEntries[0].excluded).toBe(true);
+    expect(run(true).rows[0].accuracy).not.toBeNull();
+  });
 });

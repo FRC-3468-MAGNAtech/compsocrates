@@ -6,7 +6,7 @@ import type { LibraryEvent } from "@/lib/library/store";
 import { getDifficulty } from "@/lib/difficulty";
 import type { LibraryMatch } from "@/lib/match-library";
 
-// Pure rules for the FTC match library (docs/FTC_COMPLETION_PLAN.md, batch 2): the documents under `programs/ftc/libraryEvents` and
+// Pure rules for the FTC match library (vault/FTC_COMPLETION_PLAN, batch 2): the documents under `programs/ftc/libraryEvents` and
 // `programs/ftc/libraryMatches`, what the schedule import writes, and how a stored doc becomes the app's `LibraryMatch`. No React, no Firebase.
 //
 // An FTC library match is a SCHEDULED match: two red and two blue teams and an optional start time. It carries no score (the FTC Events API import

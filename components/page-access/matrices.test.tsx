@@ -29,9 +29,9 @@ describe("Roles chart", () => {
       for (const r of ROLES) expect(html).toContain(r.label);
     }
   });
-  it("lists a page only for the program that has it (FTC has no Judge Book), with the same markup otherwise", () => {
-    expect(roles(frc)).toContain('data-page="judge-book"');
-    expect(roles(ftc)).not.toContain('data-page="judge-book"');
+  it("lists a page for every program that has it (Accuracy Verification is in both since T-125), with the same markup", () => {
+    expect(roles(frc)).toContain('data-page="accuracy-verification"');
+    expect(roles(ftc)).toContain('data-page="accuracy-verification"');
     expect(roles(ftc)).toContain('data-testid="role-matrix-search"');
     expect(roles(frc)).toContain('data-testid="role-matrix-search"');
   });
@@ -39,7 +39,10 @@ describe("Roles chart", () => {
     const html = roles(frc);
     expect(html).toContain("Open to everyone by default");
     const cell = (h: string, role: string, page: string) => h.match(new RegExp(`<button[^>]*data-testid="matrix-${role}-${page}"[^>]*>`))?.[0] ?? "";
-    for (const r of ROLES) expect(cell(html, r.id, "match-list")).toContain('aria-checked="true"');
+    for (const r of ROLES.filter((x) => x.id !== "guest")) expect(cell(html, r.id, "match-list")).toContain('aria-checked="true"');
+    // A guest starts with every open page it may be closed out of unticked (T-048), but the always-on ones stay ticked.
+    expect(cell(html, "guest", "match-list")).toContain('aria-checked="false"');
+    expect(cell(html, "guest", "dashboard")).toContain('aria-checked="true"');
     const closed = roles(frc, setOpenRestriction(defaultPageAccessConfig(), "media", "match-list", true));
     expect(cell(closed, "media", "match-list")).toContain('aria-checked="false"');
     expect(cell(closed, "team-coach", "match-list")).toContain('aria-checked="true"');
@@ -112,8 +115,8 @@ describe("All Members matrix", () => {
       const html = matrix(groups);
       for (const id of ["mm-member-search", "mm-role-filter", "mm-page-search", "matrix-phone-note"]) expect(html).toContain(id);
     }
-    expect(matrix(frc)).toContain('data-page="judge-book"');
-    expect(matrix(ftc)).not.toContain('data-page="judge-book"');
+    expect(matrix(frc)).toContain('data-page="accuracy-verification"');
+    expect(matrix(ftc)).toContain('data-page="accuracy-verification"');
   });
   it("empty states say what is missing", () => {
     expect(matrix(frc, [])).toContain("No active members on this team yet.");
@@ -129,6 +132,8 @@ describe("All Members matrix", () => {
     expect(rows).toHaveLength(40);
     expect(html.match(/data-cell/g)).toHaveLength(60 * 40);
     expect(html.match(/tabindex="0"/g)).toHaveLength(1);
-    expect(ms).toBeLessThan(3000);
+    // A budget against a quadratic blow-up (a 2,400-cell matrix renders well under a second alone). 3 s flaked at 3.06 s when the whole suite ran in parallel; 10 s is still
+    // far below what a regression would cost, and the cell-count and tab-stop assertions above are unchanged.
+    expect(ms).toBeLessThan(10_000);
   });
 });

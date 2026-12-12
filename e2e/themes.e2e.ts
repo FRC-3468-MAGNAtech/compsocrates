@@ -31,8 +31,11 @@ test.describe("blurs survive every theme", () => {
         combos++;
         const label = `${theme.id}/${mode}`;
         const result = await inspectGlass(page);
-        for (const p of result.problems) failures.push(`${label}: ${p}`);
+        // T-228: a Legacy theme takes the old app's flat look on purpose: its glass shapes have no blur (floating overlays keep theirs).
+        const flat = theme.kind === "legacy";
+        for (const p of result.problems) if (!(flat && /backdrop-filter is "none"/.test(p))) failures.push(`${label}: ${p}`);
         for (const [name, value] of Object.entries(result.samples)) {
+          if (flat && value === "none") continue;
           if (value !== baseline.samples[name]) failures.push(`${label}: ${name} backdrop-filter changed from "${baseline.samples[name]}" to "${value}"`);
         }
         // the status chip's backing must stay fully opaque in every theme
@@ -151,7 +154,7 @@ test.describe("theme and mode are separate settings", () => {
 test.describe("Settings > Appearance", () => {
   test("groups, previews and search", async ({ page }) => {
     await openFixture(page);
-    for (const kind of ["solid", "gradient", "flag"]) await expect(page.getByTestId(`theme-group-${kind}`)).toBeVisible();
+    for (const kind of ["solid", "legacy", "gradient", "flag"]) await expect(page.getByTestId(`theme-group-${kind}`)).toBeVisible();
     await expect(page.getByTestId("theme-card")).toHaveCount(themes.length);
     await page.getByLabel("Search themes").fill("bisexual");
     await expect(page.getByTestId("theme-card")).toHaveCount(1);

@@ -1,6 +1,6 @@
 "use client";
 
-import { onSnapshot } from "firebase/firestore";
+import { onSnapshot } from "@/lib/firebase/metered";
 import { useEffect, useMemo, useState } from "react";
 import { getSeasonFromEventKey, normalizeEventKey } from "@/config/event";
 import {
@@ -19,6 +19,7 @@ import { commitPlan, eventRowsQuery, fetchMemberNames, fetchRows } from "@/lib/a
 import { getMatchesForEvent } from "@/lib/events/actions";
 import { useEventQuery } from "@/lib/events/use-event-query";
 import { auth, isFirebaseConfigured } from "@/lib/firebase/client";
+import { readFailureReporter } from "@/lib/read-failures";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { useForms } from "@/lib/forms/forms-context";
 import { scopedKey } from "@/lib/program/paths";
@@ -139,11 +140,16 @@ export function useAssignments(teamId: string | null, eventCode: string | null) 
     const toRows = (docs: { id: string; data: () => Record<string, unknown> }[]): CsAssignmentRow[] => docs.map((d) => ({ id: d.id, data: d.data() }));
     const apply = (patch: Partial<{ match: CsAssignmentRow[]; practice: CsAssignmentRow[]; matchLoaded: boolean }>) =>
       setHeld((prev) => ({ match: [], practice: [], matchLoaded: false, ...(prev?.key === subscriptionKey ? prev : {}), ...patch, key: subscriptionKey }));
+    // A failed read is shown in the shell's banner (T-176), so "no assignments" is never a silent stand-in for "couldn't read them".
+    const reporter = readFailureReporter("Couldn't load the scouting assignments", `${CS_MATCH_ASSIGNMENTS} where teamId == ours, eventCode == ${eventCode}`);
     const unsubMatch = onSnapshot(
       eventRowsQuery(CS_MATCH_ASSIGNMENTS, teamId, eventCode),
-      (snap) => apply({ match: toRows(snap.docs), matchLoaded: true }),
+      (snap) => {
+        reporter.ok();
+        apply({ match: toRows(snap.docs), matchLoaded: true });
+      },
       (err) => {
-        console.error("matchAssignments subscription failed:", err);
+        reporter.fail(err);
         apply({ match: [], matchLoaded: true });
       }
     );

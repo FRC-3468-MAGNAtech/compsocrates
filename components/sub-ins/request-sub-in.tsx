@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Label } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MatchType } from "@/lib/events/types";
+import { useProgram } from "@/lib/program/context";
 import { requestSubIn } from "@/lib/sub-ins/store";
 import { activeRequestFor, parseRange, slotsInRange, subInMatchKey, subInMatchLabel, type SubInActor, type SubInRequest, type SubInTarget } from "@/lib/sub-ins/model";
 import type { ScheduleSlot } from "@/lib/scheduler/types";
@@ -39,6 +40,7 @@ export function RequestSubIn({
   requests: readonly SubInRequest[];
   defaultType?: MatchType;
 }) {
+  const program = useProgram();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"choice" | "one" | "range">("choice");
   const [type, setType] = useState<MatchType>(defaultType);
@@ -66,7 +68,7 @@ export function RequestSubIn({
 
   const send = async (target: SubInTarget): Promise<"requested" | "skipped" | "error"> => {
     if (!ready || !teamId || !eventKey || !actor) return "error";
-    const result = await requestSubIn({ teamId, eventKey, actor, target, existing: requests });
+    const result = await requestSubIn({ program, teamId, eventKey, actor, target, existing: requests });
     if (result.ok) return "requested";
     // an existing request is a skip, a failed write an error (CS counted them apart)
     return /already been/.test(result.reason) ? "skipped" : "error";

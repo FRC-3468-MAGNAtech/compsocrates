@@ -119,7 +119,7 @@ describe("updateUserFields", () => {
   it("writes preference fields to programs/ftc/users/{uid}, never the root users doc", async () => {
     h.updateDoc.mockResolvedValue(undefined);
     await updateUserFields("uid-ada", { glassLayerLevel: 1.1 });
-    expect(h.updateDoc).toHaveBeenCalledWith({ kind: "doc", path: "programs/ftc/users/uid-ada" }, { glassLayerLevel: 1.1 });
+    expect(h.updateDoc).toHaveBeenCalledWith({ kind: "doc", path: "programs/ftc/users/uid-ada" }, { glassLayerLevel: 1.1, rosterChangedAt: expect.any(Number) }); // T-280 stamp
   });
 
   it("refuses the fields the rules lock, before any write", async () => {

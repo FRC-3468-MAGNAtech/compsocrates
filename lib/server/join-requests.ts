@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import type { CsRecord, CsUserDoc } from "@/data/cs/types";
 import {
   buildApprovalUserPatch,
@@ -22,9 +23,12 @@ import {
 import { str } from "@/data/cs/util";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 import { releaseOwnerUids } from "@/lib/server/env";
+import { readServerRoster } from "@/lib/server/team-roster";
+import { DEFAULT_PROGRAM } from "@/config/programs/types";
+import { MAX_PENDING_JOIN_REQUESTS } from "@/config/platform";
 
 /**
- * The server side of CS's join-request flow (docs/ROUTES.md D1/D6/D10), over the Admin SDK. CS did this through the Firestore
+ * The server side of CS's join-request flow (vault/ROUTES D1/D6/D10), over the Admin SDK. CS did this through the Firestore
  * REST API with a shared "migration user" login; here the caller's ID token is verified by the route (verifyBearerToken)
  * and every write is the Admin SDK's, authorised by `decideJoinRequest` (team admin of that team, or a platform owner).
  *
@@ -86,18 +90,16 @@ export async function requestToJoinTeam(db: Firestore, caller: Caller, input: { 
   const user = userSnap.exists ? ((userSnap.data() ?? {}) as CsUserDoc) : null;
   const existing = await requestsOfUser(db, caller.uid);
   const allowed = canRequestToJoin({ user, teamId: code, existing });
-  if (!allowed.ok) {
-    if (allowed.code === "duplicate") {
-      const dup = existing.find((r) => r.status === "pending" && r.teamId === code);
-      return { status: 200, body: { ok: true, alreadyPending: true, requestId: dup?.id ?? null, status: "pending", teamId: code, teamLabel: team.label } };
-    }
-    return fail(409, allowed.code, allowed.message);
+  if (!allowed.ok) return fail(409, allowed.code === "duplicate" ? "already-pending" : allowed.code, allowed.message);
+  // Build 3: several pending requests are allowed (one per team), at most MAX_PENDING_JOIN_REQUESTS.
+  if (existing.filter((r) => r.status === "pending").length >= MAX_PENDING_JOIN_REQUESTS) {
+    return fail(409, "too-many-pending", `You can have at most ${MAX_PENDING_JOIN_REQUESTS} requests waiting at once. Cancel one to ask another team.`);
   }
 
   const email = caller.email ?? "";
   const displayName = str(input.name).trim() || str(caller.name).trim() || email.split("@")[0] || "";
   if (!user) {
-    await userRef.set(buildBaseUserDoc({ uid: caller.uid, email, displayName, role: input.role }, nowMs));
+    await userRef.set({ ...buildBaseUserDoc({ uid: caller.uid, email, displayName, role: input.role }, nowMs), ...rosterStamp(nowMs) });
   }
 
   const request = buildJoinRequestDoc(
@@ -112,6 +114,7 @@ export async function requestToJoinTeam(db: Firestore, caller: Caller, input: { 
     nowMs
   );
   const ref = db.collection("teamJoinRequests").doc();
+  // stamps rosterChangedAt: not needed, a join request is not a user or membership document
   await ref.set(request);
   return { status: 200, body: { ok: true, alreadyPending: false, requestId: ref.id, status: "pending", teamId: code, teamLabel: team.label } };
 }
@@ -154,10 +157,10 @@ export async function processJoinRequest(db: Firestore, caller: Caller, action: 
     const hydratedName = (!isPlaceholderName(request.userName) && request.userName) || str(target?.displayName).trim() || deriveJoinRequestName({ userName: request.userName, userEmail: hydratedEmail, userId: request.userId });
     const patch = buildApprovalUserPatch(request);
     if (targetSnap.exists) {
-      txn.set(targetRef, patch, { merge: true });
+      txn.set(targetRef, { ...patch, ...rosterStamp(nowMs) }, { merge: true });
     } else {
       // The requester's own doc is gone (CS tolerated this): recreate the CS base shape with the approved team on it.
-      txn.set(targetRef, { ...buildBaseUserDoc({ uid: request.userId, email: hydratedEmail, displayName: hydratedName, role: request.requestedRole }, nowMs), ...patch });
+      txn.set(targetRef, { ...buildBaseUserDoc({ uid: request.userId, email: hydratedEmail, displayName: hydratedName, role: request.requestedRole }, nowMs), ...patch, ...rosterStamp(nowMs) });
     }
     txn.update(requestRef, buildRequestOutcomePatch("approved", caller.uid, nowMs, { userName: hydratedName, userEmail: hydratedEmail }));
     return { status: 200, body: { ok: true, status: "approved", approvedUserId: request.userId, userName: hydratedName, userEmail: hydratedEmail, profileSyncPending: false } };
@@ -181,7 +184,7 @@ export async function applyPendingApprovalForUser(db: Firestore, uid: string, no
     .filter((r) => r.request.status === "approved" && r.request.teamId && r.request.profileSyncPending)
     .sort((a, b) => (b.request.processedAtMs || b.request.createdAtMs) - (a.request.processedAtMs || a.request.createdAtMs))[0];
   if (!waiting) return false;
-  await userRef.set(buildApprovalUserPatch(waiting.request), { merge: true });
+  await userRef.set({ ...buildApprovalUserPatch(waiting.request), ...rosterStamp(nowMs) }, { merge: true });
   await db.collection("teamJoinRequests").doc(waiting.id).update({ profileSyncPending: false, profileSyncedAt: nowMs });
   return true;
 }
@@ -198,8 +201,9 @@ export async function deleteAccountData(db: Firestore, caller: Caller): Promise<
   if (userSnap.exists && teamId) {
     const teamSnap = await db.collection("teams").doc(teamId).get();
     if (teamSnap.exists && ownerUidOfTeam(teamSnap.data() as CsRecord) === caller.uid) {
-      const members = await db.collection("users").where("teamId", "==", teamId).get();
-      if (members.docs.some((m) => m.id !== caller.uid)) {
+      // The roster seam: today's `users where teamId ==` query, plus the team's active memberships while the kill switch is ON.
+      const members = await readServerRoster(db, DEFAULT_PROGRAM, teamId);
+      if (members.some((m) => m.uid !== caller.uid)) {
         return fail(409, "owns-team", "You own this team and it still has members. Transfer ownership in Team Settings first.");
       }
     }

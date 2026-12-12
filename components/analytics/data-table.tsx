@@ -11,7 +11,7 @@ import { AccuracyCell } from "@/components/analytics/accuracy-cell";
 import { Badge } from "@/components/ui/badge";
 import { OUR_TEAM_ROW_CLASS, OurTeamTag } from "@/components/analytics/team-bits";
 import { useIsOurTeam } from "@/lib/our-team";
-import { columnCanGrow } from "@/lib/analytics/table-text";
+import { columnCanGrow, fitColumnWidth } from "@/lib/analytics/table-text";
 import { SessionIdCell } from "@/components/analytics/session-id-cell";
 
 export type SortState = { key: string; direction: "asc" | "desc" };
@@ -30,6 +30,14 @@ const SCRIPT_STATUS_LABEL: Record<AccuracyStatus, string> = {
   "awaiting-results": "Awaiting Results",
   "not-applicable": "-",
 };
+
+/**
+ * T-223: a row is shown as excluded (struck through and dimmed, as in the old app) when it is left out of the stats for ANY reason: the entry itself, its
+ * practice session, or a failed re-scout check. Analytics rows carry that as `isExcluded` (lib/analytics/entries.ts); a plain entry has only `excluded`.
+ */
+export function rowExcluded(entry: ScoutEntry & { isExcluded?: boolean }): boolean {
+  return entry.excluded || entry.isExcluded === true;
+}
 
 function groupConsecutive(columns: AnalyticsColumn[], keyFn: (c: AnalyticsColumn) => string) {
   const groups: { key: string; span: number; startIndex: number }[] = [];
@@ -66,7 +74,8 @@ export function AnalyticsDataTable({
   onDelete?: (entry: ScoutEntry) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const columns = schema.columns;
+  // T-053: every column is at least as wide as its header label needs (widths feed the sticky offsets, so they are fitted once, here).
+  const columns = useMemo(() => schema.columns.map((c) => ({ ...c, width: fitColumnWidth(c.width, c.label, !!c.sortable) })), [schema.columns]);
   const isOurs = useIsOurTeam();
 
   const { leftOffsets, totalWidth } = useMemo(() => {
@@ -118,38 +127,39 @@ export function AnalyticsDataTable({
       <div style={{ minWidth: totalWidth, width: "100%", position: "relative" }}>
         {/* 3-tier sticky header */}
         <div className="table-head-shadow sticky top-0 z-30">
-          <div className="flex" style={{ height: HEADER_ROW_HEIGHT }}>
+          <div className="flex" style={{ minHeight: HEADER_ROW_HEIGHT }}>
             {phaseGroups.map((g) => {
               const box = groupBox(g);
               return (
-                <HeaderCell key={`phase-${g.startIndex}`} {...box} top={0}>
+                <HeaderCell key={`phase-${g.startIndex}`} {...box}>
                   {g.key}
                 </HeaderCell>
               );
             })}
           </div>
-          <div className="flex" style={{ height: HEADER_ROW_HEIGHT }}>
+          <div className="flex" style={{ minHeight: HEADER_ROW_HEIGHT }}>
             {categoryGroups.map((g) => {
               const box = groupBox(g);
               return (
-                <HeaderCell key={`cat-${g.startIndex}`} {...box} top={HEADER_ROW_HEIGHT} muted>
+                <HeaderCell key={`cat-${g.startIndex}`} {...box} muted>
                   {columns[g.startIndex].category}
                 </HeaderCell>
               );
             })}
           </div>
-          <div className="flex" style={{ height: HEADER_ROW_HEIGHT }}>
+          <div className="flex" style={{ minHeight: HEADER_ROW_HEIGHT }}>
             {columns.map((col, i) => (
               <div
                 key={col.key}
                 className={cn(
-                  "table-head-cell flex shrink-0 items-center border-b border-r border-[var(--glass-border)] px-3",
+                  // The cell stretches to the row, and the row to the tallest wrapped label: no fixed height, so text never spills out (T-003, T-053).
+                  "table-head-cell flex shrink-0 items-center justify-center border-b border-r border-[var(--glass-border)] px-3 py-1.5 text-center [overflow-wrap:anywhere]",
                   col.sticky && "sticky"
                 )}
+                // A pinned header cell only needs its left offset: the three header rows sit in one sticky block, so a per-cell `top` is not needed (and would leave a gap once a row grows).
                 style={{
                   ...cellSize(col.width, columnCanGrow(col.type, col.sticky)),
                   left: col.sticky ? leftOffsets[i] : undefined,
-                  top: col.sticky ? HEADER_ROW_HEIGHT * 2 : undefined,
                   zIndex: col.sticky ? 40 : 30,
                   position: col.sticky ? "sticky" : "relative",
                 }}
@@ -163,7 +173,7 @@ export function AnalyticsDataTable({
                         direction: sort.key === col.key && sort.direction === "asc" ? "desc" : "asc",
                       })
                     }
-                    className="flex items-center gap-1 text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    className="flex items-center justify-center gap-1 text-center text-xs font-medium leading-tight text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   >
                     {col.label}
                     {sort.key === col.key ? (
@@ -177,7 +187,7 @@ export function AnalyticsDataTable({
                     )}
                   </button>
                 ) : (
-                  <span className="text-xs font-medium text-[var(--muted-foreground)]">{col.label}</span>
+                  <span className="text-xs font-medium leading-tight text-[var(--muted-foreground)]">{col.label}</span>
                 )}
               </div>
             ))}
@@ -188,6 +198,7 @@ export function AnalyticsDataTable({
         <div style={{ height: rowVirtualizer.getTotalSize(), position: "relative" }}>
           {rowVirtualizer.getVirtualItems().map((virtualRow) => {
             const entry = entries[virtualRow.index];
+            const excluded = rowExcluded(entry);
             return (
               <div
                 key={entry.id}
@@ -196,12 +207,13 @@ export function AnalyticsDataTable({
                 data-testid="analytics-row"
                 data-entry={entry.id}
                 data-team={entry.teamNumber}
-                data-excluded={entry.excluded ? "true" : undefined}
+                data-excluded={excluded ? "true" : undefined}
+                title={excluded ? "Excluded from stats" : undefined}
                 style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${virtualRow.start}px)` }}
                 className={cn(
                   "flex border-b border-[var(--glass-border)] transition-colors hover:bg-white/5",
                   isOurs(entry.teamNumber) && OUR_TEAM_ROW_CLASS,
-                  entry.excluded && "opacity-60"
+                  excluded && "opacity-60"
                 )}
               >
                 {columns.map((col, i) => (
@@ -212,7 +224,7 @@ export function AnalyticsDataTable({
                       "flex shrink-0 items-center px-3 py-2.5 text-sm tabular-nums",
                       col.type !== "actions" && "min-w-0 overflow-hidden [overflow-wrap:anywhere]",
                       col.sticky && "table-pinned-cell sticky z-20",
-                      entry.excluded && col.type !== "actions" && "line-through"
+                      excluded && col.type !== "actions" && "line-through"
                     )}
                     style={{ ...cellSize(col.width, columnCanGrow(col.type, col.sticky)), left: col.sticky ? leftOffsets[i] : undefined, minHeight: ROW_MIN_HEIGHT }}
                   >
@@ -242,7 +254,6 @@ function HeaderCell({
   width,
   grow,
   sticky,
-  top,
   muted,
   children,
 }: {
@@ -250,17 +261,16 @@ function HeaderCell({
   width: number;
   grow: number;
   sticky: boolean;
-  top: number;
   muted?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div
       className={cn(
-        "table-head-cell flex shrink-0 items-center border-b border-r border-[var(--glass-border)] px-3 text-xs font-semibold uppercase tracking-wide",
+        "table-head-cell flex shrink-0 items-center justify-center border-b border-r border-[var(--glass-border)] px-3 py-1.5 text-center text-xs font-semibold uppercase leading-tight tracking-wide [overflow-wrap:anywhere]",
         muted && "font-medium normal-case tracking-normal text-[var(--muted-foreground)]"
       )}
-      style={{ flex: `${grow} 0 ${width}px`, minWidth: width, left: sticky ? left : undefined, top: sticky ? top : undefined, zIndex: sticky ? 40 : 30, position: sticky ? "sticky" : "relative" }}
+      style={{ flex: `${grow} 0 ${width}px`, minWidth: width, left: sticky ? left : undefined, zIndex: sticky ? 40 : 30, position: sticky ? "sticky" : "relative" }}
     >
       {children}
     </div>

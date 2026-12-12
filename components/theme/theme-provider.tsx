@@ -25,6 +25,10 @@ import {
   resolveThemeId,
 } from "@/lib/theme-prefs";
 import { DEFAULT_GRADIENT_INTENSITY, type GradientIntensity } from "@/lib/theme-gradient";
+import { CUSTOM_THEME_STYLE_ID, isCustomThemeId, parseCustomTheme, parseCustomThemes, readCustomThemeCache, writeCustomThemeCache, type CustomTheme } from "@/lib/custom-themes";
+import { buildCustomTheme, customThemesCss } from "@/lib/custom-theme-build";
+import { isFontId } from "@/config/fonts";
+import { chooseFont } from "@/lib/font-css";
 import {
   EMPTY_DEVICE_RECORD,
   accountLook,
@@ -83,6 +87,14 @@ type ThemeContextValue = {
   leaveChoice: LeaveChoice | undefined;
   /** Sets or clears (undefined) the remembered answer, from the Appearance settings. */
   setLeaveChoice: (choice: LeaveChoice | undefined) => void;
+  /** T-006 step 3: this account's own gradient themes (up to 5), in the order made. Empty while signed out. */
+  customThemes: CustomTheme[];
+  /** Adds or replaces (by id) one custom theme and saves the list to the account. The editor has already run the checks (lib/custom-theme-build.ts). */
+  saveCustomTheme: (theme: CustomTheme) => Promise<void>;
+  /** Removes one. If it is the theme showing, the default theme is chosen instead. */
+  deleteCustomTheme: (id: string) => Promise<void>;
+  /** T-006: picks the app font; with an account (and the scope "All my devices") it is saved to the account too, so it follows the person to other devices. */
+  saveFont: (id: string) => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -137,9 +149,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const fadeTimer = useRef<number | null>(null);
   const hasApplied = useRef(false);
 
+  // T-006 step 3: the account's own gradient themes. Until the profile loads they come from this device's copy (the account named by the owner marker), so a
+  // custom theme that the pre-paint script painted stays on screen; once the profile is known its list is the truth.
+  const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
+  const [customLoaded, setCustomLoaded] = useState(false);
+  const accountCustomKey = profile ? JSON.stringify(profile.customThemes ?? null) : null;
+  const accountFontId = profile?.fontId;
+
   useEffect(() => {
     // Deliberately deferred: no localStorage / matchMedia on the server, so the persisted values sync in after mount.
     /* eslint-disable react-hooks/set-state-in-effect */
+    const owner = readAccountAppearanceOwner();
+    if (owner) setCustomThemes(readCustomThemeCache(owner).themes);
     setThemeIdState(resolveThemeId(null, readLocal(THEME_STORAGE_KEY)));
     setColorModeState(resolveColorModePreference(null, readLocal(COLOR_MODE_STORAGE_KEY)));
     setGradientIntensityState(resolveGradientIntensity(null, readLocal(GRADIENT_INTENSITY_STORAGE_KEY)));
@@ -170,7 +191,24 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setThemeIdState(defaultThemeId);
     setColorModeState(DEFAULT_COLOR_MODE);
     setGradientIntensityState(DEFAULT_GRADIENT_INTENSITY);
+    setCustomThemes([]);
+    setCustomLoaded(false);
   }, [user, loading]);
+
+  // The account's list, whenever the profile arrives (or a different account's does).
+  useEffect(() => {
+    if (accountCustomKey === null) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setCustomThemes(parseCustomThemes(JSON.parse(accountCustomKey)));
+    setCustomLoaded(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [accountCustomKey]);
+
+  // The account's font follows the person to every device, unless this device has its own look (the scope below); the font picker is the only other writer.
+  useEffect(() => {
+    if (deviceActive || !isFontId(accountFontId)) return;
+    chooseFont(accountFontId);
+  }, [deviceActive, accountFontId]);
 
   // Signing out in another tab: Firebase Auth shares the session between tabs, so this tab's `user` turns null by itself and the effect above
   // resets it. The other tab's clean-up removes the owner marker first, though; if this tab is still signed in when that arrives, put the marker
@@ -224,16 +262,41 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.style.setProperty("--gradient-strength", String(gradientStrength(gradientIntensity)));
   }, [ready, gradientIntensity]);
 
-  const resolvedMode = effectiveColorMode(themeId, colorMode, systemLight);
-  const theme = useMemo(() => getTheme(themeId), [themeId]);
+  // Custom themes: the definitions, the CSS they run on (put in the page below, and kept on this device for the pre-paint script), and the id that is really
+  // showing: a custom id whose theme the account no longer has (deleted on another device) shows the default.
+  const customDefs = useMemo(() => new Map(customThemes.map((t) => [t.id, buildCustomTheme(t)])), [customThemes]);
+  const customCss = useMemo(() => customThemesCss(customThemes), [customThemes]);
+  const shownThemeId = isCustomThemeId(themeId) && customLoaded && !customDefs.has(themeId) ? defaultThemeId : themeId;
+
+  useEffect(() => {
+    if (!ready) return;
+    let el = document.getElementById(CUSTOM_THEME_STYLE_ID);
+    if (!customCss) {
+      el?.remove();
+      return;
+    }
+    if (!el) {
+      el = document.createElement("style");
+      el.id = CUSTOM_THEME_STYLE_ID;
+      document.head.appendChild(el);
+    }
+    if (el.textContent !== customCss) el.textContent = customCss;
+  }, [ready, customCss]);
+
+  useEffect(() => {
+    if (uid && customLoaded) writeCustomThemeCache(uid, customThemes, customCss);
+  }, [uid, customLoaded, customThemes, customCss]);
+
+  const resolvedMode = effectiveColorMode(shownThemeId, colorMode, systemLight);
+  const theme = useMemo(() => customDefs.get(shownThemeId) ?? getTheme(shownThemeId), [customDefs, shownThemeId]);
 
   // Mirror to this browser, and put it on <html>.
   useEffect(() => {
     if (!ready) return;
-    writeLocal(THEME_STORAGE_KEY, themeId, defaultThemeId);
+    writeLocal(THEME_STORAGE_KEY, shownThemeId, defaultThemeId);
     writeLocal(COLOR_MODE_STORAGE_KEY, colorMode, DEFAULT_COLOR_MODE);
     const el = document.documentElement;
-    const animate = hasApplied.current && (el.getAttribute("data-theme") !== themeId || el.getAttribute("data-mode") !== resolvedMode);
+    const animate = hasApplied.current && (el.getAttribute("data-theme") !== shownThemeId || el.getAttribute("data-mode") !== resolvedMode);
     hasApplied.current = true;
     if (animate && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       el.classList.add(FADE_CLASS);
@@ -243,11 +306,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         fadeTimer.current = null;
       }, FADE_MS);
     }
-    el.setAttribute("data-theme", themeId);
+    el.setAttribute("data-theme", shownThemeId);
     el.setAttribute("data-mode", resolvedMode);
     // The browser chrome (address bar, iOS status bar) follows the page.
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", tokensFor(getTheme(themeId), resolvedMode).background);
-  }, [ready, themeId, colorMode, resolvedMode]);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", tokensFor(theme, resolvedMode).background);
+  }, [ready, shownThemeId, colorMode, resolvedMode, theme]);
 
   useEffect(
     () => () => {
@@ -290,11 +353,53 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setThemeId = useCallback(
     (id: string) => {
-      const next = getTheme(id).id;
+      // A custom id is taken as given (the editor selects a theme in the same tick it saves it, before the list state has caught up);
+      // one the account does not have shows the default (`shownThemeId`).
+      const next = isCustomThemeId(id) ? id : getTheme(id).id;
       setThemeIdState(next);
       save({ themeId: next });
     },
     [save]
+  );
+
+  const saveCustomTheme = useCallback(
+    async (input: CustomTheme) => {
+      const theme = parseCustomTheme(input);
+      if (!theme || !user) return;
+      const next = customThemes.some((t) => t.id === theme.id) ? customThemes.map((t) => (t.id === theme.id ? theme : t)) : [...customThemes, theme];
+      const list = parseCustomThemes(next);
+      setCustomThemes(list);
+      setCustomLoaded(true);
+      await updateUserProfile({ customThemes: list });
+    },
+    [user, customThemes, updateUserProfile]
+  );
+
+  const deleteCustomTheme = useCallback(
+    async (id: string) => {
+      if (!user || !customThemes.some((t) => t.id === id)) return;
+      const list = customThemes.filter((t) => t.id !== id);
+      setCustomThemes(list);
+      // The theme that is showing (here, or saved on the account) goes back to the default so nothing keeps pointing at a theme that no longer exists.
+      const patch: Parameters<typeof updateUserProfile>[0] = { customThemes: list };
+      if (themeId === id) setThemeIdState(defaultThemeId);
+      if (accountThemeId === id) patch.themeId = defaultThemeId;
+      // This device's own theme (kept even while the scope is "All my devices") may name it too: it moves to the default, scope unchanged.
+      setStore((prev) =>
+        prev.record.theme?.themeId === id ? { uid: prev.uid, record: { ...prev.record, theme: { ...prev.record.theme, themeId: defaultThemeId } } } : prev
+      );
+      await updateUserProfile(patch);
+    },
+    [user, customThemes, themeId, accountThemeId, updateUserProfile]
+  );
+
+  const saveFont = useCallback(
+    (id: string) => {
+      const next = chooseFont(id);
+      if (!user || record.scope === "device") return; // nobody signed in, or this device has its own look: the choice stays on this device
+      updateUserProfile({ fontId: next }).catch((err) => console.error("couldn't save the font to the account:", err));
+    },
+    [user, record.scope, updateUserProfile]
   );
 
   const setColorMode = useCallback(
@@ -313,7 +418,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [save]
   );
 
-  const modeLocked = isFlagTheme(themeId);
+  const modeLocked = isFlagTheme(shownThemeId);
   const toggleColorMode = useCallback(() => {
     if (modeLocked) return;
     setColorMode(oppositeMode(resolvedMode));
@@ -327,8 +432,29 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const scopeAvailable = uid !== null;
   const leaveChoice = record.leaveChoice;
   const value = useMemo(
-    () => ({ theme, themeId, setThemeId, colorMode, setColorMode, resolvedMode, modeLocked, toggleColorMode, gradientIntensity, setGradientIntensity, scope, scopeAvailable, scopeNeedsChoice, setScope, leaveChoice, setLeaveChoice }),
-    [theme, themeId, setThemeId, colorMode, setColorMode, resolvedMode, modeLocked, toggleColorMode, gradientIntensity, setGradientIntensity, scope, scopeAvailable, scopeNeedsChoice, setScope, leaveChoice, setLeaveChoice]
+    () => ({
+      theme,
+      themeId: shownThemeId,
+      setThemeId,
+      colorMode,
+      setColorMode,
+      resolvedMode,
+      modeLocked,
+      toggleColorMode,
+      gradientIntensity,
+      setGradientIntensity,
+      scope,
+      scopeAvailable,
+      scopeNeedsChoice,
+      setScope,
+      leaveChoice,
+      setLeaveChoice,
+      customThemes,
+      saveCustomTheme,
+      deleteCustomTheme,
+      saveFont,
+    }),
+    [theme, shownThemeId, setThemeId, colorMode, setColorMode, resolvedMode, modeLocked, toggleColorMode, gradientIntensity, setGradientIntensity, scope, scopeAvailable, scopeNeedsChoice, setScope, leaveChoice, setLeaveChoice, customThemes, saveCustomTheme, deleteCustomTheme, saveFont]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -338,4 +464,9 @@ export function useAppTheme() {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error("useAppTheme must be used within ThemeProvider");
   return ctx;
+}
+
+/** Like `useAppTheme`, but null outside a ThemeProvider (a component that only adds to the theme controls, such as the font picker, still renders alone in tests). */
+export function useOptionalAppTheme() {
+  return useContext(ThemeContext);
 }

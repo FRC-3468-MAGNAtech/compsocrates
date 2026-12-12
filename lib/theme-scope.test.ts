@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACCOUNT_APPEARANCE_OWNER_KEY, clearAccountAppearance } from "@/lib/account-appearance";
+import { GLASS_LAYER_STORAGE_KEY } from "@/lib/glass-layer-level";
 import { themeInitScript } from "@/lib/theme-css";
 import { COLOR_MODE_STORAGE_KEY, GRADIENT_INTENSITY_STORAGE_KEY, THEME_STORAGE_KEY } from "@/lib/theme-prefs";
 import {
@@ -130,12 +131,12 @@ describe("switching scope", () => {
 });
 
 describe("the pre-paint script and sign-out", () => {
-  function run(stored: Record<string, string>) {
+  function run(stored: Record<string, string>, pathname?: string) {
     const attrs: Record<string, string> = {};
     const props: Record<string, string> = {};
     const doc = { documentElement: { setAttribute: (k: string, v: string) => (attrs[k] = v), style: { setProperty: (k: string, v: string) => (props[k] = v) } } };
     const storage = { getItem: (k: string) => stored[k] ?? null };
-    const win = { matchMedia: () => ({ matches: false }) };
+    const win = { matchMedia: () => ({ matches: false }), ...(pathname === undefined ? {} : { location: { pathname } }) };
     new Function("document", "localStorage", "window", "matchMedia", themeInitScript())(doc, storage, win, win.matchMedia);
     return { attrs, props };
   }
@@ -160,6 +161,21 @@ describe("the pre-paint script and sign-out", () => {
   it("with nobody signed in (no owner marker) a device theme does not apply", () => {
     const { attrs } = run({ [deviceThemeKey("alice")]: JSON.stringify(deviceRecord) });
     expect(attrs).toMatchObject({ "data-theme": "team" });
+  });
+
+  it("T-061: on the login page a leftover owner marker (session ended without sign-out) paints the default, not the old account's look", () => {
+    const stored = { ...mirrors, [GLASS_LAYER_STORAGE_KEY]: "1.5", [ACCOUNT_APPEARANCE_OWNER_KEY]: "alice", [deviceThemeKey("alice")]: JSON.stringify(deviceRecord) };
+    const login = run(stored, "/login");
+    expect(login.attrs).toMatchObject({ "data-theme": "team" });
+    expect(login.props["--glass-shade"]).toBeUndefined();
+    expect(login.props["--gradient-strength"]).toBeUndefined();
+    // any other page still paints the account's look before auth settles
+    expect(run(stored, "/frc/dashboard").attrs).toMatchObject({ "data-theme": "pride-bisexual" });
+    expect(run(stored, "/frc/dashboard").props["--glass-shade"]).toBe("1.5");
+  });
+
+  it("T-061: with no marker (a device-only choice made while signed out) the login page keeps that choice", () => {
+    expect(run(mirrors, "/login").attrs).toMatchObject({ "data-theme": "ocean", "data-mode": "light" });
   });
 
   it("sign-out: the account mirrors and marker go, the default shows, and the device record stays for the next sign-in", () => {

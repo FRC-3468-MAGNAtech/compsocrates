@@ -12,6 +12,7 @@ import { AttendanceWidget, EventOverviewWidget, InterventionWidget, ScoutingHeal
 import { JudgeBookWidget, StrengthBulletsWidget, TeamSummaryWidget } from "@/components/dashboard/widgets/judge";
 import { SubInRequestsWidget } from "@/components/dashboard/widgets/sub-ins";
 import { AnnouncementsWidget } from "@/components/dashboard/widgets/announcements";
+import { GuestPracticeWidget } from "@/components/dashboard/widgets/guest";
 import type { DashboardWidget } from "@/lib/dashboard/types";
 import type { RoleId } from "@/lib/roles";
 
@@ -26,6 +27,18 @@ import type { RoleId } from "@/lib/roles";
  * notes, media tools) get widgets backed by data we do have, plus exactly one
  * "Coming soon" card — a placeholder, never a made-up feature.
  */
+/** A Team Coach's widgets, shared with the Team Mentor (T-049: no differences between the two roles). */
+const teamCoachWidgets: DashboardWidget[] = [
+  { id: "event-overview", title: "Event overview", size: "medium", render: () => <EventOverviewWidget /> },
+  { id: "upcoming", title: "Upcoming schedule", size: "medium", render: () => <UpcomingMatchesWidget /> },
+  { id: "scouting-health", title: "Scouting health", size: "small", render: () => <ScoutingHealthWidget /> },
+  { id: "intervention", title: "Mentor Intervention", size: "medium", render: () => <InterventionWidget /> },
+  { id: "attendance", title: "Attendance", size: "small", render: () => <AttendanceWidget /> },
+  { id: "sub-ins", title: "Sub-in requests", size: "medium", render: () => <SubInRequestsWidget /> },
+  // CS's Team Communication hub (TeamAnnouncements: it sat on the coach/team-admin Team Management page).
+  { id: "announcements", title: "Team communication", size: "wide", render: () => <AnnouncementsWidget /> },
+];
+
 export const dashboardRegistry: Record<RoleId, DashboardWidget[]> = {
   "match-scout": [
     { id: "next-assignment", title: "My next assignment", size: "medium", render: () => <NextAssignmentWidget /> },
@@ -80,16 +93,8 @@ export const dashboardRegistry: Record<RoleId, DashboardWidget[]> = {
     { id: "strategy-coverage", title: "Teams without a strategy entry", size: "medium", render: () => <FormMissingTeamsWidget formType="team-strategy" title="Teams without a strategy entry" noun="strategy entry" href="/team-strategy-form" linkLabel="Team Strategy Form" /> },
   ],
 
-  "team-coach": [
-    { id: "event-overview", title: "Event overview", size: "medium", render: () => <EventOverviewWidget /> },
-    { id: "upcoming", title: "Upcoming schedule", size: "medium", render: () => <UpcomingMatchesWidget /> },
-    { id: "scouting-health", title: "Scouting health", size: "small", render: () => <ScoutingHealthWidget /> },
-    { id: "intervention", title: "Mentor Intervention", size: "medium", render: () => <InterventionWidget /> },
-    { id: "attendance", title: "Attendance", size: "small", render: () => <AttendanceWidget /> },
-    { id: "sub-ins", title: "Sub-in requests", size: "medium", render: () => <SubInRequestsWidget /> },
-    // CS's Team Communication hub (TeamAnnouncements: it sat on the coach/team-admin Team Management page).
-    { id: "announcements", title: "Team communication", size: "wide", render: () => <AnnouncementsWidget /> },
-  ],
+  "team-coach": teamCoachWidgets,
+  "team-mentor": teamCoachWidgets,
 
   media: [
     { id: "schedule", title: "Our schedule", size: "medium", render: () => <UpcomingMatchesWidget title="Our schedule" limit={6} /> },
@@ -104,4 +109,7 @@ export const dashboardRegistry: Record<RoleId, DashboardWidget[]> = {
     { id: "strengths", title: "Our strengths", size: "medium", render: () => <StrengthBulletsWidget /> },
     { id: "judge-book", title: "Judge Book", size: "small", render: () => <JudgeBookWidget /> },
   ],
+
+  // T-048: a guest account is for practice scouting only.
+  guest: [{ id: "guest-practice", title: "Practice Scouting", size: "medium", render: () => <GuestPracticeWidget /> }],
 };

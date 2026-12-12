@@ -1,5 +1,7 @@
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { PracticeSession } from "@/lib/practice-sessions";
+import { eventCodesIncludeTest, isTestEntry } from "@/lib/events/app-testing";
+import { isRescoutExcluded } from "@/lib/analytics/rescout-flag";
 import { eventCodeIn, resolveEventCodes, type AnalyticsFilters } from "@/lib/analytics/filters";
 
 // Pure selection logic for the shared Analytics dataset (P10). The realtime
@@ -31,11 +33,12 @@ export function toAnalyticsEntry(entry: ScoutEntry, session?: SessionAccuracy | 
   if (entry.source === "event") {
     const acc = entry.accuracy;
     const allianceAccuracy = acc && acc.status === "complete" && acc.value !== null ? acc.value * 100 : null;
-    return { ...entry, allianceAccuracy, isExcluded: entry.excluded };
+    return { ...entry, allianceAccuracy, isExcluded: entry.excluded || isRescoutExcluded(entry) };
   }
 
+  // T-198: a practice session whose re-scout check failed (a live flag on its entries) is left out of the practice stats, like a live alliance.
   if (!session || session.accuracy === null) {
-    return { ...entry, accuracy: null, allianceAccuracy: null, isExcluded: entry.excluded || !!session?.excluded };
+    return { ...entry, accuracy: null, allianceAccuracy: null, isExcluded: entry.excluded || !!session?.excluded || isRescoutExcluded(entry) };
   }
   return {
     ...entry,
@@ -47,7 +50,7 @@ export function toAnalyticsEntry(entry: ScoutEntry, session?: SessionAccuracy | 
       officialScore: session.officialScore,
     },
     allianceAccuracy: session.accuracy,
-    isExcluded: entry.excluded || session.excluded,
+    isExcluded: entry.excluded || session.excluded || isRescoutExcluded(entry),
   };
 }
 
@@ -66,6 +69,8 @@ export function isInScope(entry: ScoutEntry, filters: AnalyticsFilters, eventCod
   // P21: a Game (season) can be scouted with more than one form (the built-in, an edited copy, a custom form made active), so scope by the season's set of form ids when given.
   if (gameFormIds ? !gameFormIds.has(entry.formId) && entry.formId !== filters.gameId : entry.formId !== filters.gameId) return false;
   if (eventCodes !== null && !eventCodeIn(eventCodes, entry.eventCode)) return false;
+  // T-005: an App Testing entry is in scope only when App Testing is chosen as an event (never under "All events" or the active events).
+  if (isTestEntry(entry) && !eventCodesIncludeTest(eventCodes)) return false;
 
   if (!filters.practice) return entry.source === "event";
 

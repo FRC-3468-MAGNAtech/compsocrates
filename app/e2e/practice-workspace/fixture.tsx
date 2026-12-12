@@ -10,9 +10,12 @@ import { ScoutingWorkspace } from "@/components/practice/scouting-workspace";
 import { VideoPlayer } from "@/components/video/video-player";
 import type { VideoPlayerHandle } from "@/components/video/types";
 import { SAMPLE_FORM } from "@/lib/forms/test-fixtures";
-import type { StickyNote } from "@/lib/forms/types";
+import type { Form, StickyNote } from "@/lib/forms/types";
 import { joinNotes } from "@/lib/forms/values";
 import { calculateScore } from "@/lib/forms/scoring";
+import { Sidebar } from "@/components/layout/sidebar";
+import { Topbar } from "@/components/layout/topbar";
+import { OurTeamContext, ourTeamFrom } from "@/lib/our-team";
 
 declare global {
   interface Window {
@@ -23,9 +26,26 @@ declare global {
 
 const ROBOTS = [1234, 5678];
 
+// SAMPLE_FORM with its first two objectives split between two roles (T-063): enough for the alliance-role note to show.
+const ROLE_FORM: Form = (() => {
+  let n = 0;
+  return {
+    ...SAMPLE_FORM,
+    sections: SAMPLE_FORM.sections.map((section) => ({
+      ...section,
+      fields: section.fields.map((f) => (n < 2 && (f.type === "toggle" || f.type === "counter") ? { ...f, allianceRole: ["garden", "hive"][n++] } : f)),
+    })),
+  };
+})();
+
 function Fixture() {
   const mode = useSearchParams().get("mode") === "competitive" ? "competitive" : "trial";
   const novideo = useSearchParams().get("novideo") === "1";
+  const shell = useSearchParams().get("shell") === "1";
+  // `?role=1` (T-063): the form splits two objectives between the alliance's scouts, so the "You are scouting: ..." note shows.
+  const withRole = useSearchParams().get("role") === "1";
+  const schema = withRole ? ROLE_FORM : SAMPLE_FORM;
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [robot, setRobot] = useState(0);
   const [notes, setNotes] = useState<StickyNote[]>([]);
   const [done, setDone] = useState(false);
@@ -48,8 +68,8 @@ function Fixture() {
     setNotes([]);
   };
 
-  return (
-    <div className="mx-auto w-full max-w-[1600px] px-3 pb-6 pt-4 lg:px-6">
+  const workspace = (
+    <>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Badge variant="glass">Fixture</Badge>
         <Badge variant="outline">{mode}</Badge>
@@ -65,7 +85,8 @@ function Fixture() {
           <ScoutForm
             key={robot}
             ref={form}
-            schema={SAMPLE_FORM}
+            schema={schema}
+            allianceRole={withRole ? "garden" : undefined}
             mode="practice"
             layout="side-panel"
             hideMatchPicker
@@ -91,7 +112,21 @@ function Fixture() {
       />
       {/* page content below the workspace: it must stay out of reach (the page doesn't scroll while the workspace is open) */}
       <footer className="mt-10 h-[600px] text-sm text-[var(--muted-foreground)]">Footer that is never reached</footer>
-    </div>
+    </>
+  );
+
+  // `?shell=1` (T-064): the workspace inside the real app shell (the sidebar and top bar, laid out as in app/(app)/[program]/layout.tsx), so a test can collapse the sidebar.
+  if (!shell) return <div className="mx-auto w-full max-w-[1600px] px-3 pb-6 pt-4 lg:px-6">{workspace}</div>;
+  return (
+    <OurTeamContext.Provider value={ourTeamFrom({ teamName: "Test Robotics", teamNumber: "2403" })}>
+      <div className="mx-auto flex w-full max-w-[1600px] gap-4 px-3 pb-6 pt-4 lg:px-6">
+        <Sidebar mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} connection={null} />
+        <div className="min-w-0 flex-1">
+          <Topbar onMenuClick={() => setMobileNavOpen(true)} connection={null} />
+          <main className="min-w-0">{workspace}</main>
+        </div>
+      </div>
+    </OurTeamContext.Provider>
   );
 }
 

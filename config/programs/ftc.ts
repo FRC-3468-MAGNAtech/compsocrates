@@ -1,15 +1,15 @@
 import { BRAND } from "@/config/brand";
 import { FTC_GAME_DEFINITIONS, FTC_GAME_ID_LIST } from "@/config/games/ftc";
 import { resolveRadarSource, type RadarProfile } from "@/config/games/radar";
+import { BASE_METRIC_IDS } from "@/lib/achievements/metrics";
+import { PRACTICE_METRIC_IDS_BY_PROGRAM } from "@/lib/achievements/practice-game-metrics";
+import { FTC_DELETION_ENTRIES } from "@/lib/ftc/deletion-entries";
+import { DEFAULT_ROLE_ID } from "@/lib/roles";
+import { FTC_JUDGE_BOOK } from "@/lib/ftc/judge-book-awards";
 import type { ProgramConfig } from "./types";
 
-/** Pages only the other program has so far. They stay in this program's navigation as greyed-out entries; each one is planned. */
-export const FTC_UNAVAILABLE_PATHS = [
-  "/analytics/accuracy-compare",
-  "/analytics/accuracy-verification",
-  "/analytics/match-prediction",
-  "/judge-book",
-] as const;
+/** Pages only the other program has so far. They are hidden here (never greyed out); each one is planned. None now (T-007); the mechanism stays. */
+export const FTC_UNAVAILABLE_PATHS: readonly string[] = [];
 
 /** Each FTC game's radar profile (the axes it declares, with its fields' points filled in), by season id. */
 const FTC_RADAR: Record<string, RadarProfile> = {};
@@ -31,7 +31,9 @@ export const FTC_PROGRAM: ProgramConfig = {
   event: {
     allianceSize: 2,
     seasonKind: "start-year",
-    hasEpa: false,
+    hasEpa: true,
+    // T-234: the 2025-26 season ended with the shared FIRST Championship on 2026-05-02 (owner's default, 2026-12-08), so Best Scout counts BIOBUZZ from then.
+    championshipEnds: [{ apiSeason: 2025, date: "2026-05-02" }],
     keyShape: "season-code",
     codeLabel: "Event Code",
     eventCopy: {
@@ -42,6 +44,7 @@ export const FTC_PROGRAM: ProgramConfig = {
     },
   },
   firestorePrefix: "programs/ftc/",
+  readEstimate: { entries: "scoutEntries", sessions: "practiceSessions", library: "libraryMatches", auditLog: "auditLog", members: "users" },
   unavailablePaths: FTC_UNAVAILABLE_PATHS,
   pagesConnected: true,
   // The shell is mounted, but only the pages listed here have a program-aware data layer: the scout page, Active Events, the Match List, the six other forms and
@@ -59,12 +62,14 @@ export const FTC_PROGRAM: ProgramConfig = {
       "/match-strategy-form",
       "/drive-reflection-form",
       "/helper-form",
+      "/judge-book",
       "/dashboard",
       "/my-scouting",
       "/people",
       "/account",
       "/profile",
       "/achievements",
+      "/recap",
       "/credits",
       "/team-management",
       "/analytics",
@@ -90,18 +95,44 @@ export const FTC_PROGRAM: ProgramConfig = {
       "/events/[eventKey]",
       "/analytics/performance-reliability",
       "/analytics/robot-radar",
+      "/analytics/accuracy-verification",
+      "/analytics/accuracy-compare",
+      "/analytics/match-prediction",
     ],
-    features: { assignments: true, subIns: false, practice: true, live: true, lobby: true, library: true, pickList: true, accuracy: true, csvImport: true, changelog: true, applications: false, joinRequests: true, announcements: false, eventLookup: true },
+    features: { assignments: true, subIns: true, practice: true, live: true, lobby: true, library: true, pickList: true, accuracy: true, csvImport: true, changelog: true, applications: true, joinRequests: true, announcements: true, eventLookup: true },
   },
-  // Only the tabs whose data layer is ported, in the shared order. Not listed, so they do not exist here: Entries, the two ID tools, Setup Check and the platform-owner tabs
-  // (Team Applications, Template Review, Recovery). The team's own templates live inside the Forms tab (as in the other program), without public sharing.
-  admin: { tabs: ["match-library", "forms", "page-access", "sidebar", "achievements", "submissions", "sessions", "rescore", "audit-log", "backups", "platform-changelog", "platform-credits"], platformSettings: false, templateSharing: false },
-  achievementMetrics: "all",
+  // Only the tabs whose data layer is ported, in the shared order. Not listed, so they do not exist here: no tab is left out: the platform-owner
+  // tabs (Team Applications, Template Review, Recovery included) are in the list. The team's own templates live inside the Forms tab, with public sharing, as in the other program.
+  admin: { tabs: ["match-library", "forms", "page-access", "sidebar", "achievements", "recap", "submissions", "entries", "sessions", "match-scout-ids", "practice-session-ids", "rescore", "audit-log", "backups", "account-requests", "applications", "templates", "recovery", "platform-changelog", "platform-credits", "verify-admins", "account-deletions", "read-usage", "setup-check"], platformSettings: true },
+  // The shared measures plus the practice-accuracy measures of this program's own games (T-044).
+  achievementMetrics: [...BASE_METRIC_IDS, ...PRACTICE_METRIC_IDS_BY_PROGRAM.ftc],
   multiTeam: true,
-  // Team Settings: the season's form is chosen in Admin Panel > Forms (as in the other program); ownership transfer is a root-only server route, so its card is not shown.
-  teamSettings: { ownershipTransfer: false },
+  // Memberships: the program's own user-document field names (`primaryRole`, `isAdmin`, `fieldTeamIds`; no `roles` array).
+  deletion: { entries: FTC_DELETION_ENTRIES },
+  judgeBook: FTC_JUDGE_BOOK,
+  membership: {
+    defaultJoinRole: DEFAULT_ROLE_ID,
+    userFields: { role: "primaryRole", roles: null, secondaryRoles: "secondaryRoles", isAdmin: "isAdmin", isOwner: "isOwner", fieldTeamIds: "fieldTeamIds" },
+    nameFields: ["name"],
+    flows: {
+      ownerFields: ["ownerUid"],
+      assignableListField: "fieldTeamIdList",
+      robotTeamsField: "fieldTeams",
+      legacyAdminRole: null,
+      leaveExtras: {},
+      teamLookup: "idOrJoinCode",
+      newTeam: { joinCodeLength: 8, numberField: "number", numberKind: "number" },
+      legacyJoinPath: "/api/ftc/team/request-join",
+      // T-236: these user documents store the sign-in email too (shown on People, as in the default program; server-written only, see the rules).
+      newUser: { storeUid: false, emailField: "email", extras: {}, createOnRequest: false },
+      adminFlagLocked: true,
+      requests: { layout: "perTeam", collection: "joinRequests", userId: "uid", name: "name", email: null, teamId: null, role: "requestedRole", alsoRole: null, timeKind: "timestamp", approvedExtras: {}, outcomeFields: null },
+    },
+  },
   library: { scoresRequired: false, importKind: "schedule", scheduledTime: true, editImportedScores: true, backfill: false, placeholderVideoSwitch: false, videoCsv: false },
   practice: { noScoreIsResult: true, liveTileText: "Scout a real, livestreamed FTC match." },
+  // FTC has no lead mode of Match Scout (its Lead Scout Form is a separate form), so there is no lead match log to verify junior entries against.
+  verification: { leadLogs: false },
   // The practice difficulty cut-offs come from each game's own config (its alliance score thresholds), read by `lib/difficulty.ts` for this program.
   gameDifficulty: Object.fromEntries(FTC_GAME_ID_LIST.map((id) => [id, FTC_GAME_DEFINITIONS[id].thresholds.difficulty])),
   radar: FTC_RADAR,

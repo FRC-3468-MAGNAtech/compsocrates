@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/scout/confirm-dialog";
 import { SubInRequestsPanel } from "@/components/sub-ins/sub-in-requests-panel";
 import { Button } from "@/components/ui/button";
 import { useDashboard } from "@/lib/dashboard/data";
+import { useProgram } from "@/lib/program/context";
 import { cancelSubIn, claimSubIn, clearAllSubIns, useSubInRequests } from "@/lib/sub-ins/store";
 import { visibleRequests, type SubInRequest } from "@/lib/sub-ins/model";
 
@@ -17,6 +18,7 @@ import { visibleRequests, type SubInRequest } from "@/lib/sub-ins/model";
  */
 export function SubInRequestsWidget() {
   const d = useDashboard();
+  const program = useProgram();
   const { requests, loaded } = useSubInRequests(d.teamId);
   const now = useNow(30_000);
   const code = d.event?.code ?? null;
@@ -57,8 +59,8 @@ export function SubInRequestsWidget() {
         now={now}
         busyId={busyId}
         scoutHref={code ? `/scout?event=${encodeURIComponent(code)}&load=next` : null}
-        onClaim={(r: SubInRequest) => actor && void run(r.id, () => claimSubIn(r.id, actor))}
-        onCancel={(r: SubInRequest) => void run(r.id, () => cancelSubIn(r.id))}
+        onClaim={(r: SubInRequest) => actor && void run(r.id, () => claimSubIn(program, r.id, actor))}
+        onCancel={(r: SubInRequest) => void run(r.id, () => cancelSubIn(program, r.id))}
       />
       {error && (
         <p role="alert" className="text-xs font-medium text-red-300">
@@ -74,7 +76,7 @@ export function SubInRequestsWidget() {
         cancelLabel="Keep them"
         onConfirm={() => {
           setClearing(true);
-          void clearAllSubIns(requests).then((result) => {
+          void clearAllSubIns(program, requests).then((result) => {
             setClearing(false);
             if (!result.ok) setError(result.reason);
           });

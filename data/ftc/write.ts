@@ -6,15 +6,14 @@
  * So far: saving, editing and deleting a Match Scout entry, and setting the active events. (Form entries and form publishing are not ported yet.) Editing and deleting are admin-only in the
  * rules; a refusal is reported and rethrown like any other failure.
  */
-import { addDoc, deleteDoc, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { FieldPath, addDoc, deleteDoc, deleteField, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { db } from "@/lib/firebase/client";
-import { authedApi } from "@/lib/api-client";
 import { programCollection, programDoc, programPath } from "@/lib/firebase/paths";
 import { reportFirestoreError } from "@/lib/firestore-errors";
 import type { SaveEntryInput, ScoutEntry } from "@/lib/scout-entries";
 import { ftcScoutEntryDoc, ftcScoutEntryPatch } from "@/data/ftc/scouting";
 import { ftcAccountTeamsFields, ftcActiveEventsFields } from "@/data/ftc/teams";
-import { ftcNewTeamDocs, newFtcJoinCode, type JoinRequestInput, type NewTeamInput } from "@/data/ftc/enrollment";
 import type { ActiveEventsState } from "@/lib/active-events";
 import { buildAuditEntry, newAuditLogRef } from "@/lib/audit-log";
 import { diffEntryValues, formEntryDoc, type FormEntry, type NewFormEntry } from "@/lib/form-entries-model";
@@ -55,9 +54,10 @@ async function reported<T>(context: string, path: string, write: () => Promise<T
 }
 
 /** Saves a new Match Scout entry as `uid`, for `teamId`. Offline, the write waits in Firestore's queue and this stays pending, as it does for every save. */
-export async function saveScoutEntry(teamId: string, uid: string, input: SaveEntryInput): Promise<void> {
+export async function saveScoutEntry(teamId: string, uid: string, input: SaveEntryInput): Promise<string> {
   try {
-    await addDoc(programCollection(db, PROGRAM, SCOUT_ENTRIES), ftcScoutEntryDoc(teamId, uid, input, serverTimestamp));
+    const ref = await addDoc(programCollection(db, PROGRAM, SCOUT_ENTRIES), ftcScoutEntryDoc(teamId, uid, input, serverTimestamp));
+    return ref.id;
   } catch (err) {
     reportFirestoreError("Couldn't save the scout entry", err, programPath(PROGRAM, SCOUT_ENTRIES));
     throw err;
@@ -124,6 +124,37 @@ export async function setArchivedEvents(teamId: string, codes: string[]): Promis
   }
 }
 
+/** Sets the team numbers entered for one event (ADDITIVE map `manualTeamListsByEvent`; admins and the owner, by the rules). Writes that event's entry and nothing else (a field path, so a code with a dot cannot split). */
+export async function setManualEventTeams(teamId: string, eventCode: string, numbers: number[]): Promise<void> {
+  try {
+    await updateDoc(programDoc(db, PROGRAM, TEAMS, teamId), new FieldPath("manualTeamListsByEvent", eventCode), numbers);
+  } catch (err) {
+    reportFirestoreError("Couldn't save the team list", err, `${programPath(PROGRAM, TEAMS)}/${teamId}`);
+    throw err;
+  }
+}
+
+/** Sets the team's "joiners may choose their role" switch (ADDITIVE field `allowMemberRoleChoice`; admins and the owner, by the rules, which also require a boolean). Writes that field and nothing else. */
+export async function setAllowMemberRoleChoice(teamId: string, value: boolean): Promise<void> {
+  try {
+    await updateDoc(programDoc(db, PROGRAM, TEAMS, teamId), { allowMemberRoleChoice: value === true });
+  } catch (err) {
+    reportFirestoreError("Couldn't save the join setting", err, `${programPath(PROGRAM, TEAMS)}/${teamId}`);
+    throw err;
+  }
+}
+
+/** Sets the team's optional organization name (`accountName`, at most 60 characters: the rules bound it); an empty name removes the field. Admins and the owner, by the rules. Writes that field and nothing else. */
+export async function setAccountName(teamId: string, value: string): Promise<void> {
+  const name = value.trim().slice(0, 60);
+  try {
+    await updateDoc(programDoc(db, PROGRAM, TEAMS, teamId), { accountName: name === "" ? deleteField() : name });
+  } catch (err) {
+    reportFirestoreError("Couldn't save the organization name", err, `${programPath(PROGRAM, TEAMS)}/${teamId}`);
+    throw err;
+  }
+}
+
 /** Sets the team's form-submission switches (ADDITIVE field `formSubmissionSettings`; admins and the owner, by the rules). Writes that field and nothing else. */
 export async function setFormSubmissionSettings(teamId: string, settings: FormSubmissionSettings): Promise<void> {
   try {
@@ -146,7 +177,7 @@ export function saveAccountTeams(actor: { teamId: string; uid: string; name: str
   return reported("Couldn't save the teams", `${programPath(PROGRAM, TEAMS)}/${actor.teamId}`, async () => {
     const batch = writeBatch(db);
     if (change.teams) batch.update(programDoc(db, PROGRAM, TEAMS, actor.teamId), ftcAccountTeamsFields(change.teams));
-    for (const a of change.assignments) batch.update(programDoc(db, PROGRAM, USERS, a.uid), { fieldTeamIds: a.assignedTeamIds });
+    for (const a of change.assignments) batch.update(programDoc(db, PROGRAM, USERS, a.uid), { fieldTeamIds: a.assignedTeamIds, ...rosterStamp() });
     batch.set(newAuditLogRef(PROGRAM), buildAuditEntry(actor.teamId, actor.uid, actor.name, change.action, change.target, change.before, change.after));
     await batch.commit();
   });
@@ -241,7 +272,7 @@ export function updateMemberAccess(
   const after: MemberAccess = { ...before, ...changes };
   return reported("Couldn't save the member's roles", `${programPath(PROGRAM, USERS)}/${member.uid}`, async () => {
     const batch = writeBatch(db);
-    batch.update(programDoc(db, PROGRAM, USERS, member.uid), stripUndefined({ ...changes }));
+    batch.update(programDoc(db, PROGRAM, USERS, member.uid), stripUndefined({ ...changes, ...rosterStamp() }));
     batch.set(newAuditLogRef(PROGRAM), buildAuditEntry(actor.teamId, actor.uid, actor.name, "edit-member-roles", { targetUid: member.uid, targetName: member.name }, before, after));
     await batch.commit();
   });
@@ -265,6 +296,7 @@ export function editPickList(ctx: { teamId: string; eventCode: string; uid: stri
       const before = sanitizePicks(snap.exists() ? snap.data().picked : []);
       const after = applyPickOp(before, op);
       if (samePicks(before, after)) return false;
+      // stamps rosterChangedAt: not needed, a pick list is not a user or membership document
       tx.set(ref, ftcPickListDoc(ctx, after, serverTimestamp));
       tx.set(newAuditLogRef(PROGRAM), buildAuditEntry(ctx.teamId, ctx.uid, ctx.name, "edit-pick-list", { eventCode: ctx.eventCode, op: op.type }, { picked: before }, { picked: after }));
       return true;
@@ -276,7 +308,7 @@ export function editPickList(ctx: { teamId: string; eventCode: string; uid: stri
 export function updateUserProfile(uid: string, patch: FtcProfilePatch): Promise<void> {
   const fields = ftcProfilePatch(patch);
   if (Object.keys(fields).length === 0) return Promise.resolve();
-  return reported("Couldn't save your profile", `${programPath(PROGRAM, USERS)}/${uid}`, () => updateDoc(programDoc(db, PROGRAM, USERS, uid), fields));
+  return reported("Couldn't save your profile", `${programPath(PROGRAM, USERS)}/${uid}`, () => updateDoc(programDoc(db, PROGRAM, USERS, uid), { ...fields, ...rosterStamp() }));
 }
 
 /**
@@ -289,42 +321,7 @@ export function updateUserFields(uid: string, fields: Record<string, unknown>): 
   const locked = Object.keys(fields).find((k) => LOCKED_USER_FIELDS.includes(k));
   if (locked) return Promise.reject(new Error(`"${locked}" can't be changed from here.`));
   if (Object.keys(fields).length === 0) return Promise.resolve();
-  return reported("Couldn't save your settings", `${programPath(PROGRAM, USERS)}/${uid}`, () => updateDoc(programDoc(db, PROGRAM, USERS, uid), fields));
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// enrollment: start a team, or ask to join one
-// ---------------------------------------------------------------------------------------------------------------------
-
-/**
- * Creates a team and the caller's membership profile (team admin and owner) in ONE batch. The team id is a fresh random join code; the rules
- * require the id to have that shape, the team to be new, the owner to be the caller and the profile to point at it, so a person can neither
- * claim an existing team nor leave a team with no member. The batch only ever touches `programs/ftc/`.
- */
-export async function createTeam(input: NewTeamInput): Promise<{ teamId: string; joinCode: string }> {
-  const code = newFtcJoinCode();
-  const docs = ftcNewTeamDocs(code, input, serverTimestamp());
-  return reported("Couldn't create your team", `${programPath(PROGRAM, TEAMS)}/${code}`, async () => {
-    const batch = writeBatch(db);
-    batch.set(programDoc(db, PROGRAM, TEAMS, code), docs.team);
-    batch.set(programDoc(db, PROGRAM, USERS, input.uid), docs.user);
-    await batch.commit();
-    return { teamId: code, joinCode: code };
-  });
-}
-
-/**
- * Asks to join the team with this join code. Goes through our server route (`/api/ftc/team/request-join`, lib/ftc/server-join-requests.ts), which finds the
- * team by its document id or its `joinCode` field and files `teams/{teamId}/joinRequests/{uid}` as pending. A failure carries the route's own words
- * (no such team, already a member, too many tries) as an `ApiError`, so the form can say which.
- */
-export async function requestToJoinTeam(joinCode: string, input: JoinRequestInput): Promise<void> {
-  try {
-    await authedApi("/api/ftc/team/request-join", { body: { joinCode, name: input.name }, timeoutMs: 30_000 });
-  } catch (err) {
-    reportFirestoreError("Couldn't send your request", err, `${programPath(PROGRAM, TEAMS)} (join code ${joinCode})`);
-    throw err;
-  }
+  return reported("Couldn't save your settings", `${programPath(PROGRAM, USERS)}/${uid}`, () => updateDoc(programDoc(db, PROGRAM, USERS, uid), { ...fields, ...rosterStamp() }));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

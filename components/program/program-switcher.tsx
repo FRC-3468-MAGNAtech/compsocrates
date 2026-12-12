@@ -5,21 +5,24 @@ import { LayoutGrid } from "lucide-react";
 import { PROGRAMS, PROGRAM_IDS } from "@/config/programs";
 import { CHOOSE_PROGRAM_HREF } from "@/components/program/home-redirect";
 import { useProgram } from "@/lib/program/context";
+import { usePathname } from "@/lib/program/navigation";
+import { programSwitchHref } from "@/lib/program/switch";
 import { cn } from "@/lib/utils";
 
 /**
- * The program selector: one pill per program, the active one filled. Links go to the program's dashboard
- * (explicit `/<program>/dashboard`, so this is the one place that switches program on purpose). There is no separate
- * "All programs" button here any more; the top bar's `ProgramChip` still links to the selector on the home page.
+ * The program selector: one pill per program, the active one filled. Each pill keeps the current page in its program (T-197; the Dashboard
+ * when the page has no counterpart there, see `programSwitchHref`), so this is the one place that switches program on purpose. There is no
+ * separate "All programs" button here any more; the top bar's `ProgramChip` still links to the selector on the home page.
  */
 export function ProgramSwitcher({ className }: { className?: string }) {
   const active = useProgram();
+  const pathname = usePathname();
   return (
     <div role="group" aria-label="Program" className={cn("glass-pill flex items-center gap-1 p-1", className)}>
       {PROGRAM_IDS.map((id) => (
         <NextLink
           key={id}
-          href={`/${id}/dashboard`}
+          href={id === active ? `/${id}${pathname === "/" ? "/dashboard" : pathname}` : programSwitchHref(id, pathname)}
           aria-current={id === active ? "true" : undefined}
           title={PROGRAMS[id].brand.fullName}
           className={cn(

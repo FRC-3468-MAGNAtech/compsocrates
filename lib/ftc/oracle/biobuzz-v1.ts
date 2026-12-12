@@ -191,7 +191,7 @@ export const BIOBUZZ_FORM_SCHEMA: ScoutFormSchema = {
   ],
 };
 
-/** Keyed by formId; each schema carries its own current `version` — see docs/ASSUMPTIONS.md (P2) for why only one version per id is kept today. */
+/** Keyed by formId; each schema carries its own current `version` — see vault/ASSUMPTIONS (P2) for why only one version per id is kept today. */
 export const FORMS: Record<string, ScoutFormSchema> = {
   biobuzz: BIOBUZZ_FORM_SCHEMA,
 };

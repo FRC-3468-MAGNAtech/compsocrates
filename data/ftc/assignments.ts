@@ -78,6 +78,11 @@ export function pickMatchAssignments(teamId: string, eventCode: string, rows: re
   return row ? ftcDocToAssignments(row.id, row.data) : null;
 }
 
+/** Every match assignments doc among a team's assignment rows, every event (pit and team-strategy docs, which carry a `kind`, are skipped). */
+export function pickAllMatchAssignments(rows: readonly { id: string; data: unknown }[]): AssignmentsDoc[] {
+  return rows.flatMap((r) => (isRecord(r.data) && r.data.kind === undefined ? [ftcDocToAssignments(r.id, r.data)] : []));
+}
+
 /** Every pit and team-strategy doc among a team's assignment rows (the match docs, and anything malformed, are skipped). */
 export function ftcDocsToTeamAssignments(rows: readonly { id: string; data: unknown }[]): TeamAssignmentsDoc[] {
   return rows.flatMap((r) => {

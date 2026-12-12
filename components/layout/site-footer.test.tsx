@@ -28,11 +28,35 @@ describe("SiteFooter", () => {
     expect(PLATFORM.footer.teams).toMatch(/ & .* \+ /);
   });
 
-  it("has two links only: the holder, and a Credits link to the public /credits page (no donation link)", () => {
-    expect(html.match(/<a /g)?.length).toBe(2);
+  it("has three links: the holder, the Buy Me a Coffee page (T-052, URL set 2026-12-08) and the public /credits page", () => {
+    expect(html.match(/<a /g)?.length).toBe(3);
     expect(html).toContain("href=\"/credits\"");
     expect(html).toContain(">Credits<");
-    expect(html.toLowerCase()).not.toMatch(/donat|changelog|privacy|terms/);
+    expect(html).toContain(`href="${PLATFORM.footer.supportHref}"`);
+    expect(html.toLowerCase()).not.toMatch(/changelog|privacy|terms/);
+  });
+
+  it("the holder link is always underlined so it reads as a link (owner request 2026-12-05)", () => {
+    expect(html).toMatch(/<a href="[^"]*magnatech3468[^"]*"[^>]*class="[^"]*\bunderline\b[^"]*"/);
+  });
+
+  it("every footer link is always underlined, not only on hover, so they look alike (T-241)", () => {
+    const withLink = renderToString(<SiteFooter supportHref="https://example.test/coffee" />);
+    const classes = [...withLink.matchAll(/<a [^>]*class="([^"]*)"/g)].map((m) => m[1]);
+    expect(classes).toHaveLength(3);
+    for (const c of classes) {
+      expect(c.split(/\s+/)).toContain("underline");
+      expect(c).not.toContain("hover:underline");
+    }
+  });
+
+  it("shows the Buy Me a Coffee link (new tab) next to the copyright only once a URL is set (T-052)", () => {
+    expect(PLATFORM.footer.supportHref === "" || PLATFORM.footer.supportHref.startsWith("https://")).toBe(true);
+    const withLink = renderToString(<SiteFooter supportHref="https://example.test/coffee" />);
+    expect(withLink).toContain('href="https://example.test/coffee"');
+    expect(withLink).toContain(PLATFORM.footer.supportLabel);
+    expect(withLink.match(/<a /g)?.length).toBe(3);
+    expect(withLink.indexOf(PLATFORM.footer.supportLabel)).toBeLessThan(withLink.indexOf(">Credits<"));
   });
 
   it("is plain end-of-page content: never fixed or sticky, safe-area padding on phones", () => {

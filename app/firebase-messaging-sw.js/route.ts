@@ -5,7 +5,7 @@ import { BRAND } from "@/config/brand";
  * `/firebase-messaging-sw.js` path FCM's web SDK expects by default — as a
  * generated Route Handler rather than a static `public/` file, since a
  * static file can't read `process.env` at request time and the Firebase
- * web config (not secret — see docs/DEPLOYMENT.md) still needs to reach
+ * web config (not secret — see vault/DEPLOYMENT) still needs to reach
  * it somehow. `no-store` keeps a stale worker from sticking around if the
  * config ever changes.
  */

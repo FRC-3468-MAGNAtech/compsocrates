@@ -9,6 +9,7 @@ import {
   mergeLibraryMatches,
   practicePatchToCsFields,
   seasonIdForGame,
+  seasonIdForSessionGame,
   wireTimes,
 } from "@/data/cs/practice";
 import type { LibraryMatch } from "@/lib/match-library";
@@ -112,6 +113,17 @@ describe("csPracticeMatchesToLibrary", () => {
     expect(seasonIdForGame("CHARGED_UP")).toBe("charged_up");
     expect(seasonIdForGame("REEFSCAPE")).toBe("reefscape");
     expect(seasonIdForGame("nope")).toBe("rebuilt");
+  });
+
+  it("seasonIdForSessionGame counts a session with no game as REEFSCAPE (T-057), like My Scouting", () => {
+    expect(seasonIdForSessionGame(undefined)).toBe("reefscape");
+    expect(seasonIdForSessionGame("")).toBe("reefscape");
+    expect(seasonIdForSessionGame("  ")).toBe("reefscape");
+    expect(seasonIdForSessionGame("REBUILT")).toBe("rebuilt");
+    expect(seasonIdForSessionGame("CHARGED_UP")).toBe("charged_up");
+    expect(seasonIdForSessionGame("nope")).toBe("rebuilt");
+    expect(csSessionToPractice("g", csSessionDoc({ game: undefined }))!.seasonId).toBe("reefscape");
+    expect(csSessionToPractice("g", csSessionDoc({ game: "REBUILT" }))!.seasonId).toBe("rebuilt");
   });
 });
 

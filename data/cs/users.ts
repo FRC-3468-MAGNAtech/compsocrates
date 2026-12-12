@@ -1,6 +1,6 @@
 /**
  * Adapter between CS's `users/{uid}` documents and the app's profile (`UserDoc`, lib/auth.tsx) and roster row (`TeamMember`).
- * docs/ROUTES.md D1 (adapter), D6 (app permission model), D10 (unknown fields pass through). No React, no Firebase.
+ * vault/ROUTES D1 (adapter), D6 (app permission model), D10 (unknown fields pass through). No React, no Firebase.
  *
  * Reading: `csUserToProfile`.   Writing: `profilePatchToCsUser`, which returns ONLY the fields to merge-write, with CS's
  * own field names, and keeps the CS-readable ones (`role`, `roles`, `secondaryRoles`, `isTeamAdmin`) consistent.
@@ -10,12 +10,14 @@ import { CS_DEFAULT_THEME_ID, CS_OWNER_UIDS, isCsOwnerUid } from "@/config/cs";
 import type { CsRecord, CsUserDoc } from "@/data/cs/types";
 import { str, toEpochMs } from "@/data/cs/util";
 import type { UserDoc } from "@/lib/auth";
-import { plainAvatar, withUpload } from "@/lib/avatar/model";
+import { plainAvatar } from "@/lib/avatar/model";
 import type { AvatarChoice } from "@/lib/profile/config";
 import { parseAvatar } from "@/lib/profile/model";
 import { isRoleId, normalizeLegacyRole, sortRolesCanonical, ROLES, type RoleId } from "@/lib/roles";
 import type { TeamMember } from "@/lib/team-members";
 import { isThemeId } from "@/lib/themes";
+import { isCustomThemeId, parseCustomThemes } from "@/lib/custom-themes";
+import { isFontId } from "@/config/fonts";
 
 type ColorMode = "light" | "dark" | "system";
 
@@ -49,7 +51,7 @@ function isColorMode(value: unknown): value is ColorMode {
 /** Theme for a user doc: the app `themeId` field when it is a known theme, else CS's `accountThemeId` when it maps, else the default. */
 export function resolveTheme(doc: CsRecord): { themeId: string; colorMode?: ColorMode } {
   const ownColorMode = isColorMode(doc.colorMode) ? doc.colorMode : undefined;
-  if (isThemeId(doc.themeId)) return { themeId: doc.themeId, ...(ownColorMode ? { colorMode: ownColorMode } : {}) };
+  if (isThemeId(doc.themeId) || isCustomThemeId(doc.themeId)) return { themeId: doc.themeId, ...(ownColorMode ? { colorMode: ownColorMode } : {}) };
   const csTheme = str(doc.accountThemeId).trim();
   const mapped = CS_THEME_TO_CE[csTheme];
   if (mapped) return { themeId: mapped.themeId, colorMode: ownColorMode ?? mapped.colorMode };
@@ -88,6 +90,7 @@ export function csUserToProfile(uid: string, doc: CsUserDoc, options: CsUserRead
   const owner = isCsOwnerUid(uid, ownerUids);
   const theme = resolveTheme(doc);
   const record = doc as CsRecord;
+  const customThemes = parseCustomThemes(record.customThemes);
 
   const profile: UserDoc = {
     name: str(doc.displayName).trim() || str(record.name).trim() || str(doc.email).split("@")[0] || "",
@@ -103,11 +106,13 @@ export function csUserToProfile(uid: string, doc: CsUserDoc, options: CsUserRead
     themeId: theme.themeId,
     ...(theme.colorMode ? { colorMode: theme.colorMode } : {}),
     ...(isCeGradient(record.gradientIntensity) ? { gradientIntensity: record.gradientIntensity } : {}),
+    ...(customThemes.length > 0 ? { customThemes } : {}),
+    ...(isFontId(record.fontId) ? { fontId: record.fontId } : {}),
     ...(record.lastSeenChangelogAt !== undefined ? { lastSeenChangelogAt: record.lastSeenChangelogAt } : {}),
     ...(typeof record.glassLayerLevel === "number" ? { glassLayerLevel: record.glassLayerLevel } : {}),
     ...(typeof record.workspaceFormWidth === "number" ? { workspaceFormWidth: record.workspaceFormWidth } : {}),
     ...(typeof record.workspacePhoneSplit === "number" ? { workspacePhoneSplit: record.workspacePhoneSplit } : {}),
-    ...avatarField(uid, record),
+    ...avatarField(record),
     ...(typeof doc.bio === "string" ? { bio: doc.bio } : {}),
     ...(typeof doc.photoURL === "string" && doc.photoURL ? { photoURL: doc.photoURL } : {}),
     ...(doc.profileVisibility === "team" || doc.profileVisibility === "public" || doc.profileVisibility === "private" ? { profileVisibility: doc.profileVisibility } : {}),
@@ -118,13 +123,13 @@ export function csUserToProfile(uid: string, doc: CsUserDoc, options: CsUserRead
   return profile;
 }
 
-/** The stored avatar choice with the account's uploaded picture attached when it has one (Session 8; the stored `avatar` field itself is unchanged). */
-function avatarOf(uid: string, record: CsRecord): AvatarChoice | undefined {
-  return withUpload(record.avatar ? parseAvatar(record.avatar) : undefined, uid, record);
+/** The stored avatar choice (T-024: no uploaded pictures). */
+function avatarOf(record: CsRecord): AvatarChoice | undefined {
+  return record.avatar ? parseAvatar(record.avatar) : undefined;
 }
 
-function avatarField(uid: string, record: CsRecord): { avatar?: AvatarChoice } {
-  const avatar = avatarOf(uid, record);
+function avatarField(record: CsRecord): { avatar?: AvatarChoice } {
+  const avatar = avatarOf(record);
   return avatar ? { avatar } : {};
 }
 
@@ -146,14 +151,14 @@ export function csUserToMember(uid: string, doc: CsUserDoc, options: CsUserReadO
     isAdmin: profile.isAdmin,
     isOwner: profile.isOwner,
     legacyRole: typeof doc.role === "string" ? doc.role : undefined,
-    avatar: avatarOf(uid, record),
+    avatar: avatarOf(record),
     joinedAtMs: createdMs || undefined,
   };
 }
 
 /** What the app may write to the user doc (`updateUserProfile`, member editing, the app-only preference writers). */
 export type ProfilePatch = Partial<
-  Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "primaryRole" | "secondaryRoles" | "isAdmin" | "bio" | "photoURL" | "profileVisibility" | "profileComplete" | "experiencedScout">
+  Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "customThemes" | "fontId" | "avatar" | "primaryRole" | "secondaryRoles" | "isAdmin" | "bio" | "photoURL" | "profileVisibility" | "profileComplete" | "experiencedScout">
 >;
 
 /**
@@ -194,7 +199,7 @@ export function profilePatchToCsUser(patch: ProfilePatch, current: CsUserDoc = {
   }
 
   if (patch.avatar !== undefined) out.avatar = plainAvatar(patch.avatar);
-  for (const key of ["gradientIntensity", "bio", "photoURL", "profileVisibility", "profileComplete", "experiencedScout"] as const) {
+  for (const key of ["gradientIntensity", "customThemes", "fontId", "bio", "photoURL", "profileVisibility", "profileComplete", "experiencedScout"] as const) {
     if (patch[key] !== undefined) out[key] = patch[key];
   }
   return out;

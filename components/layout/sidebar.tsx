@@ -16,6 +16,7 @@ import { useOurTeam } from "@/lib/our-team";
 import { teamLabel } from "@/lib/team-number";
 import { usePermissions } from "@/lib/permissions";
 import { usePendingApplicationCount } from "@/lib/applications-client";
+import { usePersonalMode } from "@/lib/personal/context";
 import { GlassLayerButton } from "@/components/theme/glass-layer-slider";
 import type { ConnectionNotice } from "@/lib/connection-notice";
 import { Avatar } from "@/components/ui/avatar";
@@ -25,7 +26,7 @@ import { usePlatformChangelogUnread } from "@/lib/platform-changelog/client";
 import { BRAND, storageKey } from "@/config/brand";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { ProgramSwitcher } from "@/components/program/program-switcher";
-import { TeamSwitcher } from "@/components/program/team-switcher";
+import { TeamSwitcher } from "@/components/team/team-switcher";
 
 function NavLink({
   item,
@@ -196,6 +197,7 @@ export function Sidebar({ mobileOpen, onClose, connection = null }: { mobileOpen
   const isAdmin = profile?.isAdmin ?? false;
   // The one resolver: the code's pages, arranged by the team's config, then hidden by the same access checks as the route guard (P26) and the admin-only Admin Panel.
   // The layout is the cached or default one until the live config arrives, so nothing flashes.
+  const personal = usePersonalMode();
   const pageAccess = usePageAccess();
   const accessUser = useAccessUser();
   const canOpen = accessUser ? pageAccess.can : null;
@@ -203,8 +205,8 @@ export function Sidebar({ mobileOpen, onClose, connection = null }: { mobileOpen
   const program = useProgram();
   const pathname = usePathname();
   const resolved = useMemo(
-    () => resolveSidebar({ program, isAdmin, can: canOpen, config, labelOf: pageLabel, pathname }),
-    [program, isAdmin, canOpen, config, pathname]
+    () => resolveSidebar({ program, isAdmin, can: canOpen, config, labelOf: pageLabel, pathname, personal: personal.personal ? { isPlatformOwner: personal.isPlatformOwner } : undefined }),
+    [program, isAdmin, canOpen, config, pathname, personal.personal, personal.isPlatformOwner]
   );
   // The changelog is read from the default program's collection, so a program without it connected asks for nothing (no team = no subscription).
   const { features } = useProgramConfig().connection;
@@ -335,7 +337,7 @@ function SidebarInner({
     );
   return (
     <>
-      {/* The team line is data-driven: our team's number and name under the wordmark (lib/our-team.ts; a multi-team switcher would go here). */}
+      {/* The team line is data-driven: our team's number and name under the wordmark (lib/our-team.ts); the one team switcher is just below. */}
       <div className="flex flex-col gap-2">
         <Link href="/dashboard" className="flex items-center gap-2.5 px-1.5 py-1">
           <span
@@ -348,7 +350,7 @@ function SidebarInner({
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold">{BRAND.name}</div>
               {ourNumber !== null && (
-                <div className="truncate text-[11px] text-[var(--muted-foreground)]" data-testid="our-team-line">
+                <div className="break-words text-[11px] leading-snug text-[var(--muted-foreground)]" data-testid="our-team-line">
                   {teamLabel(ourNumber, ourName)}
                 </div>
               )}

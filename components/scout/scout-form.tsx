@@ -39,7 +39,9 @@ import { browserDraftStorage, clearDraft, DRAFT_DEBOUNCE_MS, draftAge, hasProgre
 import { settleSubmit } from "@/lib/forms/submit-state";
 import { fieldWithRole } from "@/lib/forms/meta";
 import { visibleFieldKeys } from "@/lib/forms/visibility";
-import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleLabel, applyAllianceRole, hasAllianceRoles } from "@/lib/forms/alliance-role";
+import { AlliancePointersPanel } from "@/components/scout/alliance-pointers-panel";
+import { allianceOfTeam, pointerField, readPointersPreference, withPointerDetail, withPointerTotal, writePointersPreference } from "@/lib/forms/alliance-pointers";
+import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleLabel, allianceRoleObjectives, applyAllianceRole, hasAllianceRoles, joinObjectives } from "@/lib/forms/alliance-role";
 import { isSystemField, type FormValue, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import type { EventInfo } from "@/lib/events/types";
@@ -400,6 +402,29 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     if (splitsRoles && storedRole !== role) setValues((v) => applyAllianceRole(schema, v, role));
   }, [splitsRoles, storedRole, role, schema]);
 
+  // T-043 "pointers" mode of an alliance-owned counter (per-item counters with an owner): a device preference; offered once the scouted alliance is known (a picked match and robot).
+  // While on, the counted total (flowers owned by the scouted alliance) is written to the counter's own key, so nothing else about the entry changes.
+  const pointersField = useMemo(() => pointerField(schema), [schema]);
+  const pointerToggle = useMemo(() => {
+    const key = pointersField?.alliancePointers?.toggleKey;
+    return key ? (schema.sections.flatMap((s) => s.fields).find((f) => f.key === key) ?? null) : null;
+  }, [schema, pointersField]);
+  const scoutedAlliance = useMemo(() => (assignedMatch ? allianceOfTeam(assignedMatch.match, teamNumber) : null), [assignedMatch, teamNumber]);
+  const [pointersPref, setPointersPref] = useState(false);
+  useEffect(() => {
+    if (!pointersField) return;
+    // Deliberate: reads a device preference (localStorage, an external system) after mount so server and client render the same first frame.
+    setPointersPref(readPointersPreference(browserDraftStorage()));
+  }, [pointersField]);
+  const togglePointers = (next: boolean) => {
+    setPointersPref(next);
+    writePointersPreference(browserDraftStorage(), next);
+  };
+  const pointersOn = pointersPref && scoutedAlliance !== null;
+  useEffect(() => {
+    if (pointersField) setValues((v) => withPointerTotal(v, pointersField, scoutedAlliance, pointersOn));
+  }, [pointersField, scoutedAlliance, pointersOn, rawValues]);
+
   const [matchDialogOpen, setMatchDialogOpen] = useState(false);
   const [teamDialogOpen, setTeamDialogOpen] = useState(false);
   /** Which "Submit anyway?" question is open (CS asked them with window.confirm, one after the other). */
@@ -459,7 +484,8 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
   const score = useMemo(() => calculateScore(schema, values), [schema, values]);
   const visible = useMemo(() => visibleFieldKeys(schema, values), [schema, values]);
   // what is submitted never carries the other role's fields (absent, not 0), even if a draft or a late render left them in
-  const currentValues = (): ScoutFormValues => ({ values: splitsRoles ? applyAllianceRole(schema, values, role) : values, teamNumber, match: assignedMatch, scoutName });
+  // (the private per-flower keys of pointers mode become the stored owner, count and toggle of each flower, only while the switch is on)
+  const currentValues = (): ScoutFormValues => ({ values: withPointerDetail(splitsRoles ? applyAllianceRole(schema, values, role) : values, pointersField, scoutedAlliance, pointersOn), teamNumber, match: assignedMatch, scoutName });
 
   useEffect(() => {
     onChange?.(currentValues(), score);
@@ -730,6 +756,20 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     </div>
   );
 
+  // T-063: the role note is not part of the Team Number field (that sits in one half-width column of the Scout Name / Team Number row): it is shown under the
+  // whole row, across the full width of the form (see `renderBlocks`).
+  // T-062: names what this scout records and what the other scout records (for example "Hive and Flower", then "Garden"); falls back to the role label and "the rest".
+  const roleObjectives = role ? allianceRoleObjectives(schema, role) : null;
+  const roleNote = role ? (
+    <p role="status" data-testid="alliance-role" className="text-sm font-semibold">
+      You are scouting: {roleObjectives && roleObjectives.mine.length > 0 ? joinObjectives(roleObjectives.mine) : allianceRoleLabel(schema, role)}
+      <span className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">
+        {roleObjectives && roleObjectives.others.length > 0 ? `The other scout on your alliance records ${joinObjectives(roleObjectives.others)}.` : "The other scout on your alliance records the rest."}
+      </span>
+    </p>
+  ) : null;
+  const isTeamField = (f: FormField) => f.type === "teamPicker" && isSystemField(f);
+
   const renderSystemField = (field: FormField) => {
     if (field.type === "matchPicker") return renderMatchPicker(field);
     if (field.type === "scoutName") {
@@ -763,12 +803,6 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
             Team {teamNumber} is already scouted for this match.
           </p>
         )}
-        {role && (
-          <p role="status" data-testid="alliance-role" className="mt-2 text-sm font-semibold">
-            You are scouting: {allianceRoleLabel(schema, role)}
-            <span className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">The other scout on your alliance records the rest.</span>
-          </p>
-        )}
         {pit && teamNumber !== null && (
           <div className="mt-2 flex flex-col gap-2" data-testid="pit-sync">
             <p role="status" className={cn("text-xs", pitSynced ? "text-emerald-300" : "text-[var(--muted-foreground)]")}>
@@ -791,20 +825,42 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
     );
   };
 
-  const renderField = (field: FormField) =>
-    isSystemField(field) ? (
-      renderSystemField(field)
-    ) : (
-      <RenderedField key={field.id} form={schema} field={field} value={values[field.key]} locked={isLocked(field.key)} error={fieldErrors[field.key]} onChange={setFieldValue} />
+  const renderField = (field: FormField) => {
+    if (isSystemField(field)) return renderSystemField(field);
+    // the Bottom Nectar count and the owned count follow the per-flower owners and toggles while pointers mode is on, so their own tiles are hidden then
+    if (pointersOn && pointerToggle && field.key === pointerToggle.key) return null;
+    if (pointersOn && pointersField?.alliancePointers?.ownedKey === field.key) return null;
+    const plain = <RenderedField key={field.id} form={schema} field={field} value={values[field.key]} locked={isLocked(field.key)} error={fieldErrors[field.key]} onChange={setFieldValue} />;
+    if (!field.alliancePointers || field.key !== pointersField?.key) return plain;
+    return (
+      <AlliancePointersPanel
+        key={field.id}
+        fieldKey={field.key}
+        config={field.alliancePointers}
+        pointsPer={tilePoints(schema, field)}
+        toggleLabel={pointerToggle?.label}
+        togglePoints={pointerToggle ? tilePoints(schema, pointerToggle) : undefined}
+        values={values}
+        scouted={scoutedAlliance}
+        on={pointersOn}
+        onToggle={togglePointers}
+        disabled={isLocked(field.key)}
+        onChange={setFieldValue}
+      >
+        {plain}
+      </AlliancePointersPanel>
     );
+  };
 
   const renderBlocks = (fields: FormField[]): ReactNode[] =>
     layoutBlocks(fields).map((block, i) => {
       if (block.kind === "field") return renderField(block.field);
       if (block.kind === "half") {
+        // the team picker is always a half-width field, so the role note only ever follows a half row
         return (
-          <div key={`half-${i}`} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {block.fields.map(renderField)}
+          <div key={`half-${i}`} className="flex flex-col gap-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{block.fields.map(renderField)}</div>
+            {roleNote && block.fields.some(isTeamField) && roleNote}
           </div>
         );
       }

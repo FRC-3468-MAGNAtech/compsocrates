@@ -61,7 +61,7 @@ describe("active match form and the alliance roles", () => {
 
   it("a saved entry's role stays absent for the other role's fields and absent counts as 0 in the score (the role logic is untouched)", () => {
     const values = normalizeValues(builtin, { allianceRole: "hive", autoTipHive: 2, teleTipHive: 1 });
-    expect("flowerBottomNectar" in values).toBe(false);
+    expect("flowerBottomNectarCount" in values).toBe(false);
     const score = calculateScore(builtin, values);
     expect(Number.isFinite(score.total)).toBe(true);
     expect(score.total).toBeGreaterThan(0);

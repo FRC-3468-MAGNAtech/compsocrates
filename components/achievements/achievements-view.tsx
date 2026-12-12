@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Award } from "lucide-react";
+import { AlertTriangle, Award, Flame, Trophy } from "lucide-react";
 import Link from "@/components/program/link";
 import { AchievementCard } from "@/components/achievements/achievement-card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,12 @@ import { GlassSkeletonGrid } from "@/components/ui/glass-skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { AchievementIcon } from "@/components/achievements/achievement-icon";
+import { dayWord, type StreakCard } from "@/lib/achievements/streaks";
+import { RecommendPanel } from "@/components/achievements/recommend-panel";
+import type { ShowcaseStanding } from "@/lib/achievements/showcase";
+import { useBestScoutSeason, type RecommendTools } from "@/lib/achievements/use-achievements";
+import { bestScoutSeasonNote } from "@/lib/achievements/showcase-season";
+import { bestEarned } from "@/lib/achievements/compare";
 import { earnedOnly, filterAndSort, groupByCategory, summarize, type AchievementFilter, type AchievementItem } from "@/lib/achievements/view";
 import { progressText } from "@/components/achievements/achievement-card";
 
@@ -23,7 +29,23 @@ const FILTERS: { id: AchievementFilter; label: string }[] = [
  * The Achievements page body, as plain props (the connected page fetches; the browser-test fixture can render this). Grouped by category, a filter, "Next up"
  * order (the closest unearned first). `noTeam` adds the note that explains what unlocks them.
  */
-export function AchievementsView({ items, noTeam }: { items: AchievementItem[]; noTeam: boolean }) {
+export function AchievementsView({
+  items,
+  noTeam,
+  streaks,
+  showcase,
+  recommend,
+  titles,
+}: {
+  items: AchievementItem[];
+  noTeam: boolean;
+  streaks?: StreakCard[];
+  showcase?: ShowcaseStanding | null;
+  /** T-046: shown only to a person who may recommend and cannot open Scout Accuracy, where the panel lives (T-227). */
+  recommend?: RecommendTools | null;
+  /** T-046: the games this person was recorded as Best Scout. */
+  titles?: string[];
+}) {
   const [filter, setFilter] = useState<AchievementFilter>("all");
   const shown = filterAndSort(items, filter);
   const { earned, total } = summarize(items);
@@ -45,6 +67,14 @@ export function AchievementsView({ items, noTeam }: { items: AchievementItem[]; 
           </TabsList>
         </Tabs>
       </div>
+
+      {titles && titles.length > 0 && <BestScoutTitles titles={titles} />}
+
+      {showcase && <ShowcasePanel standing={showcase} />}
+
+      {recommend && <RecommendPanel tools={recommend} />}
+
+      {streaks && streaks.length > 0 && <StreaksPanel streaks={streaks} />}
 
       {noTeam && (
         <GlassPanel data-testid="achievements-no-team" className="flex items-start gap-3 text-sm">
@@ -75,6 +105,94 @@ export function AchievementsView({ items, noTeam }: { items: AchievementItem[]; 
   );
 }
 
+/**
+ * T-046: the signed-in scout's own Best Scout standing, this season only (T-234). It says where THEY stand (rank among the ranked scouts) or what is still needed to be ranked,
+ * and nothing about anyone else. T-211: a person the team's settings leave out is told so (like "not ranked yet"), instead of seeing nothing.
+ */
+export function ShowcasePanel({ standing, title = "Showcase" }: { standing: ShowcaseStanding; title?: string }) {
+  const seasonNote = bestScoutSeasonNote(useBestScoutSeason());
+  return (
+    <section aria-label="Best Scout" className="flex flex-col gap-3" data-testid="achievements-showcase">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{title}</h2>
+      <GlassPanel className="flex items-start gap-3 text-sm">
+        <Trophy className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
+        {standing.status === "ranked" ? (
+          <div className="flex flex-col gap-0.5" data-testid="showcase-ranked">
+            <span className="font-medium">
+              Best Scout: you are ranked {standing.rank} of {standing.of}
+            </span>
+            <span className="text-xs text-[var(--muted-foreground)]">{seasonNote} Ranked from practice accuracy, sessions completed, and real-event accuracy and matches scouted.</span>
+          </div>
+        ) : standing.status === "not-eligible" ? (
+          <div className="flex flex-col gap-0.5" data-testid="showcase-not-eligible">
+            <span className="font-medium">Best Scout: not eligible</span>
+            <span className="text-xs text-[var(--muted-foreground)]">Your team&apos;s Best Scout settings do not include you, so you are not ranked. An admin chooses who is eligible.</span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-0.5" data-testid="showcase-needs-sessions">
+            <span className="font-medium">Best Scout: not ranked yet</span>
+            <span className="text-xs text-[var(--muted-foreground)]">
+              Complete {standing.needed - standing.sessions} more practice {standing.needed - standing.sessions === 1 ? "session" : "sessions"} this season to be ranked ({standing.sessions} of {standing.needed} so far). {seasonNote}
+            </span>
+          </div>
+        )}
+      </GlassPanel>
+    </section>
+  );
+}
+
+/** T-046: the titles an admin recorded for this person: Best Scout of a game (the title outlives the season). */
+export function BestScoutTitles({ titles }: { titles: string[] }) {
+  return (
+    <section aria-label="Best Scout titles" className="flex flex-col gap-3" data-testid="achievements-titles">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Titles</h2>
+      <ul className="flex flex-col gap-2">
+        {titles.map((game) => (
+          <li key={game}>
+            <GlassPanel className="flex items-center gap-3 text-sm">
+              <Trophy className="h-5 w-5 shrink-0 text-[var(--color-primary)]" aria-hidden />
+              <span className="font-medium">Best Scout: {game}</span>
+            </GlassPanel>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** T-047: the scout's own streaks (several achievements need one): the run in progress, the best run, and what is left for the achievement. */
+export function StreaksPanel({ streaks }: { streaks: StreakCard[] }) {
+  return (
+    <section aria-label="Your streaks" className="flex flex-col gap-3" data-testid="achievements-streaks">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Your streaks</h2>
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {streaks.map((s) => (
+          <li key={s.id} data-testid={`streak-${s.id}`}>
+            <GlassPanel className="flex h-full flex-col gap-2">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-col">
+                  <span className="text-sm font-medium">{s.title}</span>
+                  <span className="text-xs text-[var(--muted-foreground)]">{s.help}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5 text-2xl font-semibold tabular-nums" data-testid={`streak-${s.id}-current`}>
+                  {s.current > 0 && <Flame className="h-5 w-5 text-orange-400" aria-hidden />}
+                  {s.current}
+                  <span className="sr-only">{dayWord(s.current)} current streak</span>
+                </div>
+              </div>
+              <Progress value={Math.min(s.current, s.goal)} max={s.goal} label={`${s.title}: ${s.current} of ${s.goal} ${dayWord(s.goal)}`} valueText={`${s.current} of ${s.goal} ${dayWord(s.goal)}`} />
+              <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-[var(--muted-foreground)]">
+                <span data-testid={`streak-${s.id}-status`}>{s.status}</span>
+                <span data-testid={`streak-${s.id}-best`}>Best: {s.best} {dayWord(s.best)}</span>
+              </div>
+            </GlassPanel>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function AchievementsSkeleton() {
   return (
     <div aria-busy="true" data-testid="achievements-skeleton">
@@ -99,11 +217,12 @@ export function AchievementsError({ message, onRetry }: { message: string; onRet
 
 /**
  * The profile's compact section. The person it belongs to sees how many they earned, the closest next one with its bar, and "See all". Anyone else
- * sees only what is EARNED (no counts of the rest, no bars). The caller decides whether the viewer may see the profile at all.
+ * sees only the person's BEST earned achievements (T-079: no counts of the rest, no bars) and, when `personUid` is given, "View all", which opens that
+ * person's full list beside the viewer's own. The caller decides whether the viewer may see the profile at all.
  */
-export function AchievementsCompact({ items, isSelf }: { items: AchievementItem[]; isSelf: boolean }) {
+export function AchievementsCompact({ items, isSelf, personUid }: { items: AchievementItem[]; isSelf: boolean; personUid?: string }) {
   if (!isSelf) {
-    const earned = earnedOnly(items);
+    const earned = bestEarned(items);
     return (
       <section aria-label="Achievements" className="flex flex-col gap-3" data-testid="profile-achievements">
         <h2 className="text-sm font-semibold">Achievements</h2>
@@ -118,6 +237,11 @@ export function AchievementsCompact({ items, isSelf }: { items: AchievementItem[
                 <AchievementTile key={i.id} item={i} />
               ))}
             </ul>
+          )}
+          {personUid && (
+            <Link href={`/people/${encodeURIComponent(personUid)}/achievements`} data-testid="profile-view-all-achievements" className="glass-pill mt-3 inline-flex min-h-11 items-center px-4 text-sm font-medium">
+              View all
+            </Link>
           )}
         </GlassPanel>
       </section>

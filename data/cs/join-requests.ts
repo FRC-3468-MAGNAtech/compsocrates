@@ -1,7 +1,7 @@
 /**
  * CS's team join model as pure logic: `teamJoinRequests/{id}` documents, the request state machine, the permission check
  * for processing one, team join-code generation, and the CS-shaped documents the server flows write
- * (docs/ROUTES.md D1, D6, D10; docs/CS-REFERENCE.md section 2.2). No React, no Firebase: the server routes (lib/server/join-requests.ts,
+ * (vault/ROUTES D1, D6, D10; vault/CS-REFERENCE section 2.2). No React, no Firebase: the server routes (lib/server/join-requests.ts,
  * app/api/team/**) and the UI both import it.
  *
  * Additive to the data/cs adapter: nothing in users.ts / teams.ts is changed. Every writer here returns ONLY the fields
@@ -75,7 +75,7 @@ export function isFallbackCodeLabel(label: string, teamCode: string): boolean {
 export type JoinRequestStatus = "pending" | "approved" | "denied" | "canceled";
 export type JoinRequestAction = "approve" | "deny" | "cancel";
 
-/** `teamJoinRequests/{id}` as written by CS (docs/CS-REFERENCE.md section 2.2). Everything optional: old rows were written by a six-step fallback ladder. */
+/** `teamJoinRequests/{id}` as written by CS (vault/CS-REFERENCE section 2.2). Everything optional: old rows were written by a six-step fallback ladder. */
 export type CsJoinRequestDoc = {
   userId?: string;
   userEmail?: string;

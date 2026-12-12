@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, X } from "lucide-react";
 import { useRouter } from "@/lib/program/navigation";
@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { springSnappy } from "@/lib/motion";
 import { isNewPublish, TEAM_ASSIGN_KIND_INFO, type TeamAssignmentsDoc } from "@/lib/team-assignments/model";
-import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
+import { useEventAssignmentDocs } from "@/lib/team-assignments/store";
+import { useActiveEvents } from "@/lib/active-event";
 import { storageKey } from "@/config/brand";
 
 // P31: the in-app notification when a Pit Scouting or Team Strategy assignment is published (or republished) with teams for the person: a popup at the top of the screen,
@@ -49,7 +50,12 @@ export function pendingNotice(docs: readonly TeamAssignmentsDoc[], uid: string, 
 export function TeamAssignmentsWatcher() {
   const { user, profile } = useAuth();
   const router = useRouter();
-  const { docs, loaded } = useTeamAssignmentDocs(profile?.teamId ?? null);
+  // T-251: only the team's active events (archived ones left out), still live: a publish for another event is not announced. The team document is the shell's own
+  // listener (the ownership banner reads it too), so this adds no read of its own once the SDK shares it.
+  const { events, loaded: eventsLoaded } = useActiveEvents();
+  const codes = useMemo(() => (eventsLoaded ? events.map((e) => e.code) : []), [events, eventsLoaded]);
+  const { docs, loaded: docsLoaded } = useEventAssignmentDocs(profile?.teamId ?? null, codes);
+  const loaded = eventsLoaded && docsLoaded;
   const [notice, setNotice] = useState<AssignmentNotice | null>(null);
   const uid = user?.uid ?? null;
 

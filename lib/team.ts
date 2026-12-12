@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { deleteField, doc, onSnapshot, setDoc, updateDoc } from "@/lib/firebase/metered";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import type { EventInfo } from "@/lib/events/types";
 import type { AccountTeam } from "@/lib/team-number";
@@ -54,6 +54,8 @@ export type TeamDoc = {
   archivedEvents?: string[];
   /** ADDITIVE (Session E, both programs): the team's form-submission switches (master and per season). Absent: everything is open. See lib/forms/submission-settings.ts. */
   formSubmissionSettings?: FormSubmissionSettings;
+  /** ADDITIVE (memberships build 2, both programs): may people who ask to join pick a role? Default OFF (absent = off). The server decides again at approval and never grants an admin role. */
+  allowMemberRoleChoice?: boolean;
   /** D1: CS `submissionControls` as stored. Use `submissionLockout` to gate a new submission. */
   submissionControls?: CsSubmissionControls;
   /** D1: the lockout CS's `assertSubmissionsOpen` enforces on every NEW submission (edit mode bypasses it). */
@@ -155,6 +157,17 @@ export async function setArchivedEvents(teamId: string, codes: string[], program
 }
 
 /**
+ * T-041: writes the numbers an admin entered for ONE event into `manualTeamListsByEvent[eventCode]` (the field the old CS app used; additive for
+ * the other program), a merge write that leaves the other events' lists and every other team field alone. An empty list clears the event's entry. Admin-gated
+ * at the call site and by the rules. A namespaced program writes it through its data port (its own path).
+ */
+export async function setManualEventTeams(teamId: string, eventCode: string, numbers: readonly number[], program: ProgramId = DEFAULT_PROGRAM) {
+  const data = programData(program);
+  if (data) return data.team.setManualEventTeams(teamId, eventCode, [...numbers]);
+  await setDoc(doc(db, "teams", teamId), { manualTeamListsByEvent: { [eventCode]: [...numbers] } }, { merge: true });
+}
+
+/**
  * Session E: writes the team's form-submission switches, ADDITIVE field `formSubmissionSettings`, with a merge write (nothing else on the team doc is
  * touched). Team admins and owners only, by the rules and at the call site. A namespaced program writes it through its data port (its own path).
  */
@@ -162,6 +175,27 @@ export async function setFormSubmissionSettings(teamId: string, settings: FormSu
   const data = programData(program);
   if (data) return data.team.setFormSubmissionSettings(teamId, settings);
   await setDoc(doc(db, "teams", teamId), { formSubmissionSettings: settings }, { merge: true });
+}
+
+/**
+ * Memberships build 2: the team's "Let joiners choose their role" switch (ADDITIVE field `allowMemberRoleChoice`, merge write, nothing else on the team doc is touched).
+ * Team admins and owners only, by the rules and at the call site. A namespaced program writes its own team path through its data port.
+ */
+export async function setAllowMemberRoleChoice(teamId: string, value: boolean, program: ProgramId = DEFAULT_PROGRAM) {
+  const data = programData(program);
+  if (data) return data.team.setAllowMemberRoleChoice(teamId, value);
+  await setDoc(doc(db, "teams", teamId), { allowMemberRoleChoice: value }, { merge: true });
+}
+
+/**
+ * Team Settings: the team's optional organization name (`accountName`, at most 60 characters, the bound the rules in both programs check; empty removes it). It is the name shown for the team in the
+ * team switcher and My teams. Merge write of that one field. Team admins and owners only, by the rules and at the call site.
+ */
+export async function setAccountName(teamId: string, value: string, program: ProgramId = DEFAULT_PROGRAM) {
+  const data = programData(program);
+  if (data) return data.team.setAccountName(teamId, value);
+  const name = value.trim().slice(0, 60);
+  await setDoc(doc(db, "teams", teamId), { accountName: name === "" ? deleteField() : name }, { merge: true });
 }
 
 /** Single-event convenience over setActiveEvents() — replaces the whole selection with this one event (or clears it). */

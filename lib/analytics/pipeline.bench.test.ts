@@ -9,7 +9,7 @@ import { DEFAULT_FORM_ID } from "@/lib/forms/builtin";
 import type { ScoutEntry } from "@/lib/scout-entries";
 
 // A benchmark-style test for the Analytics stats pipeline on a synthetic dataset: 5,000 entries across 40 events (about the size of a big team's
-// multi-season history). It prints timings so they can be compared before and after a change (see docs/SESSION2_RESULTS.md) and asserts only a
+// multi-season history). It prints timings so they can be compared before and after a change (see vault/SESSION2_RESULTS) and asserts only a
 // generous ceiling, so it is not flaky on a slow machine. It measures the pure pipeline, NOT React rendering, layout or paint: those need the
 // browser performance panel (steps in the results file).
 const ENTRY_COUNT = 5000;

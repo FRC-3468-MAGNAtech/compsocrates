@@ -169,6 +169,8 @@ function ProfileFixture() {
             entries: empty ? [] : ENTRIES,
             libraryMatchesById: new Map(),
             attendance: empty ? [] : ATTENDANCE,
+            // Ada has a published assignment at each of the three events (T-054: the Events card follows assignments, not the attendance lists).
+            assignedEventCodes: empty ? [] : ["USWABON1", "USWAYAK1", "USWASPO1"],
             now: NOW,
           }),
     [loading, empty]

@@ -1,8 +1,9 @@
 "use client";
 
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type QueryConstraint } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type QueryConstraint } from "@/lib/firebase/metered";
 import { buildAuditEntry, newAuditLogRef } from "@/lib/audit-log";
 import { useEffect, useMemo, useState } from "react";
+import { isAppTestingCode, withoutTestEntries } from "@/lib/events/app-testing";
 import { CURRENT_GAME_ID, GAME_ID_LIST, seasonIdOfGame } from "@/config/games";
 import { assertSubmissionOpen } from "@/lib/forms/submission-guard";
 import { auth, db, isFirebaseConfigured } from "@/lib/firebase/client";
@@ -37,7 +38,7 @@ import {
 } from "@/data/cs/forms";
 import type { CsFlagState, CsRecord } from "@/data/cs/types";
 
-// Form entries (docs/ROUTES.md D1). Lead Scout, Pit Scout, Team Strategy, Match Strategy, Drive Reflection and Helper entries live in CS's six collections
+// Form entries (vault/ROUTES D1). Lead Scout, Pit Scout, Team Strategy, Match Strategy, Drive Reflection and Helper entries live in CS's six collections
 // (`pitScouting`, `leadScouting`, `strategyScouting`, `matchStrategyPlans`, `driveScouting`, `helperReports`) in CS's shapes; `data/cs/forms.ts` converts both
 // ways. A lead entry CS wrote into `scouting` (its permission fallback, `entryType: "lead"`) is read too. Custom forms have no CS collection and stay in
 // the app's `formEntries`. Manual flags live in `scoutingFlagStates` (read here, written by `adminUpdateFormEntry`). Writes are merge writes of the known fields
@@ -233,6 +234,7 @@ export async function adminUpdateFormEntry(handle: FormEntryHandle, patch: { exc
   const batch = writeBatch(db);
   batch.set(doc(db, ref.collection, id), fields, { merge: true });
   const flagWrite = formEntryToFlagStatePatch(next, flagState, { now, actorUid });
+  // stamps updatedAt: formEntryToFlagStatePatch (data/cs/forms.ts) adds it to every write (T-281)
   if (flagWrite) batch.set(doc(db, FLAG_COLLECTION, flagWrite.id), withoutUndefined(flagWrite.data), { merge: true });
   await batch.commit();
 }
@@ -256,6 +258,8 @@ export type FormEntriesFilter = {
   game?: string;
   /** CS's own practice-scouting rows (a practice session's output) are left out unless this is set, as CS's analytics leave them out by default. */
   includePractice?: boolean;
+  /** T-005: App Testing entries are left out unless this is set or `eventCode` is App Testing itself (an admin's Analytics picks the event on its own). */
+  includeTest?: boolean;
 };
 
 type Source = { id: string; place: Where; formType: FormEntryType | null; constraints: QueryConstraint[] };
@@ -283,7 +287,8 @@ export function useFormEntries(teamId: string | null, filter: FormEntriesFilter 
   const data = useProgramData();
   const [held, setHeld] = useState<Held | null>(null);
   const [ported, setPorted] = useState<{ key: string; entries: FormEntry[] } | null>(null);
-  const { formId, eventCode, formType, game, includePractice } = filter;
+  const { formId, eventCode, formType, game, includePractice, includeTest } = filter;
+  const showTest = includeTest === true || isAppTestingCode(eventCode);
   const key = teamId ? `${teamId}|${formId ?? ""}|${formType ?? ""}` : null;
   const portedKey = teamId ? `${key}|${eventCode ?? ""}` : null;
 
@@ -349,9 +354,13 @@ export function useFormEntries(teamId: string | null, filter: FormEntriesFilter 
     return out.filter((e) => eventCodesMatch(e.eventCode, eventCode)).sort((a, b) => b.createdAtMs - a.createdAtMs);
   }, [held, key, teamId, formId, formType, game, includePractice, eventCode]);
 
+  const shown = useMemo(() => {
+    const raw = data ? (ported && ported.key === portedKey ? ported.entries : null) : entries;
+    return raw === null ? null : showTest ? raw : withoutTestEntries(raw);
+  }, [data, ported, portedKey, entries, showTest]);
+
   if (!key) return { entries: [], loaded: true };
-  if (data) return ported && ported.key === portedKey ? { entries: ported.entries, loaded: true } : { entries: [], loaded: false };
-  return entries ? { entries, loaded: true } : { entries: [], loaded: false };
+  return shown ? { entries: shown, loaded: true } : { entries: [], loaded: false };
 }
 
 /**

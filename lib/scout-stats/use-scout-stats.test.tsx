@@ -21,7 +21,7 @@ vi.mock("@/lib/practice-sessions", () => ({ useTeamPracticeSessions: () => state
 vi.mock("@/lib/scout-entries", () => ({ useTeamScoutEntries: () => state.entries }));
 vi.mock("@/lib/match-library", () => ({ useAllLibraryMatches: () => state.library }));
 vi.mock("@/lib/event-attendance", () => ({ useTeamEventAttendance: () => state.attendance }));
-vi.mock("@/lib/program/context", () => ({ useProgramConfig: () => ({ connection: { features: { practice: true, library: true } } }) }));
+vi.mock("@/lib/program/context", () => ({ useProgramConfig: () => ({ connection: { features: { practice: true, library: true } }, event: { allianceSize: 3 } }) }));
 vi.mock("@/lib/program/data", () => ({ useProgramData: () => null }));
 vi.mock("@/lib/events/use-event-names", () => ({ useEventNames: () => ({}) }));
 

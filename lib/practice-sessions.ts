@@ -8,7 +8,7 @@ import {
   onSnapshot,
   serverTimestamp,
   updateDoc,
-} from "firebase/firestore";
+} from "@/lib/firebase/metered";
 import { useEffect, useMemo, useState } from "react";
 import { finalizeSessions, usePracticeExtras } from "@/lib/practice-extras";
 import { csSessionToPractice, practicePatchToCsFields, type SessionWriteContext } from "@/data/cs/practice";
@@ -18,7 +18,22 @@ import { completedAttemptQuery, ownPausedSessionQuery, scoutSessionsQuery, teamL
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { DEFAULT_PROGRAM, type ProgramId } from "@/config/programs/types";
 import { programData, useProgramData } from "@/lib/program/data";
-import { useProgramConfig } from "@/lib/program/context";
+import { personalScopeUid } from "@/lib/personal/scope";
+import {
+  cachedPersonalSession,
+  claimPersonalSession,
+  deletePersonalSession,
+  findPersonalPausedSession,
+  getPersonalSession,
+  hasCompletedPersonalAttempt,
+  listPersonalSessions,
+  subscribePersonalSessions,
+  updatePersonalSession,
+} from "@/lib/personal/practice-store";
+import { useProgram, useProgramConfig } from "@/lib/program/context";
+import { SnapshotMismatch, isQuotaFailure, loadSnapshot, onSnapshotRefreshed, useSnapshotDecision, type SnapshotLoad } from "@/lib/snapshot/client";
+import type { SnapshotDoc } from "@/lib/snapshot/model";
+import { applySessionOverlay, noteSessionWrite, pendingSessionTouches, subscribeSessionWrites, touchKey } from "@/lib/snapshot/session-overlay";
 import type { Difficulty } from "@/lib/difficulty";
 import type { MatchType } from "@/lib/events/types";
 
@@ -137,9 +152,16 @@ export async function claimUniqueDocId(
  * once more context is known (library match, alliance, robots, ...).
  */
 export async function claimSessionId(teamId: string, uid: string, kind: SessionKind, maxAttempts = 5, program: ProgramId = DEFAULT_PROGRAM): Promise<string> {
+  // An account with no team practises in its own private path (no team id anywhere).
+  const personalUid = personalScopeUid();
+  if (personalUid) return claimPersonalSession(program, personalUid, maxAttempts);
   const port = programData(program)?.practice;
-  if (port) return port.claimSession(teamId, uid, kind);
-  return claimUniqueDocId(
+  if (port) {
+    const id = await port.claimSession(teamId, uid, kind);
+    noteSessionWrite(program, id);
+    return id;
+  }
+  const id = await claimUniqueDocId(
     COLLECTION,
     SESSION_ID_PREFIXES[kind],
     {
@@ -156,6 +178,8 @@ export async function claimSessionId(teamId: string, uid: string, kind: SessionK
     },
     maxAttempts
   );
+  noteSessionWrite(program, id);
+  return id;
 }
 
 /** A `practiceSessions` doc as a session; null for a doc that is not one (CS's live-lobby docs). */
@@ -171,12 +195,18 @@ const isSession = (s: PracticeSession | null): s is PracticeSession => s !== nul
  * from the match and the patch alone does not carry them.
  */
 export async function updatePracticeSession(sessionId: string, patch: Partial<PracticeSession>, context?: SessionWriteContext, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
+  const personalUid = personalScopeUid();
+  if (personalUid) return updatePersonalSession(program, personalUid, sessionId, patch);
   const port = programData(program)?.practice;
-  if (port) return port.updateSession(sessionId, patch);
-  await updateDoc(doc(db, COLLECTION, sessionId), { ...patch, ...practicePatchToCsFields(patch, context) });
+  if (port) await port.updateSession(sessionId, patch);
+  else await updateDoc(doc(db, COLLECTION, sessionId), { ...patch, ...practicePatchToCsFields(patch, context) });
+  // A list served from a snapshot lays this device's own writes over it (lib/snapshot/session-overlay.ts).
+  noteSessionWrite(program, sessionId);
 }
 
 export async function getPracticeSession(sessionId: string, program: ProgramId = DEFAULT_PROGRAM): Promise<PracticeSession | null> {
+  const personalUid = personalScopeUid();
+  if (personalUid) return getPersonalSession(program, personalUid, sessionId);
   const port = programData(program)?.practice;
   if (port) return port.getSession(sessionId);
   const snap = await getDoc(doc(db, COLLECTION, sessionId));
@@ -188,6 +218,8 @@ export function usePracticeSession(sessionId: string | null) {
   const [session, setSession] = useState<PracticeSession | null>(null);
   const [loaded, setLoaded] = useState(() => !isFirebaseConfigured());
   const port = useProgramData()?.practice;
+  const program = useProgram();
+  const personalUid = personalScopeUid();
 
   useEffect(() => {
     if (!sessionId || !isFirebaseConfigured()) {
@@ -195,6 +227,23 @@ export function usePracticeSession(sessionId: string | null) {
       setSession(null);
       setLoaded(true);
       return;
+    }
+    if (personalUid) {
+      // A private session: read once, then follow this device's own updates (no listener: nobody else writes it).
+      let alive = true;
+      const sync = () => {
+        const held = cachedPersonalSession(program, personalUid, sessionId);
+        if (held && alive) setSession(held);
+      };
+      sync();
+      void getPersonalSession(program, personalUid, sessionId)
+        .then((s) => alive && (setSession(s), setLoaded(true)))
+        .catch(() => alive && (setSession(null), setLoaded(true)));
+      const stop = subscribePersonalSessions(sync);
+      return () => {
+        alive = false;
+        stop();
+      };
     }
     if (port) {
       return port.subscribeSession(
@@ -222,9 +271,117 @@ export function usePracticeSession(sessionId: string | null) {
       }
     );
     return unsubscribe;
-  }, [sessionId, port]);
+  }, [sessionId, port, personalUid, program]);
 
   return { session, loaded };
+}
+
+// ---- Read reduction 2b: the team's sessions from the snapshot route ----
+
+// The fresh copies of the documents THIS device wrote since the snapshot was built, read once each and shared by every mounted list (`session-overlay.ts`).
+const touchCopies = new Map<string, PracticeSession | null>();
+const touchReads = new Map<string, Promise<void>>();
+function readTouchCopy(program: ProgramId, key: string, id: string): Promise<void> {
+  let read = touchReads.get(key);
+  if (!read) {
+    read = getPracticeSession(id, program).then(
+      (copy) => void touchCopies.set(key, copy),
+      (err) => console.warn("practice session read failed, keeping the snapshot's copy:", err instanceof Error ? err.message : err)
+    );
+    touchReads.set(key, read);
+  }
+  return read;
+}
+
+/** Test hook. */
+export function resetSessionTouchCopiesForTests(): void {
+  touchCopies.clear();
+  touchReads.clear();
+}
+
+/**
+ * Where a list of the team's sessions comes from. With the `sessions` snapshot switch ON (and a team, outside personal mode, and a program that can convert the rows) the
+ * list is the server's snapshot plus this device's own recent writes; otherwise `direct` and the caller reads Firestore as it always did. Nothing is read while the switch
+ * is still unknown (`wait`). A snapshot that fails (not the quota: that keeps what is on screen) or answers for another team falls back to `direct`.
+ */
+function useTeamSessionsSnapshot(teamId: string | null, personal: boolean): { mode: "wait" | "snapshot" | "direct"; sessions: PracticeSession[]; loaded: boolean } {
+  const program = useProgram();
+  const port = useProgramData()?.practice;
+  const decision = useSnapshotDecision("sessions");
+  const key = `${program}|${teamId ?? ""}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [snap, setSnap] = useState<{ key: string; rows: SnapshotDoc[]; builtAt: number } | null>(null);
+  const [tick, setTick] = useState(0);
+  const [copyVersion, setCopyVersion] = useState(0);
+  const capable = !!teamId && !personal && isFirebaseConfigured() && (!port || port.snapshotRows !== undefined);
+  const mode: "wait" | "snapshot" | "direct" = !capable ? "direct" : decision === "pending" ? "wait" : decision === "on" && failedKey !== key ? "snapshot" : "direct";
+
+  useEffect(() => {
+    if (mode !== "snapshot" || !teamId) return;
+    let alive = true;
+    const accept = (load: SnapshotLoad) => {
+      // The server answers for the caller's ACTIVE team; a different team than this list's (a switch not caught up yet) is not used.
+      if (load.teamId !== teamId) throw new SnapshotMismatch("The snapshot is for another team.");
+      if (alive) setSnap({ key, rows: load.rows as SnapshotDoc[], builtAt: load.builtAt });
+    };
+    loadSnapshot("sessions", program, teamId).then(
+      (load) => {
+        try {
+          accept(load);
+        } catch {
+          if (alive) setFailedKey(key);
+        }
+      },
+      (err) => {
+        if (!alive) return;
+        if (isQuotaFailure(err)) setSnap((prev) => prev ?? { key, rows: [], builtAt: 0 });
+        else {
+          console.warn("sessions snapshot failed, reading Firestore directly:", err instanceof Error ? err.message : err);
+          setFailedKey(key);
+        }
+      }
+    );
+    const off = onSnapshotRefreshed((dataset, refreshedProgram, load) => {
+      if (dataset !== "sessions" || refreshedProgram !== program) return;
+      try {
+        accept(load);
+      } catch {
+        // another team's rows: ignore
+      }
+    });
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [mode, program, teamId, key]);
+
+  useEffect(() => subscribeSessionWrites(() => setTick((n) => n + 1)), []);
+
+  const current = mode === "snapshot" && snap !== null && snap.key === key ? snap : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pending = useMemo(() => (current ? pendingSessionTouches(program, current.builtAt) : []), [current, program, tick]);
+
+  useEffect(() => {
+    let alive = true;
+    for (const touch of pending) {
+      if (touch.deleted) continue;
+      const touchId = touchKey(program, touch);
+      if (touchCopies.has(touchId)) continue;
+      void readTouchCopy(program, touchId, touch.id).then(() => alive && setCopyVersion((n) => n + 1));
+    }
+    return () => {
+      alive = false;
+    };
+  }, [pending, program]);
+
+  const sessions = useMemo(() => {
+    if (!current || !teamId) return [];
+    const base = port?.snapshotRows ? port.snapshotRows(current.rows) : current.rows.map((r) => toSession(r.id, r.data)).filter(isSession);
+    return applySessionOverlay(base, pending, touchCopies, program, teamId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, pending, port, program, teamId, copyVersion]);
+
+  return { mode, sessions, loaded: current !== null };
 }
 
 /**
@@ -241,8 +398,28 @@ function useTeamPracticeSessionsBase(teamId: string | null) {
   const [error, setError] = useState<FirestoreFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
   const port = useProgramData()?.practice;
+  const program = useProgram();
+  const personalUid = personalScopeUid();
+  const served = useTeamSessionsSnapshot(teamId, !!personalUid);
 
   useEffect(() => {
+    if (served.mode !== "direct") return; // served from the snapshot (or waiting to learn whether it is): no Firestore read here
+    if (personalUid && isFirebaseConfigured()) {
+      // A private practice list for Match Select: ONE read (no listener) of the person's own sessions.
+      let alive = true;
+      listPersonalSessions(program, personalUid).then(
+        (all) => alive && (setSessions(all.filter((s) => s.kind === "solo")), setLoaded(true)),
+        (err) => {
+          if (!alive) return;
+          setError(describeFirestoreError("Couldn't load your practice sessions", err, "personalPractice sessions"));
+          setSessions([]);
+          setLoaded(true);
+        }
+      );
+      return () => {
+        alive = false;
+      };
+    }
     if (!teamId || !isFirebaseConfigured()) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSessions([]);
@@ -282,8 +459,11 @@ function useTeamPracticeSessionsBase(teamId: string | null) {
       }
     );
     return unsubscribe;
-  }, [teamId, attempt, port]);
+  }, [teamId, attempt, port, personalUid, program, served.mode]);
 
+  const soloServed = useMemo(() => served.sessions.filter((s) => s.kind === "solo"), [served.sessions]);
+  if (served.mode === "snapshot") return { sessions: soloServed, loaded: served.loaded, error: null as FirestoreFailure | null, retry: () => setAttempt((n) => n + 1) };
+  if (served.mode === "wait") return { sessions: [] as PracticeSession[], loaded: false, error: null as FirestoreFailure | null, retry: () => setAttempt((n) => n + 1) };
   return { sessions, loaded, error, retry: () => setAttempt((n) => n + 1) };
 }
 
@@ -293,7 +473,7 @@ function useTeamPracticeSessionsBase(teamId: string | null) {
  * covered" checks read, team-wide (not just the caller's own), same
  * reasoning as `useTeamPracticeSessions`.
  */
-export function useTeamLiveSessions(teamId: string | null) {
+export function useTeamLiveSessions(teamId: string | null, ownUid?: string | null) {
   const [sessions, setSessions] = useState<PracticeSession[]>([]);
   const [loaded, setLoaded] = useState(() => !isFirebaseConfigured());
   // A program without live practice reads nothing here (no live session store exists for it).
@@ -318,11 +498,12 @@ export function useTeamLiveSessions(teamId: string | null) {
         () => {
           setSessions([]);
           setLoaded(true);
-        }
+        },
+        ownUid ?? undefined
       );
     }
     const unsubscribe = onSnapshot(
-      teamLiveSessionsQuery(db, teamId),
+      teamLiveSessionsQuery(db, teamId, ownUid ?? undefined),
       (snap) => {
         setSessions(snap.docs.map((d) => toSession(d.id, d.data())).filter(isSession));
         setLoaded(true);
@@ -334,7 +515,7 @@ export function useTeamLiveSessions(teamId: string | null) {
       }
     );
     return unsubscribe;
-  }, [teamId, liveConnected, port]);
+  }, [teamId, ownUid, liveConnected, port]);
 
   return { sessions, loaded };
 }
@@ -351,8 +532,10 @@ function useAllTeamPracticeSessionsBase(teamId: string | null) {
   const [sessions, setSessions] = useState<PracticeSession[]>([]);
   const [loaded, setLoaded] = useState(() => !isFirebaseConfigured());
   const port = useProgramData()?.practice;
+  const served = useTeamSessionsSnapshot(teamId, !!personalScopeUid());
 
   useEffect(() => {
+    if (served.mode !== "direct") return; // served from the snapshot (or waiting to learn whether it is): no Firestore read here
     if (!teamId || !isFirebaseConfigured()) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSessions([]);
@@ -389,8 +572,10 @@ function useAllTeamPracticeSessionsBase(teamId: string | null) {
       }
     );
     return unsubscribe;
-  }, [teamId, port]);
+  }, [teamId, port, served.mode]);
 
+  if (served.mode === "snapshot") return { sessions: served.sessions, loaded: served.loaded, error: null as FirestoreFailure | null };
+  if (served.mode === "wait") return { sessions: [] as PracticeSession[], loaded: false, error: null as FirestoreFailure | null };
   return { sessions, loaded, error };
 }
 
@@ -400,8 +585,26 @@ export function useOwnPausedSession(teamId: string | null, uid: string | null) {
   const [loaded, setLoaded] = useState(() => !isFirebaseConfigured());
   const [error, setError] = useState<FirestoreFailure | null>(null);
   const port = useProgramData()?.practice;
+  const program = useProgram();
+  const personalUid = personalScopeUid();
 
   useEffect(() => {
+    if (personalUid && isFirebaseConfigured()) {
+      // A private paused session: ONE query when the page opens (no listener).
+      let alive = true;
+      findPersonalPausedSession(program, personalUid).then(
+        (found) => alive && (setSession(found), setLoaded(true)),
+        (err) => {
+          if (!alive) return;
+          setError(describeFirestoreError("Couldn't check for a paused session", err, "personalPractice sessions"));
+          setSession(null);
+          setLoaded(true);
+        }
+      );
+      return () => {
+        alive = false;
+      };
+    }
     if (!teamId || !uid || !isFirebaseConfigured()) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSession(null);
@@ -439,7 +642,7 @@ export function useOwnPausedSession(teamId: string | null, uid: string | null) {
       }
     );
     return unsubscribe;
-  }, [teamId, uid, port]);
+  }, [teamId, uid, port, personalUid, program]);
 
   return { session, loaded, error };
 }
@@ -452,6 +655,8 @@ export async function hasCompletedAttemptBefore(
   alliance: AllianceColor,
   program: ProgramId = DEFAULT_PROGRAM
 ): Promise<boolean> {
+  const personalUid = personalScopeUid();
+  if (personalUid) return hasCompletedPersonalAttempt(program, personalUid, libraryMatchId, alliance);
   const port = programData(program)?.practice;
   if (port) return port.hasCompletedAttempt(teamId, uid, libraryMatchId, alliance);
   const snap = await getDocs(completedAttemptQuery(db, teamId, uid, libraryMatchId, alliance));
@@ -477,9 +682,12 @@ export async function hasCompletedAttemptBefore(
  * false` for exactly this.
  */
 export async function deletePracticeSession(sessionId: string, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
+  const personalUid = personalScopeUid();
+  if (personalUid) return deletePersonalSession(program, personalUid, sessionId);
   const port = programData(program)?.practice;
-  if (port) return port.deleteSession(sessionId);
-  await deleteDoc(doc(db, COLLECTION, sessionId));
+  if (port) await port.deleteSession(sessionId);
+  else await deleteDoc(doc(db, COLLECTION, sessionId));
+  noteSessionWrite(program, sessionId, { deleted: true });
 }
 
 export type ScoutingCategory = "trial" | "competitive" | "real-event";
@@ -497,7 +705,7 @@ export function getCategory(input: CategoryInput): ScoutingCategory {
 
 /**
  * The team's solo practice sessions as old CS saw them: the `teamId ==` query plus the sessions of team members saved with an
- * empty team id, owners resolved by name, and exclusions applied (lib/practice-extras.ts, docs/FIREBASE_FINDINGS.md).
+ * empty team id, owners resolved by name, and exclusions applied (lib/practice-extras.ts, vault/FIREBASE_FINDINGS).
  */
 export function useTeamPracticeSessions(teamId: string | null) {
   const base = useTeamPracticeSessionsBase(teamId);

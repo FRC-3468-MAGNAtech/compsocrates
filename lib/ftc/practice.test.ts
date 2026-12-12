@@ -163,12 +163,12 @@ describe("two robots, one session: the alliance roles", () => {
   });
 
   it("the other role's fields are ABSENT and count as 0 in the score; the two robots add up to the alliance total", () => {
-    const counts: Record<string, number> = { autoTipHive: 2, teleTipHive: 1, flowerBottomNectar: 3, gardenPollenNectar: 2 };
+    const counts: Record<string, number> = { autoTipHive: 2, teleTipHive: 1, flowerBottomNectarCount: 3, gardenPollenNectar: 2 };
     const base = { ...defaultValues(form), ...counts } as FormValues;
     const hive = applyAllianceRole(form, base, "hive");
     const garden = applyAllianceRole(form, base, "garden");
-    expect(hive.flowerBottomNectar).toBeUndefined();
     expect(hive.gardenPollenNectar).toBeUndefined();
+    expect(garden.flowerBottomNectarCount).toBeUndefined(); // T-066: Flower belongs to the Hive scout
     expect(garden.autoTipHive).toBeUndefined();
     expect(garden.teleTipHive).toBeUndefined();
     const hiveScore = calculateScore(form, hive).total;

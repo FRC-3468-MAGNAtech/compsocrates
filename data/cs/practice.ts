@@ -1,5 +1,5 @@
 /**
- * Adapter between CS's practice collections and the app's practice types. docs/ROUTES.md D1, D10. No React, no Firebase.
+ * Adapter between CS's practice collections and the app's practice types. vault/ROUTES D1, D10. No React, no Firebase.
  *
  *  `practiceMatches` (CS, one doc per ALLIANCE per match with a YouTube video, written only by the owner's import scripts, so
  *    clients read it and never write it)  ->  app `LibraryMatch` (one match with both alliances): `csPracticeMatchesToLibrary`,
@@ -13,6 +13,7 @@
  * values in `scouting` rows, linked by `entryIds`; those rows carry the practice markers CS reads) and `scoringWeights`.
  */
 import { normalizeEventKey } from "@/config/event";
+import { DEFAULT_GAME_ID, seasonIdOfGame } from "@/config/games";
 import { appMatchToCsKey } from "@/data/cs/assignments";
 import { csDocMatchRef } from "@/data/cs/match-id";
 import type { CsRecord } from "@/data/cs/types";
@@ -39,6 +40,15 @@ const MATCH_PREFIX: Record<MatchType, string> = { Practice: "P", Qualification: 
 export function seasonIdForGame(game: unknown): string {
   const id = str(game).trim().toLowerCase();
   return SEASONS.some((s) => s.id === id) ? id : DEFAULT_SEASON_ID;
+}
+
+/**
+ * The `seasonId` of a CS practice SESSION. A session with no `game` was written before the game field existed, so it counts as the game
+ * CS treated a doc without one as (`DEFAULT_GAME_ID`, REEFSCAPE): the same rule My Scouting uses (`unspecifiedGameId`), so Scout Accuracy
+ * and My Scouting agree (T-057). A `game` that is present but unknown still falls back to the default season, as `seasonIdForGame` does.
+ */
+export function seasonIdForSessionGame(game: unknown): string {
+  return str(game).trim() === "" ? seasonIdOfGame(DEFAULT_GAME_ID) : seasonIdForGame(game);
 }
 
 /** The CS `game` string of a season id (`rebuilt` -> `REBUILT`). */
@@ -191,7 +201,7 @@ function mapCsSession(id: string, data: CsRecord): PracticeSession {
     uid: str(data.scoutId),
     scoutName: str(data.scoutName),
     kind: "solo",
-    seasonId: seasonIdForGame(data.game),
+    seasonId: seasonIdForSessionGame(data.game),
     mode: mode === "trial" || mode === "competitive" ? mode : null,
     difficulty: difficulty === "easy" || difficulty === "medium" || difficulty === "hard" ? difficulty : null,
     libraryMatchId: eventKey && ref.matchNumber > 0 ? importedMatchId(eventKey, ref.matchType, ref.matchNumber) : null,
@@ -243,7 +253,7 @@ export function csSessionToPractice(id: string, data: CsRecord, fallbackTeamId?:
   return out;
 }
 
-// ---- Reading sessions the way old CS did (docs/FIREBASE_FINDINGS.md) ---------------------------------------------------
+// ---- Reading sessions the way old CS did (vault/FIREBASE_FINDINGS) ---------------------------------------------------
 
 export type SessionMember = { uid: string; name: string };
 

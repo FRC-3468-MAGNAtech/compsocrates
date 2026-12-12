@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "@/lib/program/navigation";
 import { CalendarX2 } from "lucide-react";
 import { AdminStrip } from "@/components/dashboard/admin-strip";
 import { HeaderStrip } from "@/components/dashboard/header-strip";
-import { ProgramSwitcher } from "@/components/program/program-switcher";
 import { dashboardRegistry } from "@/components/dashboard/registry";
 import { RoleSwitcher } from "@/components/dashboard/role-switcher";
 import { WIDGET_GRID_CLASS, WidgetBoundary } from "@/components/dashboard/widget";
@@ -14,6 +13,10 @@ import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Shimmer } from "@/components/ui/shimmer";
 import { useAuth } from "@/lib/auth";
+import { useEffectiveProfile } from "@/lib/page-access/store";
+import { PersonalDashboard } from "@/components/dashboard/personal-dashboard";
+import { SharePracticePrompt } from "@/components/personal/share-practice-prompt";
+import { usePersonalMode } from "@/lib/personal/context";
 import { DashboardProvider, useDashboard } from "@/lib/dashboard/data";
 import { useSavedDashboardRole } from "@/lib/dashboard/prefs";
 import { resolveViewRole, roleFromLink, userRoles } from "@/lib/dashboard/roles";
@@ -22,6 +25,9 @@ import { cn } from "@/lib/utils";
 
 // useSearchParams needs a Suspense boundary so the page can still be prerendered.
 export default function DashboardPage() {
+  // An account with no team (memberships ON) has its own dashboard: no team data to show.
+  const { personal } = usePersonalMode();
+  if (personal) return <PersonalDashboard />;
   return (
     <Suspense fallback={null}>
       <DashboardPageInner />
@@ -31,6 +37,8 @@ export default function DashboardPage() {
 
 function DashboardPageInner() {
   const { user, profile } = useAuth();
+  // T-221: a Team Mentor without Team Coach powers gets the Match Scout dashboard.
+  const effective = useEffectiveProfile();
   const router = useRouter();
   const params = useSearchParams();
   const [saved, saveRole] = useSavedDashboardRole(user?.uid ?? null);
@@ -40,15 +48,17 @@ function DashboardPageInner() {
   if (!profile) return null; // the app shell only renders pages once the profile exists
 
   const isAdmin = profile.isAdmin;
-  const roles = userRoles(profile.primaryRole, profile.secondaryRoles);
+  const roles = userRoles(effective?.primaryRole ?? profile.primaryRole, effective?.secondaryRoles ?? profile.secondaryRoles);
   // `?role=` comes from the old CS role-dashboard URLs (config/legacy-redirects.ts): your own role selects it, any other is an admin preview.
-  const link = roleFromLink(params.get("role"), { primaryRole: profile.primaryRole, secondaryRoles: profile.secondaryRoles, isAdmin });
+  const link = roleFromLink(params.get("role"), { primaryRole: effective?.primaryRole ?? profile.primaryRole, secondaryRoles: effective?.secondaryRoles ?? profile.secondaryRoles, isAdmin });
   const role = resolveViewRole({ primaryRole: profile.primaryRole, secondaryRoles: profile.secondaryRoles, saved: link.own ?? saved, viewAs: isAdmin ? (viewAs ?? link.preview) : null });
 
   return (
     // The provider is keyed by role so switching roles starts from that role's own subscriptions.
     <DashboardProvider role={role}>
       <div className="flex flex-col gap-5">
+        {/* Share on join: shown once to a member with private practice nobody has shared yet (memberships ON). */}
+        <SharePracticePrompt auto />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Welcome back, {profile.name.split(" ")[0] || "scout"}</h1>
@@ -120,7 +130,6 @@ function DashboardBody() {
 
   return (
     <>
-      <ProgramSwitcher className="mb-3 max-w-xs" />
       <HeaderStrip />
       {/* `dense` lets a small widget slide into a gap a wider one left, so rows stay full. */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 [grid-auto-flow:dense]">

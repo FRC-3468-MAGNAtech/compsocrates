@@ -1,9 +1,9 @@
 // The FTC program's data port for the shared pages (lib/program/data.ts): its reads and writes under programs/ftc/ (data/ftc/), and its games.
 
 import { FTC_GAME_DEFINITIONS, FTC_GAME_ID_LIST, CURRENT_FTC_GAME_ID } from "@/config/games/ftc";
-import { FTC_BUILTIN_FORMS } from "@/lib/ftc/games";
+import { FTC_BUILTIN_FORMS, listFtcGamePlugins } from "@/lib/ftc/games";
 import type { ProgramData, ProgramSeason } from "@/lib/program/data";
-import { createManualEvent, deleteManualEvent, deleteManualMatches, importSchedule, setMatchesPublished, setMatchScores, setMatchesVideoLink, setMatchVideo, subscribeLibraryEvents, subscribeLibraryMatches, updateManualEvent, upsertManualMatches } from "@/data/ftc/library";
+import { createManualEvent, deleteManualEvent, deleteManualMatches, importSchedule, setMatchesPublished, setMatchScores, setMatchesVideoLink, setMatchVideo, subscribeLibraryEvents, subscribeLibraryMatches, fetchSharedLibraryMatches, updateManualEvent, upsertManualMatches } from "@/data/ftc/library";
 import { scheduleInputFromValid } from "@/lib/library/schedule";
 import { getEvent, getMatchesForEvent } from "@/lib/events/actions";
 import { claimSession, deleteSession, getSession, hasCompletedAttempt, subscribeLobbySessions, subscribeOwnPausedSession, subscribeSession, subscribeTeamLiveSessions, subscribeTeamSessions, updateSession } from "@/data/ftc/practice";
@@ -12,17 +12,18 @@ import { claimLobby, heartbeatHost, heartbeatPlayer, joinLobby, leaveLobbyPlayer
 import { ftcDocToFormDoc, ftcDocToFormVersion } from "@/data/ftc/forms";
 import { readFtcBackup } from "@/data/ftc/backup";
 import { fetchFtcSchedule } from "@/lib/ftc/library-import";
+import { ftcDocsToLibraryMatches } from "@/lib/ftc/library";
+import { ftcDocsToPracticeSessions } from "@/lib/ftc/practice";
+import { ftcDocsToScoutEntries } from "@/data/ftc/scouting";
 import { lookupTeamName } from "@/lib/ftc/team-lookup-client";
 import { approveJoinRequest, denyJoinRequest, subscribePendingJoinRequests } from "@/data/ftc/join-requests";
-import { getFormVersion, getScoutEntriesForEvent, getScoutEntriesForSession, subscribeAssignments, subscribeFormDocs, subscribeFormEntries, subscribePickList, subscribeTeamAssignments, subscribeTeamAttendance, subscribeTeamDoc, subscribeTeamMembers, subscribeTeamScoutEntries, subscribeUserProfile } from "@/data/ftc/read";
+import { getFormVersion, getScoutEntriesForEvent, getScoutEntriesForSession, getScoutEntry, getTeamMatchAssignments, subscribeAssignments, subscribeFormDocs, subscribeFormEntries, subscribePickList, subscribeTeamAssignments, subscribeTeamAttendance, subscribeTeamDoc, subscribeTeamMembers, subscribeTeamScoutEntries, subscribeUserProfile } from "@/data/ftc/read";
 import {
   adminUpdateFormEntry,
   deleteFormEntry,
   publishAssignments,
   publishTeamAssignments,
   swapAssignmentSlot,
-  createTeam,
-  requestToJoinTeam,
   undoAssignments,
   undoTeamAssignments,
   deleteScoutEntry,
@@ -33,7 +34,10 @@ import {
   importScoutEntries,
   setActiveEvents,
   setArchivedEvents,
+  setManualEventTeams,
   setFormSubmissionSettings,
+  setAllowMemberRoleChoice,
+  setAccountName,
   saveAccountTeams,
   setActiveForm,
   setEventAttendance,
@@ -54,8 +58,8 @@ export const FTC_SEASONS: readonly ProgramSeason[] = FTC_GAME_ID_LIST.map((id) =
 
 export const ftcProgramData: ProgramData = {
   profile: { subscribe: subscribeUserProfile, update: updateUserProfile, updateFields: updateUserFields },
-  team: { subscribe: subscribeTeamDoc, setActiveEvents, setArchivedEvents, setFormSubmissionSettings, saveAccountTeams, lookupTeamName, setActiveForm },
-  scoutEntries: { subscribeTeam: subscribeTeamScoutEntries, save: saveScoutEntry, update: updateScoutEntry, delete: deleteScoutEntry, getForEvent: getScoutEntriesForEvent, importBatch: importScoutEntries },
+  team: { subscribe: subscribeTeamDoc, setActiveEvents, setArchivedEvents, setManualEventTeams, setFormSubmissionSettings, setAllowMemberRoleChoice, setAccountName, saveAccountTeams, lookupTeamName, setActiveForm },
+  scoutEntries: { subscribeTeam: subscribeTeamScoutEntries, getOne: getScoutEntry, snapshotRows: ftcDocsToScoutEntries, save: saveScoutEntry, update: updateScoutEntry, delete: deleteScoutEntry, getForEvent: getScoutEntriesForEvent, importBatch: importScoutEntries },
   formEntries: {
     subscribe: (teamId, query, onData, onError) => subscribeFormEntries(teamId, query, onData, onError),
     save: saveFormEntry,
@@ -64,11 +68,10 @@ export const ftcProgramData: ProgramData = {
     adminUpdate: adminUpdateFormEntry,
     delete: deleteFormEntry,
   },
-  assignments: { subscribe: subscribeAssignments, publish: publishAssignments, undo: undoAssignments, swapSlot: swapAssignmentSlot },
+  assignments: { subscribe: subscribeAssignments, getTeam: getTeamMatchAssignments, publish: publishAssignments, undo: undoAssignments, swapSlot: swapAssignmentSlot },
   teamAssignments: { subscribeTeam: subscribeTeamAssignments, publish: publishTeamAssignments, undo: undoTeamAssignments },
   pickList: { subscribe: subscribePickList, edit: editPickList },
   members: { subscribe: subscribeTeamMembers, updateAccess: updateMemberAccess },
-  enrollment: { createTeam, requestToJoin: (joinCode, input) => requestToJoinTeam(joinCode, input) },
   joinRequests: { subscribePending: subscribePendingJoinRequests, approve: approveJoinRequest, deny: denyJoinRequest },
   attendance: { subscribeTeam: subscribeTeamAttendance, set: setEventAttendance },
   backup: { read: readFtcBackup },
@@ -76,6 +79,8 @@ export const ftcProgramData: ProgramData = {
   library: {
     subscribeEvents: subscribeLibraryEvents,
     subscribeMatches: subscribeLibraryMatches,
+    snapshotRows: ftcDocsToLibraryMatches,
+    fetchSharedMatches: fetchSharedLibraryMatches,
     createEvent: createManualEvent,
     deleteEvent: deleteManualEvent,
     updateEvent: updateManualEvent,
@@ -124,6 +129,7 @@ export const ftcProgramData: ProgramData = {
     hasCompletedAttempt,
     entriesForSession: getScoutEntriesForSession,
     subscribeTeamLiveSessions,
+    snapshotRows: ftcDocsToPracticeSessions,
   },
   live: { upsertPresence, removePresence, subscribeMatchScouts, subscribeTeamScouts: subscribeTeamLiveScouts },
   lobby: {
@@ -140,5 +146,5 @@ export const ftcProgramData: ProgramData = {
     subscribeLobbySessions,
     subscribeMyLobby,
   },
-  games: { seasons: FTC_SEASONS, defaultSeasonId: seasonIdOf(CURRENT_FTC_GAME_ID), builtinForms: FTC_BUILTIN_FORMS },
+  games: { seasons: FTC_SEASONS, defaultSeasonId: seasonIdOf(CURRENT_FTC_GAME_ID), builtinForms: FTC_BUILTIN_FORMS, plugins: listFtcGamePlugins() },
 };

@@ -56,8 +56,10 @@ export const ROLE_SOURCES: Record<RoleId, DashboardSource[]> = {
   "lead-scout": ["members", "sessions", "attendance", "assignments"],
   "lead-strategist": ["pickList", "formEntries", "teamAssignments"],
   "team-coach": ["members", "sessions", "attendance"],
+  "team-mentor": ["members", "sessions", "attendance"],
   media: [],
   "judge-awards": [],
+  guest: [],
 };
 
 /** The admin strip's flagged-practice-session count reads sessions, so admins always need them. */

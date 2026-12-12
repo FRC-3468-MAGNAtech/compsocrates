@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { AwardPicker } from "@/components/judge-book/award-picker";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import type { CardDraft } from "@/lib/judge-book/model";
 
@@ -30,6 +31,7 @@ export function CardFields({ draft, onChange, disabled }: { draft: CardDraft; on
           placeholder="https://..."
         />
       </div>
+      <AwardPicker value={draft.awards ?? []} onChange={(awards) => onChange({ ...draft, awards })} disabled={disabled} />
     </div>
   );
 }

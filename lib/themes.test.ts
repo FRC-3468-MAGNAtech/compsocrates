@@ -68,6 +68,51 @@ describe("theme registry", () => {
     }
   });
 
+  it("lists Legacy last, below Gradients and Pride (T-242), and says it brings back the old look as well as the colors (T-243)", () => {
+    expect(themeGroups.map((g) => g.label)).toEqual(["Solid", "Gradients", "Pride", "Legacy"]);
+    expect(group("Legacy").description).toMatch(/^Besides the colors, these themes bring back the old .+ look, style and design\.$/);
+    expect(themeGroups.filter((g) => g.description).map((g) => g.label)).toEqual(["Legacy"]);
+  });
+
+  it("has the legacy group: the previous app's palettes (T-006 step 2), each with a light and a dark set, in the old colors where the old app had that mode", () => {
+    const legacy = group("Legacy").themes;
+    expect(legacy.map((t) => t.name)).toEqual([
+      "Legacy Red",
+      "Legacy Atlantic",
+      "Legacy Emerald",
+      "Legacy Amber",
+      "Legacy Deep Purple",
+      "Legacy Deep Red",
+      "Legacy Indigo",
+      "Legacy Forest",
+      "Legacy Copper",
+    ]);
+    for (const t of legacy) {
+      expect(t.kind).toBe("legacy");
+      expect(t.id.startsWith("legacy-")).toBe(true);
+      expect(hasModes(t)).toBe(true);
+      expect(isFlagTheme(t.id)).toBe(false);
+    }
+    // read from the git tag `live-before-v2`: page, text and accents of a few of them, in the modes the old app had
+    const light = (id: string) => tokensFor(getTheme(id), "light");
+    const dark = (id: string) => tokensFor(getTheme(id), "dark");
+    expect(light("legacy-red").background).toBe("#f3f4f6");
+    expect(light("legacy-red").foreground).toBe("#111827");
+    expect(dark("legacy-red").background).toBe("#0f1117");
+    expect(dark("legacy-red").foreground).toBe("#e5e7eb");
+    expect(light("legacy-atlantic").background).toBe("#eff6ff");
+    expect(dark("legacy-indigo").background).toBe("#0d1326");
+    expect(dark("legacy-copper").background).toBe("#1a1310");
+    expect(light("legacy-deep-purple").background).toBe("#ddcbe9");
+    expect(dark("legacy-deep-red").background).toBe("#1f0b0f");
+    // the primary and accent colors are the old ones
+    expect(getTheme("legacy-red").accents).toEqual(["#c42221", expect.any(String), "#8b1818"]);
+    expect(getTheme("legacy-forest").accents[0]).toBe("#3ebd87");
+    // the other mode of a one-mode family still exists (it is a derived addition, not a copy of the old app)
+    expect(light("legacy-indigo").colorScheme).toBe("light");
+    expect(dark("legacy-atlantic").colorScheme).toBe("dark");
+  });
+
   it("has the gradient catalog, with a light and a dark set each", () => {
     const gradients = group("Gradients").themes;
     for (const name of ["Nebula", "Lagoon", "Ember", "Sunset", "Aurora", "Cotton Candy", "Midnight"]) {

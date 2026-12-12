@@ -26,7 +26,8 @@ import { DARK_TONE, INTENSITY_STRENGTH, LIGHT_TONE, paintGradient, toneColor, ty
 export type ColorMode = "light" | "dark";
 /** What the user picks: a mode, or "system" to follow the device. */
 export type ColorModePreference = ColorMode | "system";
-export type ThemeKind = "solid" | "gradient" | "flag";
+/** `legacy` is the previous app's own palettes (T-006 step 2): built like `solid` themes, listed in their own group. */
+export type ThemeKind = "solid" | "gradient" | "flag" | "legacy";
 
 /** Everything the app's CSS reads, resolved to concrete values for one theme in one mode. */
 export type ThemeTokens = {
@@ -51,6 +52,8 @@ export type ThemeTokens = {
   /** Where each of `pageStops` sits, 0 to 100 (percent along the diagonal, or of the radius for a radial page). Same length. */
   pagePositions: number[];
   pageShape: "linear" | "radial";
+  /** Direction of a linear page gradient, in degrees (CSS convention). Absent = 135, the diagonal every built-in theme uses. Only the custom theme maker sets it. */
+  pageAngle?: number;
   glassBg: string;
   glassBgStrong: string;
   glassBorder: string;
@@ -103,7 +106,7 @@ export function tokensFor(theme: ThemeDefinition, mode: ColorMode): ThemeTokens 
 export function pageBackground(t: ThemeTokens): string {
   if (t.pageStops.length === 1) return t.pageStops[0];
   const list = t.pageStops.map((c, i) => `${c} ${t.pagePositions[i]}%`).join(",");
-  return t.pageShape === "radial" ? `radial-gradient(ellipse at 50% 50%,${list})` : `linear-gradient(135deg,${list})`;
+  return t.pageShape === "radial" ? `radial-gradient(ellipse at 50% 50%,${list})` : `linear-gradient(${t.pageAngle ?? 135}deg,${list})`;
 }
 
 // ---------------------------------------------------------------------------
@@ -499,11 +502,11 @@ function vividPage(painted: PaintedGradient, tone: Tone): { page: PaintedGradien
   return { page: { ...painted, colors }, blobs: [colors[0], colors[colors.length - 1], colors[Math.floor(colors.length / 2)]] };
 }
 
-export function gradientTheme(spec: { id: string; name: string; tagline: string; stops: string[]; secondary?: string }): ThemeDefinition {
+export function gradientTheme(spec: { id: string; name: string; tagline: string; stops: string[]; secondary?: string; style?: GradientStyle }): ThemeDefinition {
   const first = spec.stops[0];
   const last = spec.stops[spec.stops.length - 1];
   // The middle of the gradient is computed in OKLCH, so it stays as colorful as its ends instead of going gray.
-  const painted = paintGradient(spec.stops, "smooth");
+  const painted = paintGradient(spec.stops, spec.style ?? "smooth");
   const tint = painted.colors[Math.floor(painted.colors.length / 2)];
   const secondary = spec.secondary ?? tint;
   const mk = (mode: ColorMode) => {

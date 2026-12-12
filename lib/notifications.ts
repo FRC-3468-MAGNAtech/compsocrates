@@ -21,7 +21,7 @@ export function isLikelyUnsupportedIOSBrowser(): boolean {
  * a push token, and saves it onto `users/{uid}.fcmTokens` (an array — a
  * scout may have more than one device). `NEXT_PUBLIC_FIREBASE_VAPID_KEY`
  * must be set (Firebase Console > Project Settings > Cloud Messaging >
- * Web Push certificates) — see docs/DEPLOYMENT.md. Unverified in this
+ * Web Push certificates) — see vault/DEPLOYMENT. Unverified in this
  * sandbox (no real device/browser push delivery to test against); the plumbing follows Firebase's documented web
  * setup exactly.
  */

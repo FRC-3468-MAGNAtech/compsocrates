@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:emu": "node scripts/dev-emu.mjs",
     "prebuild": "npm run check:themes",
     "build": "next build",
     "start": "next start",
@@ -14,6 +15,11 @@
     "test": "vitest run",
     "check:themes": "vite-node scripts/check-theme-contrast.ts",
     "export:firestore": "vite-node --config vitest.config.ts scripts/export-firestore.ts",
+    "changelog:seed-v2": "vite-node --config vitest.config.ts scripts/seed-changelog-draft.ts --",
+    "backfill:memberships": "vite-node --config vitest.config.ts scripts/backfill-memberships.ts",
+    "backfill:identity": "vite-node --config vitest.config.ts scripts/backfill-identity.ts",
+    "profiles:merge": "vite-node --config vitest.config.ts scripts/merge-program-profiles.ts --",
+    "entries:stamp-legacy": "vite-node --config vitest.config.ts scripts/stamp-legacy-entries.ts --",
     "test:e2e": "playwright test",
     "test:rules": "firebase emulators:exec --only firestore,auth \"vitest run --config vitest.rules.config.ts\""
   },

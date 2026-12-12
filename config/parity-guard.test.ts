@@ -3,12 +3,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Guard: FRC and FTC share ONE page and ONE set of components per feature; a program supplies data and config only (docs/PARITY_REPORT.md).
+ * Guard: FRC and FTC share ONE page and ONE set of components per feature; a program supplies data and config only (vault/PARITY_REPORT).
  *   1. A page or component never compares the program id (`program === ...`, `config.id === ...`): it asks `ProgramConfig`.
  *   2. A page or component may read `useProgramData()` (the data port) only if it is listed below with the reason. That hook is the one door through
  *      which a program can swap what is rendered, so every use is a reviewed choice. A NEW use fails this test: read a config flag, or give both
- *      programs the same UI, or add the file here with a reason and a line in docs/PARITY_RESULTS.md.
- * Manual check when this is not enough: open the same page in /frc/... and /frc -> /ftc/... side by side (docs/PARITY_RESULTS.md).
+ *      programs the same UI, or add the file here with a reason and a line in vault/PARITY_RESULTS.
+ * Manual check when this is not enough: open the same page in /frc/... and /frc -> /ftc/... side by side (vault/PARITY_RESULTS).
  */
 
 const ROOT = path.resolve(__dirname, "..");
@@ -16,9 +16,11 @@ const SCAN = ["app", "components"];
 
 /** path -> why this file reads the data port. Rendering must stay identical; only the data source may differ. */
 const PORT_READERS: Record<string, string> = {
+  "components/analytics/accuracy-compare-view.tsx": "the program's own game plugins, to rebuild an entry's document for the field-by-field comparison when the default adapter does not know its game (data, not layout)",
+  "components/analytics/match-prediction-view.tsx": "the program's own game plugins and default season, to build the prediction history and name the game (data, not layout); the columns shown follow the game's `prediction` config",
+  "components/analytics/accuracy-verification-view.tsx": "the program's own game plugins for the re-scout comparison (data, not layout); what the page shows follows ProgramConfig (`verification.leadLogs`)",
   "app/(app)/[program]/analytics/match-scout/page.tsx": "own-entry store: who may import CSV / recalculate accuracy (a permission, not a layout)",
   "app/(app)/[program]/changelog/page.tsx": "mark-seen: stamps lastSeenChangelogAt on the program's own user document through its port (the entries themselves come from the one platform feed)",
-  "app/(app)/[program]/layout.tsx": "ported programs get their enrollment gate; the frame around it is the shared ProgramSetupFrame",
   "app/(app)/[program]/practice-scouting/page.tsx": "own session store: placeholder video and the unreadable-sessions notice (accepted FTC-only)",
   "app/(app)/[program]/scout/page.tsx": "own entry store for accuracy recompute",
   "components/admin/backups-panel.tsx": "which export runs (the program's own collections, team-scoped) and the form used for CSV columns when a team has no entries; the panel is shared",
@@ -28,8 +30,6 @@ const PORT_READERS: Record<string, string> = {
   "components/practice/match-select.tsx": "a match with no video uses the timer placeholder (data, not layout)",
   "components/practice/session-screen.tsx": "built-in match form with alliance roles",
   "components/program/program-auth.tsx": "supplies the program's own profile",
-  "components/program/program-gate.tsx": "enrollment for a program with a port",
-  "components/program/team-setup.tsx": "enrollment writes through the port; the card is shared",
   "components/team/account-teams-section.tsx": "its writes (add, rename, remove, assign) and the team-name lookup go through the program's port; shown only where the program has several teams per account (ProgramConfig.multiTeam)",
   "components/team/join-requests-panel.tsx": "which source the same panel reads",
 };

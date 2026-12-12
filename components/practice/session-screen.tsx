@@ -23,6 +23,9 @@ import { useProgram } from "@/lib/program/context";
 import { useProgramData } from "@/lib/program/data";
 import { formWithRoles } from "@/lib/forms/alliance-role";
 import { practiceOutcome } from "@/lib/practice-outcome";
+import { rescoutAllianceWrites, rescoutRowsAfterFinish, type RescoutTarget } from "@/lib/analytics/rescout-flow";
+import type { Rescout } from "@/lib/analytics/rescouts";
+import { submitRescoutAlliance } from "@/lib/analytics/use-accuracy-rescouts";
 import { evaluatePracticeSessionFlags, type PendingSessionFlag } from "@/lib/practice-flags";
 import { calculateScore, type ScoreResult } from "@/lib/forms/scoring";
 import { useLockedForm } from "@/lib/forms/forms-context";
@@ -49,14 +52,18 @@ export function SessionScreen({
   onExitToMatchSelect,
   onPaused,
   onCompleted,
+  rescout,
 }: {
   session: PracticeSession;
   libraryMatch: LibraryMatch;
   usePlaceholder: boolean;
+  /** A re-scout of one robot for Accuracy Verification (T-042): finishing writes the result back onto the request and records no accuracy or flags. */
+  rescout?: RescoutTarget;
   /** Change Match, Cancel, and End Session all land here — none of them save anything. */
   onExitToMatchSelect: () => void;
   onPaused: () => void;
-  onCompleted: () => void;
+  /** `rescoutRows`: a re-scout's requests as just written (T-254), so the finish screen can show its result without reading them back. */
+  onCompleted: (rescoutRows?: Rescout[]) => void;
 }) {
   const [robotIndex, setRobotIndex] = useState(session.completedRobots.length);
   const [readyOverlay, setReadyOverlay] = useState(true);
@@ -138,6 +145,7 @@ export function SessionScreen({
 
       const alliance = session.alliance!;
       const officialAlliance = libraryMatch.alliances[alliance];
+
       // A form with scoring off has nothing to compare to the official score: accuracy is "n/a" (null), never an error (P21). An alliance with no official
       // score yet keeps the robots' total and has no accuracy (never a 0).
       const { accuracy, scoutedTotal, officialScore, penaltyPoints } = practiceOutcome({
@@ -145,6 +153,23 @@ export function SessionScreen({
         official: officialAlliance,
         scoringEnabled: form.scoringEnabled,
       });
+      // A re-scout (T-042) is the whole alliance, graded exactly like any practice session (above and below), and it also submits the alliance's re-scout requests.
+      // That write comes first and is all or nothing, so a failed write leaves the session open and the scout can finish again.
+      let rescoutRows: Rescout[] | null = null;
+      if (rescout) {
+        const writes = rescoutAllianceWrites({
+          target: rescout,
+          teams: session.robots,
+          robotScores: new Map(allianceEntries.map((e) => [e.teamNumber, e.score.total])),
+          officialScore,
+          penaltyPoints: officialScore === null ? null : penaltyPoints,
+          sessionId: session.id,
+          scoringEnabled: form.scoringEnabled,
+          now: new Date().getTime(),
+        });
+        await submitRescoutAlliance(program, rescout.id, writes.anchor, writes.others);
+        rescoutRows = rescoutRowsAfterFinish(rescout, writes);
+      }
       const priorCompletedAttempt = await hasCompletedAttemptBefore(
         session.teamId,
         session.uid,
@@ -170,7 +195,7 @@ export function SessionScreen({
         flags: flags.map((f) => ({ ...f, dismissed: false })),
         finishedAt: new Date().toISOString(),
       }, undefined, program);
-      onCompleted();
+      onCompleted(rescoutRows ?? undefined);
     } catch (err) {
       setError(describeFirestoreError("Couldn't finish the session.", err));
     } finally {

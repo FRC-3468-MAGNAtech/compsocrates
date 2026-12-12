@@ -80,8 +80,13 @@ function applyFuelOverride(estimated: number, overrideValue: unknown, missedValu
 
 export type RebuiltFuelBreakdown = { autoFuel: number; teleFuel: number; endgameFuel: number };
 
-/** CS `getRebuiltFuelBreakdown`, on a CS-shaped doc. */
-export function getRebuiltFuelBreakdown(doc: CsDoc): RebuiltFuelBreakdown {
+/**
+ * The robot's fuel in each scoring period, by the scoring rule (`applyFuelOverride`: the hand-typed count when above 0, else the
+ * stopwatch estimate minus missed fuel), without human-player fuel. Every shift is listed, counted by parity or not.
+ */
+export type RebuiltPeriodFuel = { auto: number; transition: number; shift1: number; shift2: number; shift3: number; shift4: number; endgame: number };
+
+export function getRebuiltPeriodFuel(doc: CsDoc): RebuiltPeriodFuel {
   const auto = asRecord(doc.auto);
   const teleop = asRecord(doc.teleop);
   const endgame = asRecord(doc.endgame);
@@ -92,20 +97,42 @@ export function getRebuiltFuelBreakdown(doc: CsDoc): RebuiltFuelBreakdown {
   const autoEstimated = rebuiltAutoFuelFromCycles(auto.cycleTimes, Number(auto.preloadScale || 0), Number(auto.bpsScale || 0), Number(auto.carryingScale || 0));
   const segment = (cycles: unknown, override: unknown, missed: unknown) =>
     applyFuelOverride(rebuiltFuelFromCycles(cycles, teleBps, teleCarry), override, missed);
-
-  const autoSectionFuel = applyFuelOverride(autoEstimated, auto.counterOverride, auto.counterOverrideMissedFuel);
-  const transitionFuel = segment(teleop.transitionCycles, teleop.transitionOverride, teleop.transitionMissedFuel);
   const shiftFuel = (n: 1 | 2 | 3 | 4) => segment(teleop[`shift${n}Cycles`], teleop[`shift${n}Override`], teleop[`shift${n}MissedFuel`]);
-  const endgameSectionFuel = segment(endgame.cycleTimes, endgame.counterOverride, endgame.counterOverrideMissedFuel);
+
+  return {
+    auto: applyFuelOverride(autoEstimated, auto.counterOverride, auto.counterOverrideMissedFuel),
+    transition: segment(teleop.transitionCycles, teleop.transitionOverride, teleop.transitionMissedFuel),
+    shift1: shiftFuel(1),
+    shift2: shiftFuel(2),
+    shift3: shiftFuel(3),
+    shift4: shiftFuel(4),
+    endgame: segment(endgame.cycleTimes, endgame.counterOverride, endgame.counterOverrideMissedFuel),
+  };
+}
+
+/** CS `getRebuiltFuelBreakdown`, on a CS-shaped doc. */
+export function getRebuiltFuelBreakdown(doc: CsDoc): RebuiltFuelBreakdown {
+  const auto = asRecord(doc.auto);
+  const teleop = asRecord(doc.teleop);
+  const endgame = asRecord(doc.endgame);
+  const period = getRebuiltPeriodFuel(doc);
 
   const countShiftsTwoFour = typeof teleop.shiftParityFromWonAuto === "boolean" ? teleop.shiftParityFromWonAuto : Boolean(auto.wonAuto);
 
-  const autoFuel = autoSectionFuel + Number(auto.humanPlayerFuel || 0);
+  const autoFuel = period.auto + Number(auto.humanPlayerFuel || 0);
   const teleFuel =
-    transitionFuel + (countShiftsTwoFour ? shiftFuel(2) + shiftFuel(4) : shiftFuel(1) + shiftFuel(3)) + Number(teleop.humanPlayerFuel || 0);
-  const endgameFuel = endgameSectionFuel + Number(endgame.humanPlayerFuel || 0);
+    period.transition + (countShiftsTwoFour ? period.shift2 + period.shift4 : period.shift1 + period.shift3) + Number(teleop.humanPlayerFuel || 0);
+  const endgameFuel = period.endgame + Number(endgame.humanPlayerFuel || 0);
 
   return { autoFuel, teleFuel, endgameFuel };
+}
+
+/**
+ * T-265: a doc with its per-period fuel added under `C.rescoutFuelKey`, so the re-scout comparison has one Fuel row per period and the
+ * stopwatch and the hand-typed count are two ways to record the same number (no penalty for using different ones).
+ */
+function withPeriodFuel(doc: CsDoc): CsDoc {
+  return { ...doc, [C.rescoutFuelKey]: getRebuiltPeriodFuel(doc) };
 }
 
 function climbPoints(doc: CsDoc): { auto: number; endgame: number } {
@@ -339,5 +366,5 @@ export const rebuiltPlugin: FullGamePlugin = {
   verify: (junior, lead, options) =>
     compareScoutToLead(junior, lead, options?.metrics ?? DEFAULT_VERIFICATION_METRICS, options?.threshold ?? VERIFICATION_THRESHOLD),
   predict: (team, docs, source, tier) => buildTacticalPrediction(team, docs, source, tier, (doc) => scoreDoc(doc).total),
-  compareToExemplar: (original, exemplar) => computeRescoutDiff(original, exemplar, C.rescoutFields),
+  compareToExemplar: (original, exemplar) => computeRescoutDiff(withPeriodFuel(original), withPeriodFuel(exemplar), C.rescoutFields),
 };

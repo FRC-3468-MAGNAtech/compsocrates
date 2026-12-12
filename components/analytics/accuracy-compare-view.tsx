@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutTestEntries } from "@/lib/events/app-testing";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { TriangleAlert } from "lucide-react";
@@ -12,10 +13,13 @@ import { normalizeEventKey } from "@/config/event";
 import { normalizeCsMatchId } from "@/data/cs/match-id";
 import { useAnalyticsData } from "@/lib/analytics/data-context";
 import { formatMatchIdLong } from "@/lib/analytics/cs-docs";
-import { buildMatchComparison, type TeamComparison } from "@/lib/analytics/rescout-compare";
+import { buildMatchComparison, finishedRescouts, type TeamComparison } from "@/lib/analytics/rescout-compare";
+import { CompareLink, SectionCard } from "@/components/analytics/verification-sections";
+import { useProgramConfig } from "@/lib/program/context";
 import { useAccuracyRescouts } from "@/lib/analytics/use-accuracy-rescouts";
 import { useAuth } from "@/lib/auth";
-import type { PhaseScore, RescoutField } from "@/lib/games/types";
+import { useProgramData } from "@/lib/program/data";
+import type { FullGamePlugin, PhaseScore, RescoutField } from "@/lib/games/types";
 import { EventName } from "@/components/events/event-name";
 import { cn } from "@/lib/utils";
 
@@ -37,29 +41,70 @@ export function formatFieldValue(value: unknown): string {
   return raw === "" ? "-" : titleCase(raw);
 }
 
+const NO_PLUGINS: readonly FullGamePlugin<string>[] = [];
+
 export function AccuracyCompareView() {
   const params = useSearchParams();
+  const gamePlugins = useProgramData()?.games.plugins ?? NO_PLUGINS;
   const { profile } = useAuth();
   const data = useAnalyticsData();
   const { rescouts, loaded: rescoutsLoaded, error } = useAccuracyRescouts(profile?.teamId ?? null);
 
+  const allianceSize = useProgramConfig().event.allianceSize;
   const eventKey = normalizeEventKey((params.get("eventKey") ?? "").trim());
   const matchKey = normalizeCsMatchId((params.get("matchKey") ?? "").trim());
   const alliance = (params.get("alliance") ?? "").toLowerCase() === "blue" ? "blue" : "red";
+  // T-254: a practice session's re-scout is compared with that session's entries.
+  const sessionId = (params.get("sessionId") ?? "").trim();
 
-  const comparison = useMemo(() => (eventKey && matchKey ? buildMatchComparison({ entries: data.allEntries, rescouts, eventKey, matchKey, alliance }) : null), [data.allEntries, rescouts, eventKey, matchKey, alliance]);
-  const back = (
-    <AnalyticsLink href="/analytics/accuracy-verification" className="glass-pill mt-4 inline-flex min-h-11 items-center rounded-full px-5 text-sm font-medium">
-      Back to Accuracy Verification
-    </AnalyticsLink>
+  const comparison = useMemo(
+    () => (eventKey && matchKey ? buildMatchComparison({ entries: withoutTestEntries(data.allEntries), rescouts, eventKey, matchKey, alliance, sessionId, plugins: gamePlugins }) : null),
+    [data.allEntries, rescouts, eventKey, matchKey, alliance, sessionId, gamePlugins]
   );
+  const finished = useMemo(() => finishedRescouts(rescouts, allianceSize), [rescouts, allianceSize]);
 
+  // Opened from the Analytics tabs (no match in the address): the finished re-scouts to pick from (T-254).
   if (!eventKey || !matchKey) {
+    if (error) {
+      return (
+        <GlassPanel className="flex items-start gap-3 py-4 text-sm" role="alert">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />
+          <span>Re-scouts could not be loaded, so there is nothing to compare. Try again later.</span>
+        </GlassPanel>
+      );
+    }
+    if (!rescoutsLoaded) {
+      return (
+        <div aria-busy="true" aria-label="Loading re-scouts">
+          <Shimmer className="h-40" />
+        </div>
+      );
+    }
     return (
-      <GlassPanel className="p-6">
-        <p className="text-[var(--muted-foreground)]">Missing match details for comparison.</p>
-        {back}
-      </GlassPanel>
+      <SectionCard
+        title="Re-scouted alliances"
+        description="Every alliance whose re-scout is finished, newest first. Compare shows each robot field by field: the original scout against the re-scout."
+        items={finished}
+        empty="No finished re-scouts yet. Start one from Accuracy Verification."
+      >
+        {(visible) =>
+          visible.map((g) => {
+            const first = g.rescouts[0];
+            return (
+              <div key={g.key} className="rounded-2xl border border-[var(--glass-border)] p-3">
+                <p className="flex flex-wrap items-center gap-2 font-semibold">
+                  {first?.matchLabel || formatMatchIdLong(g.matchKey)} · {g.alliance === "red" ? "Red" : "Blue"} Alliance
+                  {g.originalSessionId && <Badge variant="glass">Practice session</Badge>}
+                </p>
+                <p className="text-xs text-[var(--muted-foreground)]">
+                  <EventName eventKey={g.eventKey} name={first?.eventName} /> · Re-scouted by {first?.scoutName || "Unknown"} · Rescout Accuracy: {g.accuracy !== null ? `${g.accuracy}%` : "-"}
+                </p>
+                <CompareLink eventKey={g.eventKey} matchKey={g.matchKey} alliance={g.alliance} sessionId={g.originalSessionId} />
+              </div>
+            );
+          })
+        }
+      </SectionCard>
     );
   }
 
@@ -70,10 +115,15 @@ export function AccuracyCompareView() {
           <div>
             <h2 className="text-xl font-semibold tracking-tight">Accuracy Comparison</h2>
             <p className="text-sm text-[var(--muted-foreground)]">
-              <EventName eventKey={eventKey} /> · {formatMatchIdLong(matchKey)} · {alliance === "red" ? "Red" : "Blue"} Alliance
+              <EventName eventKey={eventKey} /> · {formatMatchIdLong(matchKey)} · {alliance === "red" ? "Red" : "Blue"} Alliance{sessionId ? " · Practice session" : ""}
             </p>
           </div>
-          {comparison && comparison.summaryPercent !== null && <Badge variant="glass" className="px-4 py-2 text-sm font-semibold">Line-by-line diff: {comparison.summaryPercent}%</Badge>}
+          <div className="flex flex-wrap items-center gap-2">
+            {comparison && comparison.summaryPercent !== null && <Badge variant="glass" className="px-4 py-2 text-sm font-semibold">Line-by-line diff: {comparison.summaryPercent}%</Badge>}
+            <AnalyticsLink href="/analytics/accuracy-compare" className="glass-pill inline-flex min-h-11 items-center rounded-full px-4 text-xs font-medium">
+              All re-scouts
+            </AnalyticsLink>
+          </div>
         </div>
       </GlassPanel>
 

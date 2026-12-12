@@ -6,8 +6,10 @@ export type RoleId =
   | "lead-scout"
   | "lead-strategist"
   | "team-coach"
+  | "team-mentor"
   | "media"
-  | "judge-awards";
+  | "judge-awards"
+  | "guest";
 
 export type Role = {
   id: RoleId;
@@ -32,8 +34,11 @@ export const ROLES: Role[] = [
     className: "bg-orange-500/15 text-orange-300 border border-orange-400/30",
   },
   { id: "team-coach", label: "Team Coach", className: "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30" },
+  { id: "team-mentor", label: "Team Mentor", className: "bg-teal-500/15 text-teal-300 border border-teal-400/30" },
   { id: "media", label: "Media", className: "bg-pink-500/15 text-pink-300 border border-pink-400/30" },
   { id: "judge-awards", label: "Judge Awards", className: "bg-lime-500/15 text-lime-300 border border-lime-400/30" },
+  // T-048: a visitor's practice-only account. It reaches Practice Scouting and the Guest Scout Accuracy page and nothing else (see ROLE_DEFAULT_OPEN_RESTRICTIONS in lib/page-access/pages.ts).
+  { id: "guest", label: "Guest Scout", className: "bg-slate-500/15 text-slate-300 border border-slate-400/30" },
 ];
 
 export const DEFAULT_ROLE_ID: RoleId = "match-scout";
@@ -44,13 +49,34 @@ export function getRole(id: string): Role {
 
 const ROLE_IDS: readonly string[] = ROLES.map((r) => r.id);
 
-/** True for one of the nine canonical role ids. */
+/**
+ * The roles that carry a Team Coach's permissions (T-049, owner decision 2026-12-05: a Team Mentor has no permission differences from a Team Coach).
+ * Every permission list that names `team-coach` (page access defaults, the Pick List and Judge Book editors, the dashboard) names the mentor beside it;
+ * firestore.rules spells the same pair out. Neither role is an admin: only the legacy `coach` VALUE counts as an admin to the rules.
+ */
+export const COACH_LEVEL_ROLE_IDS: readonly RoleId[] = ["team-coach", "team-mentor"];
+
+/**
+ * T-221 (owner decision 2026-12-07): an admin may take ONE Team Mentor's Team Coach powers away (Admin Panel > Page Access, per person; stored as
+ * `memberOverrides.<uid>.coachPowers: false`). Without them the mentor has exactly a Match Scout's powers: every Team Mentor role is read as
+ * Match Scout, the other roles stay. `coachPowers` true (the default) returns the person unchanged. firestore.rules' `myRoleList` and
+ * `ftc_myRoleList` are the twins of this.
+ */
+export function withCoachPowers<T extends { primaryRole?: RoleId; secondaryRoles?: readonly RoleId[] }>(person: T, coachPowers: boolean): T {
+  const secondary = person.secondaryRoles ?? [];
+  if (coachPowers || (person.primaryRole !== "team-mentor" && !secondary.includes("team-mentor"))) return person;
+  const swap = (r: RoleId): RoleId => (r === "team-mentor" ? "match-scout" : r);
+  const primaryRole = person.primaryRole === undefined ? undefined : swap(person.primaryRole);
+  return { ...person, primaryRole, secondaryRoles: [...new Set(secondary.map(swap))].filter((r) => r !== primaryRole) };
+}
+
+/** True for one of the eleven canonical role ids. */
 export function isRoleId(value: unknown): value is RoleId {
   return typeof value === "string" && ROLE_IDS.includes(value);
 }
 
 /**
- * CS `normalizeLegacyRole` (app/utils/roles.ts): the nine canonical ids pass through; the legacy values CS data still
+ * CS `normalizeLegacyRole` (app/utils/roles.ts): the canonical ids (nine from CS plus Team Mentor and Guest Scout) pass through; the legacy values CS data still
  * holds (`coach`, `scout`, `lead_scout`, `lead_strategist`, `pit_scout`, `judge_awards`) map to their canonical id;
  * anything else is a Match Scout.
  */

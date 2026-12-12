@@ -5,7 +5,7 @@ import { Download, Eye, EyeOff, RefreshCw, Trophy, Upload, VideoOff } from "luci
 import { AllianceCell } from "@/components/admin/library/alliance-cell";
 import { MatchScoreDialog } from "@/components/admin/library/match-score-dialog";
 import { OriginBadge, StatusBadge, statusOf } from "@/components/admin/library/manual-library-panel";
-import { ReadError, selectClass } from "@/components/admin/library/shared";
+import { ReadError } from "@/components/admin/library/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import { useAuth } from "@/lib/auth";
 import { useLibraryAdapter, useLibrarySeasons } from "@/lib/library/adapter";
+import { NO_EVENT_VALUE, eventOptions, fromEventSelectValue, selectedEventLabel, toEventSelectValue } from "@/lib/library/event-options";
 import { importMessage } from "@/lib/library/schedule";
 import { useLibraryEvents, type Actor } from "@/lib/library/store";
 import { formatTime, parseTimeInput, showScheduledTime } from "@/lib/library/time";
@@ -21,9 +22,10 @@ import { canonicalYouTubeUrl, parseYouTubeUrl } from "@/lib/library/youtube-url"
 import { importVideoCsv, useLibraryMatches, type LibraryMatch, type LibraryVideo } from "@/lib/match-library";
 import { useProgramConfig } from "@/lib/program/context";
 import { cn } from "@/lib/utils";
-import { withEventYear } from "@/lib/events/names";
 
 type Notice = { kind: "ok" | "error"; text: string };
+
+const CHOOSE_IMPORTED_LABEL = "Choose an imported event…";
 
 /**
  * Admin Panel > Match Library > Imported: pull an event from the program's events API, then review what came in (status, publish, video, and, where the
@@ -50,6 +52,7 @@ export function ImportedLibraryPanel() {
 
   const { events, error: eventsError, retry: retryEvents } = useLibraryEvents();
   const importedEvents = events.filter((e) => e.origin !== "manual" && e.seasonId === seasonId);
+  const eventChoices = eventOptions(importedEvents, viewingEventCode);
   const { matches, loaded, error: matchesError, retry: retryMatches, unreadable } = useLibraryMatches(viewingEventCode, { includeUnpublished: true });
   const missingVideoCount = matches.filter((m) => !m.video).length;
   const reviewMatches = matches.filter((m) => statusOf(m) === "review");
@@ -150,15 +153,19 @@ export function ImportedLibraryPanel() {
         importedEvents.length > 0 && (
           <div className="min-w-[220px] sm:max-w-md">
             <Label htmlFor="imported-event">Imported event</Label>
-            <select id="imported-event" className={cn(selectClass, "w-full")} value={viewingEventCode ?? ""} onChange={(e) => setViewingEventCode(e.target.value || null)}>
-              <option value="">Choose an imported event…</option>
-              {importedEvents.map((e) => (
-                <option key={e.eventCode} value={e.eventCode}>
-                  {withEventYear(e.eventName, e.eventCode)} ({e.eventCode})
-                </option>
-              ))}
-              {viewingEventCode && !importedEvents.some((e) => e.eventCode === viewingEventCode) && <option value={viewingEventCode}>{viewingEventCode}</option>}
-            </select>
+            <Select value={toEventSelectValue(viewingEventCode)} onValueChange={(v) => setViewingEventCode(fromEventSelectValue(v))}>
+              <SelectTrigger id="imported-event">
+                <SelectValue>{selectedEventLabel(eventChoices, viewingEventCode, CHOOSE_IMPORTED_LABEL)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_EVENT_VALUE}>{CHOOSE_IMPORTED_LABEL}</SelectItem>
+                {eventChoices.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         )
       )}

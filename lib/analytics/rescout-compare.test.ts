@@ -46,7 +46,7 @@ describe("compareEntries", () => {
     expect(same?.diffPercent).toBe(0);
     const off = compareEntries(original("a", "254", { autoFuel: 10 }), exemplar("b", "254", { autoFuel: 20, status: "level-3" }));
     expect(off?.diffPercent).toBeGreaterThan(0);
-    expect(off?.fields.find((f) => f.key === "auto.counterOverride")?.diff).toBe(1);
+    expect(off?.fields.find((f) => f.label === "Auto Fuel")?.diff).toBe(1);
   });
 
   it("returns null when an entry's form no game owns", () => {

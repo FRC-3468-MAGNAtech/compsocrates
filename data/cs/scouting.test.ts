@@ -237,7 +237,7 @@ describe("flags", () => {
     it("dismissing all auto flags writes dismissed + audit stamps with the team id", () => {
       const e = entryOf(zeroDoc, null, "d");
       const patch = entryFlagStatePatch({ ...e, autoFlags: e.autoFlags.map((f) => ({ ...f, dismissed: true })) }, zeroDoc, null, { now: NOW, actorUid: "u1" });
-      expect(patch).toEqual({ teamId: "MAG2403", entityType: "scoutingEntry", entityId: "d", dismissed: true, dismissedAt: NOW, dismissedBy: "u1" });
+      expect(patch).toEqual({ teamId: "MAG2403", entityType: "scoutingEntry", entityId: "d", dismissed: true, dismissedAt: NOW, dismissedBy: "u1", updatedAt: NOW });
     });
 
     it("adding an app manual flag writes the CS reason and keeps the app reason; removing clears it", () => {

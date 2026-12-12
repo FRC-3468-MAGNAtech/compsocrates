@@ -17,14 +17,17 @@ export function CreateCardsDialog({
   onOpenChange,
   onCreate,
   onCreated,
+  initial,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreate: (drafts: CardDraft[]) => Promise<WriteResult & { added?: number }>;
   onCreated: (added: number) => void;
+  /** A card to start from (an award question made into a card). Read when the dialog is created: give the dialog a new `key` to start from another. */
+  initial?: CardDraft | null;
 }) {
   const [mode, setMode] = useState<Mode>("single");
-  const [single, setSingle] = useState<CardDraft>(emptyDraft);
+  const [single, setSingle] = useState<CardDraft>(() => initial ?? emptyDraft());
   const [multi, setMulti] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +66,7 @@ export function CreateCardsDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:w-[min(92vw,560px)]">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain sm:w-[min(92vw,560px)]">
         <DialogTitle>Add Judge Book cards</DialogTitle>
         <DialogDescription>One card, many at once, or a CSV file.</DialogDescription>
         <Tabs

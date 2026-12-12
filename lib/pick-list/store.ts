@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { doc, onSnapshot, runTransaction } from "firebase/firestore";
+import { doc, onSnapshot, runTransaction } from "@/lib/firebase/metered";
 import type { CsTeamDoc } from "@/data/cs/types";
 import { csPickListMeta, csPickListToPicked, pickedToCsPickList } from "@/data/cs/pick-list";
 import { buildAuditEntry, newAuditLogRef } from "@/lib/audit-log";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
+import { readFailureReporter } from "@/lib/read-failures";
 import { applyPickOp, samePicks, sanitizePicks, type PickOp } from "@/lib/pick-list/ops";
 import { storageKey } from "@/config/brand";
 import { DEFAULT_PROGRAM, type ProgramId } from "@/config/programs/types";
@@ -104,9 +105,12 @@ export function usePickList(teamId: string | null, eventCode: string | null, act
         }
       );
     }
+    // A failed read is shown in the shell's banner (T-176), so an empty board is never a silent stand-in for "couldn't read the list".
+    const reporter = readFailureReporter("Couldn't load the pick list", `${COLLECTION}/${teamId} (pickList)`);
     const unsubscribe = onSnapshot(
       doc(db, COLLECTION, teamId),
       (snap) => {
+        reporter.ok();
         const stored = snap.exists() ? (snap.data() as CsTeamDoc).pickList : undefined;
         if (!stored) {
           setList(null);
@@ -117,7 +121,7 @@ export function usePickList(teamId: string | null, eventCode: string | null, act
         setLoaded(true);
       },
       (err) => {
-        console.error("team pickList subscription failed:", err);
+        reporter.fail(err);
         setList(null);
         setLoaded(true);
       }

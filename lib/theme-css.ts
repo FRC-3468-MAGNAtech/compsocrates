@@ -12,6 +12,8 @@ import { COLOR_MODE_STORAGE_KEY, GRADIENT_INTENSITY_STORAGE_KEY, THEME_STORAGE_K
 import { INTENSITY_STRENGTH } from "@/lib/theme-gradient";
 import { ACCOUNT_APPEARANCE_OWNER_KEY } from "@/lib/account-appearance";
 import { DEVICE_THEME_KEY_BASE } from "@/lib/theme-scope";
+import { CUSTOM_THEMES_KEY_BASE, CUSTOM_THEME_STYLE_ID } from "@/lib/custom-themes";
+import { LOGIN_PATH } from "@/lib/program/paths";
 
 /** One theme's variables, as the body of a CSS rule. */
 export function tokensToCss(t: ThemeTokens): string {
@@ -79,7 +81,8 @@ export function themeCss(): string {
  * Runs in <head> before first paint: sets data-theme and data-mode from this browser's saved choice (and the system
  * preference), so there is never a flash of the wrong theme. Mirrors lib/theme-prefs.ts. The signed-in account's
  * saved values are applied by ThemeProvider as soon as the profile loads. A "this device only" theme (lib/theme-scope.ts) of the account named by
- * the owner marker overrides the mirrors; with nobody signed in there is no marker, so it never applies.
+ * the owner marker overrides the mirrors; with nobody signed in there is no marker, so it never applies. On the login page a leftover owner marker
+ * (the session ended without a sign-out) means the mirrors are an old account's look, so the defaults paint there instead (T-061).
  */
 export function themeInitScript(): string {
   const ids = JSON.stringify(themes.map((t) => t.id));
@@ -87,19 +90,26 @@ export function themeInitScript(): string {
   return `(function(){try{
 var ids=${ids},flags=${flagIds},de=document.documentElement;
 var g=function(k){try{return localStorage.getItem(k)}catch(e){return null}};
+var ow=g(${JSON.stringify(ACCOUNT_APPEARANCE_OWNER_KEY)});
+var lo=ow&&window.location&&window.location.pathname===${JSON.stringify(LOGIN_PATH)};
+var cu=[];
+if(ow&&!lo){try{var cc=JSON.parse(g(${JSON.stringify(CUSTOM_THEMES_KEY_BASE + ":")}+ow));
+if(cc&&typeof cc.css==="string"&&cc.css&&cc.themes&&cc.themes.length){for(var i=0;i<cc.themes.length;i++)cu.push(cc.themes[i].id);
+var st=document.createElement("style");st.id=${JSON.stringify(CUSTOM_THEME_STYLE_ID)};st.textContent=cc.css;(document.head||de).appendChild(st)}}catch(e){cu=[]}}
+var ok=function(x){return ids.indexOf(x)>=0||cu.indexOf(x)>=0};
 var t=g(${JSON.stringify(THEME_STORAGE_KEY)});
-if(ids.indexOf(t)<0)t=${JSON.stringify(defaultThemeId)};
+if(!ok(t))t=${JSON.stringify(defaultThemeId)};
 var p=g(${JSON.stringify(COLOR_MODE_STORAGE_KEY)});
 if(p!=="light"&&p!=="dark"&&p!=="system")p="system";
 var gk=g(${JSON.stringify(GRADIENT_INTENSITY_STORAGE_KEY)});
-var ow=g(${JSON.stringify(ACCOUNT_APPEARANCE_OWNER_KEY)});
-if(ow){var dr=g(${JSON.stringify(DEVICE_THEME_KEY_BASE + ":")}+ow);if(dr){try{dr=JSON.parse(dr)}catch(e){dr=null}
-if(dr&&dr.scope==="device"&&dr.theme&&ids.indexOf(dr.theme.themeId)>=0){t=dr.theme.themeId;
+if(lo){t=${JSON.stringify(defaultThemeId)};p="system";gk=null}
+else if(ow){var dr=g(${JSON.stringify(DEVICE_THEME_KEY_BASE + ":")}+ow);if(dr){try{dr=JSON.parse(dr)}catch(e){dr=null}
+if(dr&&dr.scope==="device"&&dr.theme&&ok(dr.theme.themeId)){t=dr.theme.themeId;
 p=dr.theme.colorMode;if(p!=="light"&&p!=="dark"&&p!=="system")p="system";gk=dr.theme.gradientIntensity}}}
 var m=p==="system"?(window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):p;
 if(flags.indexOf(t)>=0)m="dark";
 de.setAttribute("data-theme",t);de.setAttribute("data-mode",m);
-var s=parseFloat(g(${JSON.stringify(GLASS_LAYER_STORAGE_KEY)}));
+var s=lo?NaN:parseFloat(g(${JSON.stringify(GLASS_LAYER_STORAGE_KEY)}));
 if(s>=0.3&&s<=2)de.style.setProperty("--glass-shade",String(s));
 var gm=${JSON.stringify(INTENSITY_STRENGTH)};
 if(gk&&Object.prototype.hasOwnProperty.call(gm,gk))de.style.setProperty("--gradient-strength",String(gm[gk]));

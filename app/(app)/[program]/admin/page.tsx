@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "@/lib/program/navigation";
+import { useRouter, useSearchParams } from "@/lib/program/navigation";
 import { ShieldAlert } from "lucide-react";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Badge } from "@/components/ui/badge";
@@ -25,15 +25,23 @@ import { PageAccessPanel } from "@/components/page-access/page-access-panel";
 import { SubmissionControlsPanel } from "@/components/admin/submission-controls-panel";
 import { ReviewPanelHost } from "@/components/templates/review-panel";
 import { useProgramConfig } from "@/lib/program/context";
-import { activeAdminTab, resolveAdminTabs } from "@/lib/admin/tabs";
+import { activeAdminTab, adminTabFromQuery, resolveAdminTabs } from "@/lib/admin/tabs";
 import type { AdminTabId } from "@/config/programs/types";
 import { usePendingApplicationCount } from "@/lib/applications-client";
+import { useAuth } from "@/lib/auth";
 import { SidebarPanel } from "@/components/admin/sidebar-panel";
 import { AchievementsPanel } from "@/components/admin/achievements-panel";
+import { RecapAwardsHost } from "@/components/recap/recap-awards-host";
 import { AdminsSeeProfilesSetting } from "@/components/admin/admins-see-profiles-setting";
-import { AvatarUploadsSetting } from "@/components/admin/avatar-uploads-setting";
 import { PlatformChangelogPanel } from "@/components/admin/platform-changelog-panel";
 import { PlatformCreditsPanel } from "@/components/admin/platform-credits-panel";
+import { ReadUsagePanel } from "@/components/admin/read-usage-panel";
+import { HeavyReadGate } from "@/components/admin/heavy-read-gate";
+import { VerifyAdminsPanel } from "@/components/admin/verify-admins-panel";
+import { AccountDeletionsPanel } from "@/components/admin/account-deletions-panel";
+import { AccountRequestsPanel } from "@/components/admin/account-requests-panel";
+import { useAccountDeletionEnabled } from "@/lib/deletion/client";
+import { useMembershipsEnabled } from "@/lib/memberships/client";
 
 type AdminTab = AdminTabId;
 
@@ -47,6 +55,8 @@ const TAB_LABELS: Record<AdminTab, string> = {
   sidebar: "Sidebar",
   // Session 8: rename built-in achievements, make the team's own (admins only: this whole panel is admin-only)
   achievements: "Achievements",
+  // T-204: the team's awards and recap dates (also on /judge-book/awards, where a Judge Book editor who is not an admin edits them)
+  recap: "Recap",
   // Session E: close new submissions for every form, or for one season's forms (team admins and owners)
   submissions: "Form Submissions",
   // Session E: every entry of every form, with Edit
@@ -58,6 +68,8 @@ const TAB_LABELS: Record<AdminTab, string> = {
   rescore: "Rescore",
   "audit-log": "Audit Log",
   backups: "Backups",
+  // T-025: members' account deletion requests (approve or deny) and deleting a member (verified team admins; shown only while the deletion switch is ON)
+  "account-requests": "Account requests",
   // P20: platform owners only
   applications: "Team Applications",
   templates: "Template Review",
@@ -65,6 +77,12 @@ const TAB_LABELS: Record<AdminTab, string> = {
   // Session 7: the ONE changelog and the ONE set of credits for the whole site; the same two tabs in every program
   "platform-changelog": "Changelog",
   "platform-credits": "Credits",
+  // Memberships build 2: the platform owner verifies a team's existing admins (shown only while the memberships switch is ON)
+  "verify-admins": "Verify admins",
+  // Memberships build 4: opaque ids and statuses of account deletions in progress (platform owner; shown only while the deletion switch is ON)
+  "account-deletions": "Account deletions",
+  // Read meter (platform owner only; the same tab in every program): documents read per page and collection, by day, against the free allowance
+  "read-usage": "Read usage",
   // Which environment variables the server cannot find (names only); admin-only
   "setup-check": "Setup Check",
 };
@@ -72,20 +90,27 @@ const TAB_LABELS: Record<AdminTab, string> = {
 export default function AdminPanelPage() {
   const router = useRouter();
   const { isAdmin, isPlatformOwner, can } = usePermissions();
+  // A platform owner with no team in this program (the personal shell, memberships ON) still opens the panel, with the platform tabs only.
+  const { profile } = useAuth();
+  const teamless = isPlatformOwner && !profile?.teamId;
   const { admin } = useProgramConfig();
   // The program's own tab list (config), then who is looking: a tab the program does not list is not rendered, not just hidden.
-  const tabs = resolveAdminTabs(admin, { isPlatformOwner, canManageForms: can("manageForms") });
+  const membershipsEnabled = useMembershipsEnabled();
+  const accountDeletionEnabled = useAccountDeletionEnabled();
+  const tabs = resolveAdminTabs(admin, { isPlatformOwner, canManageForms: can("manageForms"), membershipsEnabled, accountDeletionEnabled, teamless });
   const showPlatformSettings = isPlatformOwner && admin.platformSettings;
   const pendingApplications = usePendingApplicationCount(isPlatformOwner && admin.tabs.includes("applications"));
   const [teamCreationEnabled, setTeamCreationEnabledState] = useState<boolean | null>(null);
   const [togglingTeamCreation, setTogglingTeamCreation] = useState(false);
   const [teamCreationError, setTeamCreationError] = useState<string | null>(null);
-  const [wantedTab, setTab] = useState<AdminTab | null>(null);
+  const searchParams = useSearchParams();
+  // A link such as /admin?tab=verify-admins opens that tab (when this viewer is shown it).
+  const [wantedTab, setTab] = useState<AdminTab | null>(() => adminTabFromQuery(searchParams.get("tab")));
   const tab = activeAdminTab(tabs, wantedTab);
 
   useEffect(() => {
-    if (!isAdmin) router.replace("/dashboard");
-  }, [isAdmin, router]);
+    if (!isAdmin && !teamless) router.replace("/dashboard");
+  }, [isAdmin, teamless, router]);
 
   useEffect(() => {
     if (!showPlatformSettings) return;
@@ -107,7 +132,8 @@ export default function AdminPanelPage() {
     }
   };
 
-  if (!isAdmin) return null;
+  // A teamless platform owner is not a team admin but sees the platform tabs (T-033: this used to render nothing for them).
+  if (!isAdmin && !teamless) return null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -131,9 +157,9 @@ export default function AdminPanelPage() {
           <h2 className="text-base font-semibold">Platform owner settings</h2>
           <div className="flex items-center justify-between gap-4">
             <div>
-              <div className="text-sm font-medium">Allow team creation</div>
+              <div className="text-sm font-medium">Accept team applications</div>
               <div className="text-xs text-[var(--muted-foreground)]">
-                Lets the Signup / Finish Setup page offer &ldquo;Create a team&rdquo; directly. Off by default once a team exists: other teams apply instead, and you approve them under Team Applications.
+                Opens the Apply for a team form for both programs. Every new team comes from an application and you approve each one under Team Applications. Off (the default): the form says applications are closed.
               </div>
             </div>
             <Switch
@@ -144,7 +170,6 @@ export default function AdminPanelPage() {
           </div>
           {teamCreationError && <p className="text-sm text-red-400">{teamCreationError}</p>}
           <AdminsSeeProfilesSetting />
-          <AvatarUploadsSetting />
         </GlassPanel>
       )}
 
@@ -169,19 +194,40 @@ export default function AdminPanelPage() {
       {tab === "page-access" && <PageAccessPanel />}
       {tab === "sidebar" && <SidebarPanel />}
       {tab === "achievements" && <AchievementsPanel />}
+      {tab === "recap" && <RecapAwardsHost allowEdit />}
       {tab === "submissions" && <SubmissionControlsPanel />}
       {tab === "entries" && <EntriesPanel />}
-      {tab === "sessions" && <SessionsPanel />}
+      {tab === "sessions" && (
+        <HeavyReadGate tool="sessions">
+          <SessionsPanel />
+        </HeavyReadGate>
+      )}
       {tab === "match-scout-ids" && <MatchScoutIdsPanel />}
       {tab === "practice-session-ids" && <PracticeSessionIdsPanel />}
-      {tab === "rescore" && <RescorePanel />}
-      {tab === "audit-log" && <AuditLogPanel />}
-      {tab === "backups" && <BackupsPanel />}
+      {tab === "rescore" && (
+        <HeavyReadGate tool="rescore">
+          <RescorePanel />
+        </HeavyReadGate>
+      )}
+      {tab === "audit-log" && (
+        <HeavyReadGate tool="audit-log">
+          <AuditLogPanel />
+        </HeavyReadGate>
+      )}
+      {tab === "backups" && (
+        <HeavyReadGate tool="backups">
+          <BackupsPanel />
+        </HeavyReadGate>
+      )}
+      {tab === "account-requests" && <AccountRequestsPanel />}
       {tab === "applications" && isPlatformOwner && <ApplicationsPanel />}
       {tab === "templates" && isPlatformOwner && <ReviewPanelHost />}
       {tab === "recovery" && isPlatformOwner && <RecoveryPanel />}
       {tab === "platform-changelog" && isPlatformOwner && <PlatformChangelogPanel />}
       {tab === "platform-credits" && isPlatformOwner && <PlatformCreditsPanel />}
+      {tab === "verify-admins" && isPlatformOwner && <VerifyAdminsPanel />}
+      {tab === "account-deletions" && isPlatformOwner && <AccountDeletionsPanel />}
+      {tab === "read-usage" && isPlatformOwner && <ReadUsagePanel />}
       {tab === "setup-check" && <SetupCheckPanel />}
     </div>
   );

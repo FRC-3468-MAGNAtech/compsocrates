@@ -20,7 +20,7 @@ import { ROLES } from "@/lib/roles";
 
 const user = (over: Partial<AccessUser> = {}): AccessUser => ({ uid: "u1", isAdmin: false, isOwner: false, primaryRole: "match-scout", secondaryRoles: [], ...over });
 
-const OPEN = ["dashboard", "match-scout-form", "analytics", "practice-scouting", "my-scouting", "people", "achievements", "changelog", "credits", "account-settings", "match-list", "event-details", "judge-book"];
+const OPEN = ["dashboard", "match-scout-form", "analytics", "practice-scouting", "my-scouting", "people", "achievements", "recap", "changelog", "credits", "account-settings", "match-list", "event-details", "judge-book"];
 const DEFAULTS: Record<string, string[]> = {
   "lead-scout-form": ["lead-scout"],
   "pit-scout-form": ["pit-scout"],
@@ -28,12 +28,13 @@ const DEFAULTS: Record<string, string[]> = {
   "match-strategy-form": ["lead-strategist"],
   "drive-reflection-form": ["drive-team"],
   "helper-form": ["pit-scout", "pit-team"],
-  "scout-status": ["lead-scout", "team-coach"],
-  "accuracy-verification": ["team-coach"],
-  "scout-accuracy": ["lead-scout", "team-coach"],
+  "scout-status": ["lead-scout", "team-coach", "team-mentor"],
+  "accuracy-verification": ["team-coach", "team-mentor"],
+  "scout-accuracy": ["lead-scout", "team-coach", "team-mentor"],
+  "guest-scout-accuracy": ["guest", "lead-scout", "team-coach", "team-mentor"],
   assignments: ["lead-scout"],
-  "event-selection": ["lead-scout", "lead-strategist", "team-coach"],
-  "team-management": ["team-coach"],
+  "event-selection": ["lead-scout", "lead-strategist", "team-coach", "team-mentor"],
+  "team-management": ["team-coach", "team-mentor"],
 };
 
 describe("the PAGES registry", () => {
@@ -74,7 +75,8 @@ describe("canAccessPage", () => {
   });
 
   it("everyone opens the open pages", () => {
-    for (const role of ROLES) for (const id of OPEN) expect(canAccessPage(user({ primaryRole: role.id }), id, cfg), `${role.id} ${id}`).toBe(true);
+    // Except a guest (T-048), which starts with the restrictable open pages closed: see access.guest.test.ts.
+    for (const role of ROLES.filter((r) => r.id !== "guest")) for (const id of OPEN) expect(canAccessPage(user({ primaryRole: role.id }), id, cfg), `${role.id} ${id}`).toBe(true);
   });
 
   it("nobody but an admin opens the admin panel, whatever roles or grants they have", () => {
@@ -165,7 +167,7 @@ describe("editing and parsing", () => {
     expect(parsePageAccess(undefined)).toEqual(defaultPageAccessConfig());
     const parsed = parsePageAccess({ roleGrants: { "lead-scout": ["assignments", "ghost-page", "dashboard"] }, memberOverrides: { u9: { grant: ["helper-form", "nope"], deny: [] }, u8: { grant: [], deny: [] } } });
     expect(parsed.roleGrants["lead-scout"]).toEqual(["assignments"]);
-    expect(parsed.roleGrants["team-coach"]).toEqual(["scout-status", "accuracy-verification", "scout-accuracy", "event-selection", "team-management"]); // not in the doc: the defaults
+    expect(parsed.roleGrants["team-coach"]).toEqual(["scout-status", "accuracy-verification", "scout-accuracy", "guest-scout-accuracy", "event-selection", "team-management"]); // not in the doc: the defaults
     expect(parsed.memberOverrides).toEqual({ u9: { grant: ["helper-form"], deny: [] } });
   });
 
@@ -178,7 +180,7 @@ describe("editing and parsing", () => {
     const mirror = pageRolesOf(defaultPageAccessConfig());
     expect(Object.keys(mirror).sort()).toEqual(RESTRICTED_PAGES.map((p) => p.id).sort());
     expect(mirror["helper-form"]).toEqual(["pit-scout", "pit-team"]);
-    expect(mirror["team-management"]).toEqual(["team-coach"]);
+    expect(mirror["team-management"]).toEqual(["team-coach", "team-mentor"]);
     expect(pageRolesOf(setRoleGrant(defaultPageAccessConfig(), "media", "assignments", true)).assignments).toEqual(["media", "lead-scout"].sort((a, b) => ROLES.findIndex((r) => r.id === a) - ROLES.findIndex((r) => r.id === b)));
   });
 

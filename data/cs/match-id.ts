@@ -1,5 +1,5 @@
 /**
- * CS match ids <-> app (matchType, matchNumber), docs/ROUTES.md D11.
+ * CS match ids <-> app (matchType, matchNumber), vault/ROUTES D11.
  *
  * CS identifies a scouted match with a short id: `p3` (practice), `q12` (qualification), `qf2` / `sf5` (a double-elimination
  * bracket slot) and `f1` (finals game), plus a `matchType` of `practice | qualification | finals` and a `matchNumber` string.

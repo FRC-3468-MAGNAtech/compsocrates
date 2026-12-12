@@ -8,7 +8,7 @@
  *   `users` create) check the two halves against each other with getAfter, so neither can happen alone.
  * Queries are equality-only and by path under the team (no collection group, no orderBy); the list is sorted in `ftcDocsToJoinRequests` (join-request-docs.ts).
  */
-import { collection, getDoc, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch, type Unsubscribe } from "firebase/firestore";
+import { collection, getDoc, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch, type Unsubscribe } from "@/lib/firebase/metered";
 import { db } from "@/lib/firebase/client";
 import { programDoc, programPath } from "@/lib/firebase/paths";
 import { reportFirestoreError, type FirestoreFailure } from "@/lib/firestore-errors";
@@ -64,6 +64,7 @@ export async function approveJoinRequest(teamId: string, request: Pick<JoinReque
     const fieldTeamIds = stringList(team.data()?.fieldTeamIdList);
     const batch = writeBatch(db);
     batch.update(requestRef, ftcJoinDecisionFields("approved", actorUid, serverTimestamp()));
+    // stamps rosterChangedAt: not needed and not allowed: a new document (the rules' create allow-list) that changes the team's count
     batch.set(programDoc(db, PROGRAM, USERS, request.uid), ftcApprovedProfileDoc(teamId, request, fieldTeamIds, serverTimestamp()));
     await batch.commit();
   });

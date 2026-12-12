@@ -8,6 +8,9 @@ import { DIFFICULTY_CLASSNAMES, DIFFICULTY_LABELS, type Difficulty } from "@/lib
 
 const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
 
+/** The "Any difficulty" tile spans the whole three-column row of difficulties above it (one column on a phone, where they stack). */
+export const ANY_TILE_CLASS = "flex flex-col items-center gap-2 py-10 text-center sm:col-span-3";
+
 export function DifficultySelect({
   onSelect,
   onSelectAny,
@@ -37,7 +40,7 @@ export function DifficultySelect({
           </GlassPanel>
         ))}
         {onSelectAny && (
-          <GlassPanel interactive onClick={onSelectAny} data-testid="difficulty-any" className="flex flex-col items-center gap-2 py-10 text-center">
+          <GlassPanel interactive onClick={onSelectAny} data-testid="difficulty-any" className={ANY_TILE_CLASS}>
             <Badge variant="outline" className="text-sm">
               Any difficulty
             </Badge>

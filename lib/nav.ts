@@ -25,6 +25,7 @@ import {
   HandHelping,
   BookOpen,
   Award,
+  Clapperboard,
 } from "lucide-react";
 
 export type NavItem = {
@@ -36,6 +37,8 @@ export type NavItem = {
   formType?: FormType;
   icon: LucideIcon;
   matchPrefix?: boolean;
+  /** The sidebar hides this page from anyone who can open the page with this id (it is reached from that page instead). Display only: the route stays open to whoever has access. */
+  hideWhenCan?: string;
 };
 
 export const mainNav: NavItem[] = [
@@ -52,11 +55,15 @@ export const mainNav: NavItem[] = [
   { id: "helper-form", href: "/helper-form", formType: "helper", label: "Helper Form", icon: HandHelping },
   { id: "analytics", href: "/analytics", label: "Analytics", icon: BarChart3, matchPrefix: true },
   { id: "practice-scouting", href: "/practice-scouting", label: "Practice Scouting", icon: FlaskConical },
-  { id: "scout-accuracy", href: "/scout-accuracy", label: "Scout Accuracy", icon: Target },
+  // T-205: matchPrefix keeps Scout Accuracy selected on its Guest Scout Accuracy sub-page.
+  { id: "scout-accuracy", href: "/scout-accuracy", label: "Scout Accuracy", icon: Target, matchPrefix: true },
+  // T-102: reached through a link on Scout Accuracy, so it has a sidebar item only for someone who cannot open Scout Accuracy (a guest account).
+  { id: "guest-scout-accuracy", href: "/scout-accuracy/guests", label: "Guest Scout Accuracy", icon: Target, hideWhenCan: "scout-accuracy" },
   { id: "my-scouting", href: "/my-scouting", label: "My Scouting", icon: UserCircle },
   { id: "judge-book", href: "/judge-book", label: "Judge Book", icon: BookOpen, matchPrefix: true },
   { id: "people", href: "/people", label: "People", icon: Users },
   { id: "achievements", href: "/achievements", label: "Achievements", icon: Award },
+  { id: "recap", href: "/recap", label: "Recap", icon: Clapperboard, matchPrefix: true },
   { id: "team-management", href: "/team-management", label: "Team Management", icon: UsersRound },
 ];
 
@@ -83,7 +90,7 @@ export const analyticsNav: { href: string; label: string; group?: string }[] = [
   { href: "/analytics/team-breakdown", label: "Team Breakdown" },
   { href: "/analytics/pick-list", label: "Pick List" },
   { href: "/analytics/scout-status", label: "Scout Status" },
-  // CS-only analytics (docs/ROUTES.md)
+  // CS-only analytics (vault/ROUTES)
   { href: "/analytics/match-prediction", label: "Match Prediction" },
   { href: "/analytics/performance-reliability", label: "Performance & Reliability" },
   { href: "/analytics/robot-radar", label: "Robot Radar" },

@@ -1,7 +1,8 @@
 "use client";
 
 import { useAuth } from "@/lib/auth";
-import { usePageAccess } from "@/lib/page-access/store";
+import { usePlatformOwnerClaim } from "@/lib/use-platform-owner-claim";
+import { useEffectiveProfile, usePageAccess } from "@/lib/page-access/store";
 import { canEditPickList } from "@/lib/pick-list/permissions";
 import { canManageForms } from "@/lib/forms/permissions";
 
@@ -20,15 +21,19 @@ export type PermissionAction = "manageTeam" | "manageScoutData" | "manageForms" 
  * ticked for the page, an explicit grant, minus a deny): the same check as firestore.rules' `pageAccessAllowed()` for those writes.
  *
  * `editPickList` (P12) is admins plus anyone whose primary *or* secondary role
- * is Lead Strategist, Lead Scout, Team Coach, or Drive Team — see
+ * is Lead Strategist, Lead Scout, Team Coach, Team Mentor, or Drive Team — see
  * lib/pick-list/permissions.ts; firestore.rules enforces the same set.
  */
 export function usePermissions() {
   const { profile } = useAuth();
   const isAdmin = profile?.isAdmin ?? false;
   const isOwner = profile?.isOwner ?? false;
-  const isPlatformOwner = profile?.isPlatformOwner ?? false;
+  // The platform owner is the program profile's mirror OR the account's own claim (an owner with no team in a program has no profile there, yet may approve applications).
+  const claim = usePlatformOwnerClaim();
+  const isPlatformOwner = (profile?.isPlatformOwner ?? false) || claim;
   const pageAccess = usePageAccess();
+  // T-221: role-based powers follow the effective roles (a Team Mentor without Team Coach powers is a Match Scout).
+  const effective = useEffectiveProfile();
 
   function can(action: PermissionAction): boolean {
     switch (action) {
@@ -41,7 +46,7 @@ export function usePermissions() {
       case "reviewApplications":
         return isPlatformOwner;
       case "editPickList":
-        return canEditPickList(profile);
+        return canEditPickList(effective);
       case "editScoutTargets":
         return pageAccess.can("scout-status");
       case "editAssignments":

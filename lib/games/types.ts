@@ -1,5 +1,5 @@
 /**
- * Game plugin contract (docs/ROUTES.md D3). One plugin per game; `lib/games/registry.ts` maps a
+ * Game plugin contract (vault/ROUTES D3). One plugin per game; `lib/games/registry.ts` maps a
  * GameId to its plugin. Everything game-specific that is NOT declarative config (formulas, flag
  * rules, prediction) lives behind this interface so a new game is one config entry in `config/games/` (a `GameDefinition`): its plugin
  * and its form are generated from it. A hand-written plugin is only needed when the scoring has cross-field logic (`formulas`).
@@ -69,6 +69,21 @@ export type TacticalPrediction = {
   estimatedPoints: number;
   sampleSize: number;
   confidenceTier: ConfidenceTier;
+  /**
+   * Games with alliance roles: the mean points of each role's objective over the team's entries that recorded it (null: none did), by role id. Absent for a game
+   * without alliance roles. For such a game `estimatedPoints` is the robot's own points only.
+   */
+  objectives?: Readonly<Record<string, number | null>>;
+};
+
+/** What the Match Prediction page shows for a game (`GamePrediction` in config, plus the game's alliance roles). Absent on a plugin: `DEFAULT_PREDICTION_SHAPE`. */
+export type PredictionShape = {
+  startingPosition: boolean;
+  role: boolean;
+  /** Label of the success column ("Climb %"); null: the game has none. */
+  successLabel: string | null;
+  /** The game's alliance objectives, one line each per alliance. */
+  objectives: readonly { id: string; label: string }[];
 };
 
 /** One field of a rescout (exemplar) comparison (app/utils/rescoutComparison.ts). */
@@ -130,7 +145,10 @@ export interface GamePlugin<Id extends string = GameId> {
 
   /** Field-by-field diff of a scouted doc against an exemplar (CS `computeRescoutDiff`). */
   compareToExemplar?(original: CsDoc, exemplar: CsDoc): RescoutDiff;
+
+  /** What the Match Prediction page shows for this game; absent: starting position, role and "Climb %" (REBUILT's). */
+  predictionShape?: PredictionShape;
 }
 
-/** A plugin with every optional member present; what the registry hands out. */
-export type FullGamePlugin<Id extends string = GameId> = Required<GamePlugin<Id>>;
+/** A plugin with every optional member present (except `predictionShape`, whose absence means the default); what the registry hands out. */
+export type FullGamePlugin<Id extends string = GameId> = Required<Omit<GamePlugin<Id>, "predictionShape">> & Pick<GamePlugin<Id>, "predictionShape">;

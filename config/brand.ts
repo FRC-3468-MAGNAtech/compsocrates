@@ -13,7 +13,7 @@ export const BRAND = {
   /** The browser tab title and the app title when added to a home screen (CS's own). */
   title: "CompSocrates Scouting",
   /** Short headline used on the landing page. */
-  tagline: "Strategic Scouting for FRC Teams",
+  tagline: "Strategic Scouting for FIRST Robotics Teams",
   /** One-sentence description for the landing page and the web app manifest. */
   description:
     "CompSocrates is the modern scouting platform that helps FIRST Robotics Competition teams make data-driven decisions. Track performance, analyze trends, and dominate the competition.",

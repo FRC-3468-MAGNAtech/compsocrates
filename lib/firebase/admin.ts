@@ -24,7 +24,7 @@ function getServiceAccount() {
   const clientEmail = env.clientEmail;
   // Vercel's env var UI (and most dashboards) can't store a literal newline
   // in a single-line value, so the private key is pasted with escaped `\n`
-  // sequences and un-escaped here. See docs/ENVIRONMENT.md.
+  // sequences and un-escaped here. See vault/ENVIRONMENT.
   let privateKey = env.privateKey.replace(/\\n/g, "\n");
   if (!projectId || !clientEmail || !privateKey.trim()) {
     console.error("FIREBASE_ADMIN_* missing:", firebaseAdminMissingNames().join(", "));
@@ -40,7 +40,7 @@ function getServiceAccount() {
   }
   if (!privateKey.includes("BEGIN PRIVATE KEY")) {
     console.error(
-      `FIREBASE_ADMIN_PRIVATE_KEY doesn't look like a PEM key after un-escaping (length ${privateKey.length}, no "BEGIN PRIVATE KEY" marker) — check it was pasted with literal \\n sequences, not real line breaks, and without surrounding quotes. See docs/ENVIRONMENT.md.`
+      `FIREBASE_ADMIN_PRIVATE_KEY doesn't look like a PEM key after un-escaping (length ${privateKey.length}, no "BEGIN PRIVATE KEY" marker) — check it was pasted with literal \\n sequences, not real line breaks, and without surrounding quotes. See vault/ENVIRONMENT.`
     );
   }
   return { projectId, clientEmail, privateKey };

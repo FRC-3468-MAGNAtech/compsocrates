@@ -8,12 +8,14 @@
  * The members' assigned FTC team ids (`fieldTeamIds`) have no slot on `TeamMember`, so `readMemberFieldTeamIds` returns them.
  */
 import type { UserDoc } from "@/lib/auth";
-import { plainAvatar, withUpload } from "@/lib/avatar/model";
+import { plainAvatar } from "@/lib/avatar/model";
 import type { AvatarChoice } from "@/lib/profile/config";
 import { parseAvatar } from "@/lib/profile/model";
 import { isRoleId, normalizeLegacyRole, sortRolesCanonical, type RoleId } from "@/lib/roles";
 import type { TeamMember } from "@/lib/team-members";
 import { defaultThemeId, isThemeId } from "@/lib/themes";
+import { isCustomThemeId, parseCustomThemes } from "@/lib/custom-themes";
+import { isFontId } from "@/config/fonts";
 import { finiteNumber, nonEmptyString, str, stringList, toEpochMs } from "@/data/ftc/util";
 
 /** `programs/ftc/users/{uid}` as stored. Everything optional: old docs lack most of it. */
@@ -66,6 +68,7 @@ export function ftcUserToProfile(uid: string, doc: FtcUserDoc): UserDoc {
   const email = str(doc.email);
   const colorMode = colorModeOf(doc.colorMode);
   const gradientIntensity = gradientOf(doc.gradientIntensity);
+  const customThemes = parseCustomThemes(doc.customThemes);
   const glassLayerLevel = finiteNumber(doc.glassLayerLevel);
   const workspaceFormWidth = finiteNumber(doc.workspaceFormWidth);
   const workspacePhoneSplit = finiteNumber(doc.workspacePhoneSplit);
@@ -81,20 +84,22 @@ export function ftcUserToProfile(uid: string, doc: FtcUserDoc): UserDoc {
     isOwner: doc.isOwner === true,
     isPlatformOwner: doc.isPlatformOwner === true,
     ...(assignedTeamIds && assignedTeamIds.length > 0 ? { assignedTeamIds } : {}),
-    themeId: isThemeId(doc.themeId) ? doc.themeId : defaultThemeId,
+    themeId: isThemeId(doc.themeId) || isCustomThemeId(doc.themeId) ? doc.themeId : defaultThemeId,
     ...(colorMode ? { colorMode } : {}),
     ...(gradientIntensity ? { gradientIntensity } : {}),
+    ...(customThemes.length > 0 ? { customThemes } : {}),
+    ...(isFontId(doc.fontId) ? { fontId: doc.fontId } : {}),
     ...(doc.lastSeenChangelogAt !== undefined ? { lastSeenChangelogAt: doc.lastSeenChangelogAt } : {}),
     ...(glassLayerLevel !== null ? { glassLayerLevel } : {}),
     ...(workspaceFormWidth !== null ? { workspaceFormWidth } : {}),
     ...(workspacePhoneSplit !== null ? { workspacePhoneSplit } : {}),
-    ...avatarField(uid, doc),
+    ...avatarField(doc),
   };
 }
 
-/** The stored avatar choice with the account's uploaded picture attached when it has one (Session 8; the stored `avatar` field itself is unchanged). */
-function avatarField(uid: string, doc: FtcUserDoc): { avatar?: AvatarChoice } {
-  const avatar = withUpload(doc.avatar ? parseAvatar(doc.avatar) : undefined, uid, doc);
+/** The stored avatar choice (T-024: no uploaded pictures). */
+function avatarField(doc: FtcUserDoc): { avatar?: AvatarChoice } {
+  const avatar = doc.avatar ? parseAvatar(doc.avatar) : undefined;
   return avatar ? { avatar } : {};
 }
 
@@ -111,16 +116,16 @@ export function ftcUserToMember(uid: string, doc: FtcUserDoc): TeamMember {
     secondaryRoles: profile.secondaryRoles,
     isAdmin: profile.isAdmin,
     isOwner: profile.isOwner,
-    ...avatarField(uid, doc),
+    ...avatarField(doc),
     ...(joinedAtMs ? { joinedAtMs } : {}),
     ...(assignedTeamIds && assignedTeamIds.length > 0 ? { assignedTeamIds } : {}),
   };
 }
 
 /** The fields of an account's own profile the app lets a person change (their name, the look of the app, their avatar choice). */
-export type FtcProfilePatch = Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar">>;
+export type FtcProfilePatch = Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>;
 
-const PROFILE_FIELDS = ["name", "themeId", "colorMode", "gradientIntensity", "avatar"] as const satisfies readonly (keyof FtcProfilePatch)[];
+const PROFILE_FIELDS = ["name", "themeId", "colorMode", "gradientIntensity", "avatar", "customThemes", "fontId"] as const satisfies readonly (keyof FtcProfilePatch)[];
 
 /** What to write for a change to one's own profile: only those fields, none of them `undefined`. Roles, team, admin and owner flags are never part of it. */
 export function ftcProfilePatch(patch: FtcProfilePatch): Record<string, unknown> {

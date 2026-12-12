@@ -19,7 +19,7 @@ export function EditCardDialog({
 }) {
   return (
     <Dialog open={card !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>{card && <EditForm key={card.id} card={card} onClose={onClose} onSave={onSave} />}</DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain">{card && <EditForm key={card.id} card={card} onClose={onClose} onSave={onSave} />}</DialogContent>
     </Dialog>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { addDoc, collection, doc, onSnapshot, query, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, doc, onSnapshot, query, serverTimestamp, where } from "@/lib/firebase/metered";
 import { useEffect, useState } from "react";
 import { DEFAULT_PROGRAM, type ProgramId } from "@/config/programs/types";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
+import { readFailureReporter } from "@/lib/read-failures";
 import { programPath } from "@/lib/firebase/paths";
 import { useProgram } from "@/lib/program/context";
 
@@ -25,6 +26,11 @@ export type AuditAction =
   | "refresh-official-scores"
   | "export-backup"
   | "edit-member-roles"
+  // Memberships build 2: join decisions, leaving and removal
+  | "approve-join-request"
+  | "deny-join-request"
+  | "leave-team"
+  | "remove-member"
   | "approve-team-application"
   | "request-ownership-transfer"
   | "transfer-ownership"
@@ -68,7 +74,18 @@ export type AuditAction =
   | "edit-member-teams"
   // Session 8: a team admin changed the team's achievements (renamed or hid a built-in, made or edited a custom one) or removed a member's uploaded photo
   | "edit-achievements"
-  | "remove-member-photo";
+  // T-046: a team admin changed the Best Scout settings (who is eligible, the weights, the minimum sessions)
+  | "edit-showcase"
+  // T-046: a team admin recorded or cleared a season's Best Scout winner
+  // T-048: a team admin changed the outreach event windows of the Guest Scout Accuracy page
+  | "edit-outreach"
+  // T-113: a Judge Book editor changed the team's manual recap awards or recap dates
+  | "edit-recap-awards"
+  | "record-showcase-winner"
+  | "clear-showcase-winner"
+  | "remove-member-photo"
+  // Memberships build 1: an account switched its active team (server route /api/team/switch)
+  | "switch-team";
 
 export type AuditLogEntry = {
   id: string;
@@ -141,17 +158,21 @@ export function useAuditLog(teamId: string | null) {
       setLoaded(true);
       return;
     }
-    const q = query(collection(db, programPath(program, COLLECTION)), where("teamId", "==", teamId));
+    const path = programPath(program, COLLECTION);
+    const q = query(collection(db, path), where("teamId", "==", teamId));
+    // A failed read is shown in the shell's banner (T-176), so an empty log is never a silent stand-in for "couldn't read it".
+    const reporter = readFailureReporter("Couldn't load the audit log", `${path} where teamId == ours`);
     const unsubscribe = onSnapshot(
       q,
       (snap) => {
+        reporter.ok();
         const next = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as AuditLogEntry);
         next.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
         setEntries(next);
         setLoaded(true);
       },
       (err) => {
-        console.error("auditLog subscription failed:", err);
+        reporter.fail(err);
         setEntries([]);
         setLoaded(true);
       }

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { TeamMember } from "@/lib/team-members";
-import type { EventAttendance } from "@/lib/event-attendance";
 import { BADGES, computeBadges, type BadgeFacts } from "./badges";
 import { AVATAR_PRESETS, DEFAULT_AVATAR, DEFAULT_PROFILE_VISIBILITY } from "./config";
 import {
@@ -274,12 +273,9 @@ describe("badges", () => {
 
 describe("computeProfileStats", () => {
   const members = [member("me"), member("peer", { name: "Peer" })];
-  const attendance: EventAttendance[] = [
-    { id: "t_EV1", teamId: "t", eventCode: "EV1", uids: ["me"], updatedAt: null },
-    { id: "t_EV2", teamId: "t", eventCode: "EV2", uids: ["me", "peer"], updatedAt: null },
-  ];
+  const assignedEventCodes = ["EV1", "EV2"];
   const run = (o: Partial<Parameters<typeof computeProfileStats>[0]> = {}) =>
-    computeProfileStats({ uid: "me", members, sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], now: new Date(2026, 2, 3, 12), ...o });
+    computeProfileStats({ uid: "me", members, sessions: [], entries: [], libraryMatchesById: new Map(), attendance: [], assignedEventCodes: [], now: new Date(2026, 2, 3, 12), ...o });
 
   it("an empty member has empty everything", () => {
     const s = run();
@@ -344,11 +340,21 @@ describe("computeProfileStats", () => {
       entry("e", "me", { eventCode: "EV1", source: "practice" }),
       entry("f", "peer", { eventCode: "EV1" }),
     ];
-    const s = run({ entries, attendance });
+    const s = run({ entries, assignedEventCodes });
     expect(s.events).toEqual([
       { eventCode: "EV2", entries: 2 },
       { eventCode: "EV1", entries: 1 },
     ]);
+  });
+
+  it("counts an event the member is listed on in the attendance checklist, with or without an assignment there (T-226)", () => {
+    const attendance = [
+      { id: "t_EV3", teamId: "t", eventCode: "EV3", uids: ["me"], updatedAt: null },
+      { id: "t_EV1", teamId: "t", eventCode: "EV1", uids: ["me", "peer"], updatedAt: null },
+      { id: "t_EV4", teamId: "t", eventCode: "EV4", uids: ["peer"], updatedAt: null },
+    ];
+    const s = run({ attendance, assignedEventCodes: ["EV1"] });
+    expect(s.events.map((e) => e.eventCode).sort()).toEqual(["EV1", "EV3"]);
   });
 
   it("last active is the latest of sessions and entries", () => {
@@ -358,8 +364,7 @@ describe("computeProfileStats", () => {
 
   it("feeds badges: first session, 100% session, perfect alliance, event veteran", () => {
     const entries = [entry("a", "me", { accuracy: { status: "complete", value: 1, scoutedTotal: 50, penaltyPoints: 0, officialScore: 50 } })];
-    const att: EventAttendance[] = ["A", "B", "C"].map((c) => ({ id: c, teamId: "t", eventCode: c, uids: ["me"], updatedAt: null }));
-    const s = run({ sessions: [session("1", "me", { accuracy: 100 })], entries, attendance: att });
+    const s = run({ sessions: [session("1", "me", { accuracy: 100 })], entries, assignedEventCodes: ["A", "B", "C"] });
     const earned = s.badges.filter((b) => b.earned).map((b) => b.badge.id);
     expect(earned).toEqual(expect.arrayContaining(["first-session", "perfect-session", "perfect-alliance", "event-veteran"]));
   });

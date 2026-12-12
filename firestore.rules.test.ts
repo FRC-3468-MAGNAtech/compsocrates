@@ -156,6 +156,8 @@ describe("CS: users/{uid}", () => {
     await assertSucceeds(updateDoc(own, { workspaceFormWidth: 60, workspacePhoneSplit: 50 }));
     await assertSucceeds(updateDoc(own, { avatar: { type: "initials", value: "SC" } }));
     await assertSucceeds(updateDoc(own, { themeId: "compsocrates", colorMode: "dark", gradientIntensity: "vivid" }));
+    // T-006 step 3: the account's custom themes and font id (no per-field shape check on CS user docs, as for every additive field)
+    await assertSucceeds(updateDoc(own, { themeId: "custom-abcd1234", fontId: "mono", customThemes: [{ id: "custom-abcd1234", name: "Sunset", shape: "linear", angle: 90, dark: ["#ff7a18", "#af002d"], light: ["#ffb347", "#845ec2"] }] }));
   });
 });
 
@@ -388,6 +390,24 @@ describe("CS: the catch-all deny", () => {
     await assertFails(addDoc(collection(as(ADMIN), "scoutEntries"), { teamId: TEAM1, uid: ADMIN }));
     await assertFails(getDoc(doc(as(CS_OWNER), "imports", "x")));
   });
+
+  it("T-025: account deletion requests, kept former-account emails and relink requests are server only, even for the person and the owner", async () => {
+    for (const uid of [SCOUT, ADMIN, CS_OWNER]) {
+      for (const coll of ["accountDeletionRequests", "formerAccounts", "relinkRequests"]) {
+        await assertFails(getDoc(doc(as(uid), coll, uid)));
+        await assertFails(setDoc(doc(as(uid), coll, uid), { status: "pending" }));
+      }
+    }
+  });
+
+  it("T-199: recap shares are server only in both programs, even for the owner of the share", async () => {
+    for (const uid of [SCOUT, ADMIN, CS_OWNER]) {
+      for (const coll of ["recapShares", "programs/ftc/recapShares"]) {
+        await assertFails(getDoc(doc(as(uid), coll, "s1")));
+        await assertFails(setDoc(doc(as(uid), coll, "s1"), { ownerUid: uid, teamId: TEAM1, sharedWithUids: [uid] }));
+      }
+    }
+  });
 });
 
 // =====================================================================================================================
@@ -484,6 +504,56 @@ describe("teamAnnouncements/{id}", () => {
   });
 });
 
+// T-007: the FTC twin of teamAnnouncements (programs/ftc/teamAnnouncements): the same four rules over the FTC profile.
+describe("programs/ftc/teamAnnouncements/{id}", () => {
+  const FT1 = "FTEAMONE";
+  const FT2 = "FTEAMTWO";
+  const F_SCOUT = "ftc-ann-scout";
+  const F_SCOUT2 = "ftc-ann-scout2";
+  const F_ADMIN = "ftc-ann-admin";
+  const F_OTHER_ADMIN = "ftc-ann-other-admin";
+  const F_NO_TEAM = "ftc-ann-noteam";
+  const COL = "programs/ftc/teamAnnouncements";
+  const ftcUser = (teamId: string | null, isAdmin = false) => ({ email: "f@example.com", teamId, primaryRole: isAdmin ? "team-coach" : "match-scout", secondaryRoles: [], isAdmin });
+  const post = (over: Record<string, unknown> = {}) => ({ teamId: FT1, authorId: F_SCOUT, authorName: "Scout", body: "Meet at 9", type: "info", createdAt: Date.now(), ...over });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      for (const [uid, u] of [[F_SCOUT, ftcUser(FT1)], [F_SCOUT2, ftcUser(FT1)], [F_ADMIN, ftcUser(FT1, true)], [F_OTHER_ADMIN, ftcUser(FT2, true)], [F_NO_TEAM, ftcUser(null)]] as const) {
+        await setDoc(doc(db, "programs/ftc/users", uid), u);
+      }
+      await setDoc(doc(db, COL, "n1"), post());
+    });
+  });
+
+  it("is read by the team only", async () => {
+    await assertSucceeds(getDocs(query(collection(as(F_SCOUT2), COL), where("teamId", "==", FT1))));
+    await assertSucceeds(getDoc(doc(as(F_SCOUT2), COL, "n1")));
+    await assertFails(getDoc(doc(as(F_OTHER_ADMIN), COL, "n1")));
+    await assertFails(getDoc(doc(as(NO_TEAM), COL, "n1")));
+    await assertFails(getDoc(doc(anon(), COL, "n1")));
+  });
+
+  it("is posted by a teammate as themselves, in their own team", async () => {
+    await assertSucceeds(addDoc(collection(as(F_SCOUT2), COL), post({ authorId: F_SCOUT2 })));
+    await assertFails(addDoc(collection(as(F_SCOUT2), COL), post({ authorId: F_SCOUT })));
+    await assertFails(addDoc(collection(as(F_SCOUT2), COL), post({ teamId: FT2, authorId: F_SCOUT2 })));
+    await assertFails(addDoc(collection(as(F_NO_TEAM), COL), post({ authorId: F_NO_TEAM })));
+  });
+
+  it("is deleted by a team admin only, and never edited", async () => {
+    await assertFails(deleteDoc(doc(as(F_SCOUT), COL, "n1")));
+    await assertFails(deleteDoc(doc(as(F_OTHER_ADMIN), COL, "n1")));
+    await assertFails(updateDoc(doc(as(F_ADMIN), COL, "n1"), { body: "edited" }));
+    await assertSucceeds(deleteDoc(doc(as(F_ADMIN), COL, "n1")));
+  });
+
+  it("is closed to an FRC account whose team code matches, and the root collection is not reached from here", async () => {
+    await assertFails(getDoc(doc(as(SCOUT), COL, "n1")));
+    await assertFails(addDoc(collection(as(SCOUT), COL), post({ teamId: TEAM1, authorId: SCOUT })));
+  });
+});
+
 describe("subInRequests/{id} (D7)", () => {
   const open = (over: Record<string, unknown> = {}) => ({
     teamId: TEAM1,
@@ -552,6 +622,146 @@ describe("subInRequests/{id} (D7)", () => {
     await assertFails(deleteDoc(doc(as(OTHER_ADMIN), "subInRequests", "s1")));
     await assertSucceeds(deleteDoc(doc(as(ADMIN), "subInRequests", "s1")));
     await assertSucceeds(deleteDoc(doc(as(COACH), "subInRequests", "claimed")));
+  });
+});
+
+// T-007: the FTC twin of subInRequests (programs/ftc/subInRequests): the same rules over the FTC profile.
+describe("programs/ftc/subInRequests/{id}", () => {
+  const FT1 = "FTEAMONE";
+  const FT2 = "FTEAMTWO";
+  const F_SCOUT = "ftc-sub-scout";
+  const F_SCOUT2 = "ftc-sub-scout2";
+  const F_ADMIN = "ftc-sub-admin";
+  const F_OTHER = "ftc-sub-other";
+  const F_OTHER_ADMIN = "ftc-sub-other-admin";
+  const COL = "programs/ftc/subInRequests";
+  const ftcUser = (teamId: string | null, isAdmin = false) => ({ email: "f@example.com", teamId, primaryRole: isAdmin ? "team-coach" : "match-scout", secondaryRoles: [], isAdmin });
+  const open = (over: Record<string, unknown> = {}) => ({
+    teamId: FT1,
+    eventKey: "2026ftcx",
+    matchKey: "Q12",
+    matchLabel: "Qualification 12",
+    teamNumber: 7000,
+    requestedById: F_SCOUT,
+    requestedByName: "Scout",
+    requestedAt: Date.now(),
+    status: "open",
+    claimedById: null,
+    claimedByName: null,
+    claimedAt: null,
+    expiresAt: Date.now() + 6 * 3600_000,
+    ...over,
+  });
+  const claim = (uid: string) => ({ status: "claimed", claimedById: uid, claimedByName: "Taker", claimedAt: Date.now() });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      for (const [uid, u] of [[F_SCOUT, ftcUser(FT1)], [F_SCOUT2, ftcUser(FT1)], [F_ADMIN, ftcUser(FT1, true)], [F_OTHER, ftcUser(FT2)], [F_OTHER_ADMIN, ftcUser(FT2, true)]] as const) {
+        await setDoc(doc(db, "programs/ftc/users", uid), u);
+      }
+      await setDoc(doc(db, COL, "s1"), open());
+      await setDoc(doc(db, COL, "claimed"), open({ ...claim(F_SCOUT2) }));
+    });
+  });
+
+  it("is created by a member for themselves, open, in their team", async () => {
+    await assertSucceeds(addDoc(collection(as(F_SCOUT2), COL), open({ requestedById: F_SCOUT2 })));
+    await assertFails(addDoc(collection(as(F_SCOUT2), COL), open({ requestedById: F_SCOUT })));
+    await assertFails(addDoc(collection(as(F_SCOUT2), COL), open({ requestedById: F_SCOUT2, status: "claimed" })));
+    await assertFails(addDoc(collection(as(F_OTHER), COL), open({ requestedById: F_OTHER })));
+    await assertFails(addDoc(collection(anon(), COL), open()));
+  });
+
+  it("is read by the team through the team query, not by another team", async () => {
+    await assertSucceeds(getDocs(query(collection(as(F_SCOUT2), COL), where("teamId", "==", FT1))));
+    await assertFails(getDocs(query(collection(as(F_OTHER), COL), where("teamId", "==", FT1))));
+    await assertFails(getDoc(doc(as(F_OTHER), COL, "s1")));
+  });
+
+  it("lets another teammate claim an open request, changing only the claim fields", async () => {
+    await assertSucceeds(updateDoc(doc(as(F_SCOUT2), COL, "s1"), claim(F_SCOUT2)));
+  });
+
+  it("refuses a claim by the requester, in someone else's name, that edits other fields, by another team, or of a claimed request", async () => {
+    await assertFails(updateDoc(doc(as(F_SCOUT), COL, "s1"), claim(F_SCOUT)));
+    await assertFails(updateDoc(doc(as(F_SCOUT2), COL, "s1"), claim(F_ADMIN)));
+    await assertFails(updateDoc(doc(as(F_SCOUT2), COL, "s1"), { ...claim(F_SCOUT2), teamNumber: 971 }));
+    await assertFails(updateDoc(doc(as(F_SCOUT2), COL, "s1"), { ...claim(F_SCOUT2), requestedById: F_SCOUT2 }));
+    await assertFails(updateDoc(doc(as(F_OTHER), COL, "s1"), claim(F_OTHER)));
+    await assertFails(updateDoc(doc(as(F_ADMIN), COL, "claimed"), claim(F_ADMIN)));
+  });
+
+  it("lets the requester cancel their own open request (status only), nobody else", async () => {
+    await assertFails(updateDoc(doc(as(F_SCOUT2), COL, "s1"), { status: "cancelled" }));
+    await assertFails(updateDoc(doc(as(F_SCOUT), COL, "s1"), { status: "cancelled", teamNumber: 1 }));
+    await assertSucceeds(updateDoc(doc(as(F_SCOUT), COL, "s1"), { status: "cancelled" }));
+    await assertFails(updateDoc(doc(as(F_SCOUT2), COL, "claimed"), { status: "cancelled" })); // a claimed one is final
+  });
+
+  it("is deleted by a team admin of that team only", async () => {
+    await assertFails(deleteDoc(doc(as(F_SCOUT), COL, "s1")));
+    await assertFails(deleteDoc(doc(as(F_OTHER_ADMIN), COL, "s1")));
+    await assertSucceeds(deleteDoc(doc(as(F_ADMIN), COL, "s1")));
+  });
+
+  it("is closed to an FRC account whose team code matches, and the root collection is not reached from here", async () => {
+    await assertFails(getDoc(doc(as(SCOUT), COL, "s1")));
+    await assertFails(addDoc(collection(as(SCOUT), COL), open({ teamId: TEAM1, requestedById: SCOUT })));
+  });
+});
+
+// T-125: the FTC twin of accuracyRescouts (programs/ftc/accuracyRescouts): the same team-scoped reads and writes over the FTC profile, with a team admin allowed a real delete.
+describe("programs/ftc/accuracyRescouts/{id}", () => {
+  const FT1 = "FTEAMONE";
+  const FT2 = "FTEAMTWO";
+  const F_SCOUT = "ftc-rs-scout";
+  const F_ADMIN = "ftc-rs-admin";
+  const F_OTHER = "ftc-rs-other";
+  const COL = "programs/ftc/accuracyRescouts";
+  const ftcUser = (teamId: string | null, isAdmin = false) => ({ email: "f@example.com", teamId, primaryRole: isAdmin ? "team-coach" : "match-scout", secondaryRoles: [], isAdmin });
+  const request = (over: Record<string, unknown> = {}) => ({ teamId: FT1, eventKey: "2026-USTXAUS1", matchKey: "q5", alliance: "red", teamNumber: 7000, scoutId: F_SCOUT, status: "pending", ...over });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      for (const [uid, u] of [[F_SCOUT, ftcUser(FT1)], [F_ADMIN, ftcUser(FT1, true)], [F_OTHER, ftcUser(FT2, true)]] as const) {
+        await setDoc(doc(db, "programs/ftc/users", uid), u);
+      }
+      await setDoc(doc(db, COL, "r1"), request());
+      await setDoc(doc(db, COL, "r2"), request({ teamId: FT2, scoutId: F_OTHER }));
+    });
+  });
+
+  it("is read only inside the team (the team-filtered query works, another team's does not)", async () => {
+    await assertSucceeds(getDoc(doc(as(F_SCOUT), COL, "r1")));
+    await assertSucceeds(getDocs(query(collection(as(F_SCOUT), COL), where("teamId", "==", FT1))));
+    await assertFails(getDoc(doc(as(F_SCOUT), COL, "r2")));
+    await assertFails(getDocs(query(collection(as(F_SCOUT), COL), where("teamId", "==", FT2))));
+    await assertFails(getDoc(doc(anon(), COL, "r1")));
+  });
+
+  it("is created by a member with their own team id only", async () => {
+    await assertSucceeds(addDoc(collection(as(F_SCOUT), COL), request()));
+    await assertFails(addDoc(collection(as(F_SCOUT), COL), request({ teamId: FT2 })));
+    await assertFails(addDoc(collection(anon(), COL), request()));
+  });
+
+  it("is updated by a teammate (submit, derived accuracy, soft delete) but never moved to another team", async () => {
+    await assertSucceeds(updateDoc(doc(as(F_SCOUT), COL, "r1"), { status: "submitted", accuracy: 96 }));
+    await assertSucceeds(updateDoc(doc(as(F_SCOUT), COL, "r1"), { status: "deleted", deletedAt: Date.now() }));
+    await assertFails(updateDoc(doc(as(F_SCOUT), COL, "r1"), { teamId: FT2 }));
+    await assertFails(updateDoc(doc(as(F_SCOUT), COL, "r2"), { accuracy: 90 }));
+    await assertFails(updateDoc(doc(as(F_SCOUT), COL, "r2"), { teamId: FT1 })); // no taking over another team's request (the root collection allows it, CS-OPEN)
+  });
+
+  it("is deleted for real by a team admin of that team only", async () => {
+    await assertFails(deleteDoc(doc(as(F_SCOUT), COL, "r1")));
+    await assertFails(deleteDoc(doc(as(F_OTHER), COL, "r1")));
+    await assertSucceeds(deleteDoc(doc(as(F_ADMIN), COL, "r1")));
+  });
+
+  it("is closed to an FRC account whose team code matches, and the root collection is not reached from here", async () => {
+    await assertFails(getDoc(doc(as(SCOUT), COL, "r1")));
+    await assertFails(addDoc(collection(as(SCOUT), COL), request({ teamId: TEAM1 })));
   });
 });
 
@@ -788,6 +998,88 @@ describe("profiles/{uid}", () => {
     batch.set(doc(db, "profiles", SCOUT), profile());
     batch.update(doc(db, "users", SCOUT), { avatar: { type: "initials", value: "SC" } });
     await assertSucceeds(batch.commit());
+  });
+});
+
+// T-050: ONE profile per person for both programs, at the root. A teammate in either program reads it; an FTC admin of a shared FTC team may clear it.
+describe("profiles/{uid}: one profile for both programs (T-050)", () => {
+  const FT1 = "FTEAMONE";
+  const FT2 = "FTEAMTWO";
+  const FTC_ONLY = "t050-ftc-only"; // FTC team FT1 only
+  const FTC_MATE = "t050-ftc-mate"; // FTC team FT1 only
+  const FTC_ADMIN = "t050-ftc-admin"; // FTC team FT1 admin
+  const FTC_OWNER = "t050-ftc-owner"; // FTC team FT1 owner
+  const FTC_OTHER = "t050-ftc-other"; // FTC team FT2
+  const BOTH = "t050-both"; // FRC TEAM1 and FTC FT1
+  const ftcUser = (teamId: string, over: Record<string, unknown> = {}) => ({ email: "f@example.com", teamId, primaryRole: "match-scout", secondaryRoles: [], isAdmin: false, isOwner: false, ...over }); // isOwner: every real FTC user doc has it (the create rule requires it)
+  const profile = (over: Record<string, unknown> = {}) => ({
+    teamId: FT1,
+    displayName: "Person",
+    bio: "hi",
+    pronouns: "they/them",
+    avatar: { type: "initials", value: "PE" },
+    visibility: "public",
+    updatedAt: serverTimestamp(),
+    ...over,
+  });
+  const seeded = (over: Record<string, unknown> = {}) => ({ ...profile(over), updatedAt: new Date() });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, "programs/ftc/teams", FT1), { name: "FTC One", number: 1, ownerUid: FTC_OWNER });
+      await setDoc(doc(db, "programs/ftc/teams", FT2), { name: "FTC Two", number: 2 });
+      await setDoc(doc(db, "programs/ftc/users", FTC_ONLY), ftcUser(FT1));
+      await setDoc(doc(db, "programs/ftc/users", FTC_MATE), ftcUser(FT1));
+      await setDoc(doc(db, "programs/ftc/users", FTC_ADMIN), ftcUser(FT1, { isAdmin: true }));
+      await setDoc(doc(db, "programs/ftc/users", FTC_OWNER), ftcUser(FT1, { isAdmin: true, isOwner: true }));
+      await setDoc(doc(db, "programs/ftc/users", FTC_OTHER), ftcUser(FT2));
+      await setDoc(doc(db, "users", BOTH), user({ teamId: TEAM1 }));
+      await setDoc(doc(db, "programs/ftc/users", BOTH), ftcUser(FT1));
+      await setDoc(doc(db, "profiles", BOTH), seeded({ teamId: TEAM1 }));
+      await setDoc(doc(db, "profiles", FTC_OWNER), seeded({ bio: "owner" }));
+    });
+  });
+
+  it("an FTC-only member creates and updates their profile at the root with their FTC team", async () => {
+    await assertSucceeds(setDoc(doc(as(FTC_ONLY), "profiles", FTC_ONLY), profile()));
+    await assertSucceeds(setDoc(doc(as(FTC_ONLY), "profiles", FTC_ONLY), profile({ bio: "changed" })));
+    await assertFails(setDoc(doc(as(FTC_ONLY), "profiles", FTC_ONLY), profile({ teamId: FT2 }))); // not their team
+  });
+
+  it("a person on teams in both programs may save it from either program", async () => {
+    await assertSucceeds(setDoc(doc(as(BOTH), "profiles", BOTH), profile({ teamId: FT1 })));
+    await assertSucceeds(setDoc(doc(as(BOTH), "profiles", BOTH), profile({ teamId: TEAM1 })));
+  });
+
+  it("is readable by a teammate in EITHER program, never by another team", async () => {
+    await assertSucceeds(getDoc(doc(as(SCOUT), "profiles", BOTH))); // FRC teammate
+    await assertSucceeds(getDoc(doc(as(FTC_MATE), "profiles", BOTH))); // FTC teammate, though the profile was saved under the FRC team
+    await assertFails(getDoc(doc(as(FTC_OTHER), "profiles", BOTH)));
+    await assertFails(getDoc(doc(as(OTHER_SCOUT), "profiles", BOTH)));
+    await assertSucceeds(getDoc(doc(as(FTC_MATE), "profiles", FTC_ONLY))); // no profile yet: not an error for an FTC teammate
+    await assertFails(getDoc(doc(as(FTC_OTHER), "profiles", FTC_ONLY)));
+  });
+
+  it("a private profile: an FTC admin of the shared team reads it, an FTC member does not", async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, "profiles", BOTH), seeded({ teamId: TEAM1, visibility: "private" }));
+    });
+    await assertSucceeds(getDoc(doc(as(FTC_ADMIN), "profiles", BOTH)));
+    await assertFails(getDoc(doc(as(FTC_MATE), "profiles", BOTH)));
+  });
+
+  it("an FTC admin of a shared team may only clear the bio and pronouns, never of the FTC team owner", async () => {
+    await assertSucceeds(updateDoc(doc(as(FTC_ADMIN), "profiles", BOTH), { bio: "", pronouns: "", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as(FTC_ADMIN), "profiles", BOTH), { displayName: "x", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as(FTC_MATE), "profiles", BOTH), { bio: "", pronouns: "", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as(FTC_ADMIN), "profiles", FTC_OWNER), { bio: "", pronouns: "", updatedAt: serverTimestamp() }));
+  });
+
+  it("T-236: the FTC email is server-written only: a member changes their name, never their email, and an admin never changes a member's email", async () => {
+    await assertSucceeds(updateDoc(doc(as(FTC_ONLY), "programs/ftc/users", FTC_ONLY), { name: "New Name" }));
+    await assertFails(updateDoc(doc(as(FTC_ONLY), "programs/ftc/users", FTC_ONLY), { email: "someone-else@example.com" }));
+    await assertFails(updateDoc(doc(as(FTC_ADMIN), "programs/ftc/users", FTC_MATE), { email: "x@example.com" }));
+    await assertSucceeds(updateDoc(doc(as(FTC_ADMIN), "programs/ftc/users", FTC_MATE), { primaryRole: "pit-scout" }));
   });
 });
 
@@ -1451,5 +1743,282 @@ describe("program isolation", () => {
       await assertSucceeds(getDoc(doc(as(FRC_ONLY), "lobbies/LOBBY1/players", FRC_ONLY)));
       await assertSucceeds(getDoc(doc(as(FRC_ONLY), "liveMatches/M1/scouts", FRC_ONLY)));
     });
+  });
+});
+
+// =====================================================================================================================
+// 6. Memberships (build 1, additive): memberships/{teamId}_{uid}. No client write; reads by own uid, active teammates, a VERIFIED active admin (past roster), the platform owner.
+// =====================================================================================================================
+describe("memberships/{teamId}_{uid} (additive, server-written)", () => {
+  const PAST1 = "past-member-1"; // left team 1 (no user document needed: nobody reads it as a user)
+  const PAST2 = "past-member-2"; // left team 2
+  const POINTER_ONLY = "pointer-only-1"; // a CS-style user doc with a pointer and NO membership (live CS compatibility)
+  const m = (teamId: string, uid: string, over: Record<string, unknown> = {}) => ({
+    uid,
+    teamId,
+    role: "match-scout",
+    roles: null,
+    secondaryRoles: [],
+    isAdmin: false,
+    isOwner: false,
+    fieldTeamIds: null,
+    name: uid,
+    status: "active",
+    origin: "pointer",
+    joinedAt: 1,
+    leftAt: null,
+    endedBy: null,
+    updatedAt: 1,
+    ...over,
+  });
+  const ids = (snap: { docs: { id: string }[] }) => snap.docs.map((d) => d.id).sort();
+  const col = (db: Db) => collection(db, "memberships");
+  const active = (db: Db, team: string) => getDocs(query(col(db), where("teamId", "==", team), where("status", "==", "active")));
+  const past = (db: Db, team: string) => getDocs(query(col(db), where("teamId", "==", team), where("status", "==", "past")));
+  const mine = (db: Db, uid: string) => getDocs(query(col(db), where("uid", "==", uid)));
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, "users", POINTER_ONLY), user({ displayName: "Pointer Only", teamId: TEAM1 }));
+      const put = (x: ReturnType<typeof m>) => setDoc(doc(db, "memberships", `${x.teamId}_${x.uid}`), x);
+      await put(m(TEAM1, SCOUT));
+      await put(m(TEAM1, SCOUT2, { role: "lead-scout" }));
+      await put(m(TEAM1, ADMIN, { isAdmin: true, origin: "verified" })); // a verified admin of team 1
+      await put(m(TEAM1, ADMIN2, { isAdmin: true, origin: "pointer" })); // an admin by pointer only
+      await put(m(TEAM1, PAST1, { status: "past", leftAt: 5, endedBy: "self" }));
+      await put(m(TEAM2, OTHER_SCOUT));
+      await put(m(TEAM2, OTHER_ADMIN, { isAdmin: true, origin: "verified" }));
+      await put(m(TEAM2, PAST2, { status: "past", leftAt: 6, endedBy: "admin" }));
+      await put(m(TEAM2, SCOUT, { status: "past", leftAt: 7, endedBy: "self" })); // scout-1 once belonged to team 2 and left
+    });
+  });
+
+  describe("no client write at all", () => {
+    it("a user cannot create a membership: their own, a team they are not on, or anyone's", async () => {
+      await assertFails(setDoc(doc(as(SCOUT), "memberships", `${TEAM1}_${SCOUT2}x`), m(TEAM1, SCOUT)));
+      await assertFails(setDoc(doc(as(SCOUT), "memberships", `${TEAM2}_${SCOUT}z`), m(TEAM2, SCOUT)));
+      await assertFails(setDoc(doc(as(NO_TEAM), "memberships", `${TEAM1}_${NO_TEAM}`), m(TEAM1, NO_TEAM))); // cannot add themselves to a team
+      await assertFails(setDoc(doc(as(NO_DOC), "memberships", `${TEAM1}_${NO_DOC}`), m(TEAM1, NO_DOC, { isAdmin: true, origin: "verified" })));
+      await assertFails(addDoc(col(as(SCOUT)), m(TEAM1, SCOUT)));
+    });
+    it("a user cannot change a role, the admin flag, the origin or the status through a membership, or delete one", async () => {
+      const own = doc(as(SCOUT), "memberships", `${TEAM1}_${SCOUT}`);
+      await assertFails(updateDoc(own, { role: "lead-scout" }));
+      await assertFails(updateDoc(own, { isAdmin: true }));
+      await assertFails(updateDoc(own, { origin: "verified" }));
+      await assertFails(updateDoc(doc(as(SCOUT), "memberships", `${TEAM2}_${SCOUT}`), { status: "active" })); // cannot rejoin by themselves
+      await assertFails(deleteDoc(own));
+    });
+    it("not even a team admin, a verified admin or the platform owner can write", async () => {
+      await assertFails(updateDoc(doc(as(ADMIN), "memberships", `${TEAM1}_${SCOUT}`), { role: "lead-scout" }));
+      await assertFails(setDoc(doc(as(ADMIN), "memberships", `${TEAM1}_new-member`), m(TEAM1, "new-member")));
+      await assertFails(deleteDoc(doc(as(ADMIN), "memberships", `${TEAM1}_${SCOUT}`)));
+      await assertFails(updateDoc(doc(as(CS_OWNER), "memberships", `${TEAM1}_${SCOUT}`), { role: "x" }));
+      await assertFails(updateDoc(doc(as(NO_DOC, { platformOwner: true }), "memberships", `${TEAM1}_${SCOUT}`), { role: "x" }));
+    });
+  });
+
+  describe("reads", () => {
+    it("a member reads their own memberships (the `uid ==` query), active and past", async () => {
+      expect(ids(await assertSucceeds(mine(as(SCOUT), SCOUT)))).toEqual([`${TEAM1}_${SCOUT}`, `${TEAM2}_${SCOUT}`]);
+      await assertSucceeds(getDoc(doc(as(SCOUT), "memberships", `${TEAM2}_${SCOUT}`))); // their own past one too
+    });
+    it("a person with no user document at all can still read their own memberships (and none of anyone else's)", async () => {
+      expect(ids(await assertSucceeds(mine(as(NO_DOC), NO_DOC)))).toEqual([]);
+      await assertFails(mine(as(NO_DOC), SCOUT));
+    });
+    it("no one can query somebody else's memberships by uid", async () => {
+      await assertFails(mine(as(SCOUT), SCOUT2));
+      await assertFails(mine(as(ADMIN), SCOUT));
+    });
+    it("a teammate reads the ACTIVE roster of their own team (`teamId ==` + `status == active`) and not another team's", async () => {
+      expect(ids(await assertSucceeds(active(as(SCOUT), TEAM1)))).toEqual([`${TEAM1}_${ADMIN}`, `${TEAM1}_${ADMIN2}`, `${TEAM1}_${SCOUT}`, `${TEAM1}_${SCOUT2}`]);
+      await assertFails(active(as(SCOUT), TEAM2));
+      await assertFails(active(as(OTHER_SCOUT), TEAM1));
+      await assertFails(getDoc(doc(as(SCOUT), "memberships", `${TEAM2}_${OTHER_SCOUT}`)));
+      await assertSucceeds(getDoc(doc(as(SCOUT), "memberships", `${TEAM1}_${SCOUT2}`)));
+    });
+    it("a person with no team, or no user document, reads no team's roster", async () => {
+      await assertFails(active(as(NO_TEAM), TEAM1));
+      await assertFails(active(as(NO_DOC), TEAM1));
+      await assertFails(past(as(NO_TEAM), TEAM1));
+    });
+    it("the roster query that omits the status filter is refused (the app never runs it)", async () => {
+      await assertFails(getDocs(query(col(as(SCOUT)), where("teamId", "==", TEAM1))));
+    });
+    it("signed out cannot read anything", async () => {
+      await assertFails(active(anon(), TEAM1));
+      await assertFails(getDoc(doc(anon(), "memberships", `${TEAM1}_${SCOUT}`)));
+      await assertFails(getDocs(col(anon())));
+    });
+    it("the platform owner reads active and past rosters of any team", async () => {
+      const owner = as(NO_DOC, { platformOwner: true });
+      expect(ids(await assertSucceeds(past(owner, TEAM1)))).toEqual([`${TEAM1}_${PAST1}`]);
+      expect(ids(await assertSucceeds(past(owner, TEAM2)))).toEqual([`${TEAM2}_${PAST2}`, `${TEAM2}_${SCOUT}`]);
+      expect(ids(await assertSucceeds(active(owner, TEAM2)))).toEqual([`${TEAM2}_${OTHER_ADMIN}`, `${TEAM2}_${OTHER_SCOUT}`]);
+      await assertSucceeds(active(as(CS_OWNER), TEAM1));
+    });
+  });
+
+  describe("the past roster (`teamId ==` + `status == past`)", () => {
+    it("a non-admin member cannot read it", async () => {
+      await assertFails(past(as(SCOUT), TEAM1));
+      await assertFails(past(as(SCOUT2), TEAM1));
+    });
+    it("an admin whose membership is only pointer-origin cannot read it (a pointer-origin membership grants nothing the pointer did not)", async () => {
+      await assertFails(past(as(ADMIN2), TEAM1)); // isTeamAdmin on the user document AND isAdmin on a pointer-origin membership
+    });
+    it("a verified ACTIVE admin of the team can read it", async () => {
+      expect(ids(await assertSucceeds(past(as(ADMIN), TEAM1)))).toEqual([`${TEAM1}_${PAST1}`]);
+      expect(ids(await assertSucceeds(past(as(OTHER_ADMIN), TEAM2)))).toEqual([`${TEAM2}_${PAST2}`, `${TEAM2}_${SCOUT}`]);
+    });
+    it("an admin of team A cannot read team B's past members", async () => {
+      await assertFails(past(as(ADMIN), TEAM2));
+      await assertFails(past(as(OTHER_ADMIN), TEAM1));
+    });
+    it("a user who never belonged to the team cannot read its past roster, nor can a past member of it (scout-1 left team 2)", async () => {
+      await assertFails(past(as(NO_TEAM), TEAM2));
+      await assertFails(past(as(SCOUT), TEAM2));
+    });
+    it("the verified admin test uses the reader's own membership, never the pointer: no membership, or an ended or non-admin one, opens nothing", async () => {
+      await seed(async (db) => {
+        await setDoc(doc(db, "users", "pointer-admin-1"), user({ displayName: "Pointer Admin", isTeamAdmin: true })); // an admin by user document only
+        await setDoc(doc(db, "memberships", `${TEAM1}_${SCOUT2}`), m(TEAM1, SCOUT2, { isAdmin: true, origin: "verified", status: "past", leftAt: 8 })); // a verified admin who LEFT
+        await setDoc(doc(db, "memberships", `${TEAM1}_${COACH}`), m(TEAM1, COACH, { isAdmin: false, origin: "verified" })); // a verified member, not an admin
+      });
+      await assertFails(past(as("pointer-admin-1"), TEAM1));
+      await assertFails(past(as(SCOUT2), TEAM1));
+      await assertFails(past(as(COACH), TEAM1));
+    });
+    it("a membership whose stored uid is not the reader's cannot prove admin (the rule compares fields, not the id)", async () => {
+      await seed(async (db) => {
+        await setDoc(doc(db, "memberships", `${TEAM1}_${SCOUT}`), m(TEAM1, ADMIN, { isAdmin: true, origin: "verified" })); // id says scout-1, fields say admin-1
+      });
+      await assertFails(past(as(SCOUT), TEAM1));
+    });
+  });
+
+  describe("a forged pointer or admin flag on the user document grants nothing new through memberships", () => {
+    it("scout-2 (CS-OPEN: may write their own user document) sets teamId to team 2 and isTeamAdmin: the past roster stays closed", async () => {
+      // KNOWN, unchanged by this build: the root user document is self-writable (docs/SECURITY-NOTES.md).
+      await assertSucceeds(updateDoc(doc(as(SCOUT2), "users", SCOUT2), { teamId: TEAM2, isTeamAdmin: true }));
+      await assertFails(past(as(SCOUT2), TEAM2)); // no verified admin membership in team 2
+      await assertFails(past(as(SCOUT2), TEAM1)); // and the pointer left team 1
+      await assertFails(mine(as(SCOUT2), SCOUT)); // still only their own uid
+      // The active roster of team 2 is readable by pointer, exactly like `users where teamId == TEAM2` already is: nothing new.
+      await assertSucceeds(getDocs(query(collection(as(SCOUT2), "users"), where("teamId", "==", TEAM2))));
+      await assertSucceeds(active(as(SCOUT2), TEAM2));
+    });
+    it("a membership with an admin flag cannot be forged from a client, and a server-made pointer-origin admin still opens nothing", async () => {
+      await assertFails(setDoc(doc(as(NO_TEAM), "memberships", `${TEAM2}_${NO_TEAM}`), m(TEAM2, NO_TEAM, { isAdmin: true, origin: "verified" })));
+      await assertFails(past(as(ADMIN2), TEAM1));
+    });
+  });
+
+  describe("a pointer-only account (no membership) behaves exactly as before under every existing rule (live CS compatibility)", () => {
+    it("still reads its own user document, its team document and its teammates, and nothing of another team", async () => {
+      const db = as(POINTER_ONLY);
+      await assertSucceeds(getDoc(doc(db, "users", POINTER_ONLY)));
+      await assertSucceeds(getDoc(doc(db, "teams", TEAM1)));
+      await assertSucceeds(getDocs(query(collection(db, "users"), where("teamId", "==", TEAM1))));
+      await assertFails(getDoc(doc(db, "teams", TEAM2)));
+      await assertFails(getDocs(query(collection(db, "users"), where("teamId", "==", TEAM2))));
+    });
+    it("still writes its own user document (CS-OPEN, unchanged) and nothing of another account's", async () => {
+      const db = as(POINTER_ONLY);
+      await assertSucceeds(updateDoc(doc(db, "users", POINTER_ONLY), { bio: "hello" }));
+      await assertFails(updateDoc(doc(db, "users", SCOUT), { bio: "hello" }));
+    });
+    it("has no memberships of its own, and the new collection does not change what it may read elsewhere", async () => {
+      expect(ids(await assertSucceeds(mine(as(POINTER_ONLY), POINTER_ONLY)))).toEqual([]);
+      await assertFails(past(as(POINTER_ONLY), TEAM1));
+    });
+  });
+});
+
+// =====================================================================================================================
+// 7. Memberships build 2: a person whose membership ENDED (leave or removal) and whose pointer the server cleared to "".
+// =====================================================================================================================
+describe("a removed member (membership past, pointer cleared) loses the old team's data (additive; existing rules unchanged)", () => {
+  const GONE = "gone-member-1";
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, "users", GONE), user({ displayName: "Gone", teamId: "", role: "match-scout", isTeamAdmin: false }));
+      await setDoc(doc(db, "memberships", `${TEAM1}_${GONE}`), {
+        uid: GONE, teamId: TEAM1, role: "match-scout", roles: null, secondaryRoles: [], isAdmin: false, isOwner: false, fieldTeamIds: null, name: "Gone",
+        status: "past", origin: "verified", joinedAt: 1, leftAt: 9, endedBy: "admin", updatedAt: 9,
+      });
+      await setDoc(doc(db, "teams", TEAM1, "settings", "pageAccess"), { pageRoles: {} });
+    });
+  });
+
+  it("cannot read the team document, its settings, its roster or its active memberships", async () => {
+    const db = as(GONE);
+    await assertFails(getDoc(doc(db, "teams", TEAM1)));
+    await assertFails(getDoc(doc(db, "teams", TEAM1, "settings", "pageAccess")));
+    await assertFails(getDocs(query(collection(db, "users"), where("teamId", "==", TEAM1))));
+    await assertFails(getDocs(query(collection(db, "memberships"), where("teamId", "==", TEAM1), where("status", "==", "active"))));
+  });
+
+  it("cannot read the past roster of the old team, even though they appear on it", async () => {
+    await assertFails(getDocs(query(collection(as(GONE), "memberships"), where("teamId", "==", TEAM1), where("status", "==", "past"))));
+  });
+
+  it("still reads their own (past) membership, and writes no membership", async () => {
+    const mine = await assertSucceeds(getDocs(query(collection(as(GONE), "memberships"), where("uid", "==", GONE))));
+    expect(mine.docs.map((d) => d.id)).toEqual([`${TEAM1}_${GONE}`]);
+    await assertFails(updateDoc(doc(as(GONE), "memberships", `${TEAM1}_${GONE}`), { status: "active" }));
+  });
+
+  it("the old team's members and admins are unaffected", async () => {
+    await assertSucceeds(getDoc(doc(as(SCOUT), "teams", TEAM1)));
+    await assertSucceeds(getDoc(doc(as(ADMIN), "teams", TEAM1)));
+  });
+});
+
+// =====================================================================================================================
+// T-221: a Team Mentor whose Team Coach powers an admin turned off counts as a Match Scout (both programs).
+describe("T-221: per-person Team Coach powers", () => {
+  const MENTOR = "t221-mentor"; // FRC TEAM1, primary role Team Mentor
+  const FT1 = "FTEAMONE";
+  const FTC_MENTOR = "t221-ftc-mentor"; // FTC FT1, primary role Team Mentor
+  const PICK_ID = `${TEAM1}_2026arli`;
+  const list = (uid: string) => ({ teamId: TEAM1, eventCode: "2026arli", picked: [254], updatedBy: uid, updatedByName: "Mentor" });
+  const targets = (uid: string, teamId: string, eventCode: string) => ({ teamId, eventCode, ranges: {}, maxOverrides: {}, individual: {}, extraScouts: [], updatedBy: uid, updatedAt: serverTimestamp() });
+  const off = (uid: string) => ({ [uid]: { grant: [], deny: [], coachPowers: false } });
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, "users", MENTOR), user({ role: "team-mentor" }));
+      await setDoc(doc(db, "programs/ftc/users", FTC_MENTOR), { email: "f@example.com", teamId: FT1, primaryRole: "team-mentor", secondaryRoles: [], isAdmin: false });
+      await setDoc(doc(db, "programs/ftc/teams", FT1), { name: "FTC One", number: 1 });
+    });
+  });
+
+  it("FRC: with powers on (the default) the mentor edits the Pick List; off, they cannot", async () => {
+    await seedPageAccess();
+    await assertSucceeds(setDoc(doc(as(MENTOR), "pickLists", PICK_ID), list(MENTOR)));
+    await seedPageAccess({ memberOverrides: off(MENTOR) });
+    await assertFails(setDoc(doc(as(MENTOR), "pickLists", PICK_ID), list(MENTOR)));
+  });
+
+  it("FRC: off, the mentor loses the Scout Accuracy writes a Match Scout lacks; another member's override does not touch them", async () => {
+    await seedPageAccess({ memberOverrides: off(SCOUT) });
+    await assertSucceeds(setDoc(doc(as(MENTOR), "scoutingFlagStates", "scoutingEntry:m1"), { teamId: TEAM1, entityType: "scoutingEntry", entityId: "m1", dismissed: true }));
+    await seedPageAccess({ memberOverrides: off(MENTOR) });
+    await assertFails(setDoc(doc(as(MENTOR), "scoutingFlagStates", "scoutingEntry:m2"), { teamId: TEAM1, entityType: "scoutingEntry", entityId: "m2", dismissed: true }));
+  });
+
+  it("FTC: off, the mentor can no longer write Scout Status targets", async () => {
+    const id = `${FT1}_2025-USCALAB`;
+    await seed(async (db) => {
+      await setDoc(doc(db, "programs/ftc/teams", FT1, "settings", "pageAccess"), { roleGrants: {}, pageRoles: {}, memberOverrides: {}, updatedBy: FTC_MENTOR, updatedAt: new Date() });
+    });
+    await assertSucceeds(setDoc(doc(as(FTC_MENTOR), "programs/ftc/scoutTargets", id), targets(FTC_MENTOR, FT1, "2025-USCALAB")));
+    await seed(async (db) => {
+      await setDoc(doc(db, "programs/ftc/teams", FT1, "settings", "pageAccess"), { roleGrants: {}, pageRoles: {}, memberOverrides: off(FTC_MENTOR), updatedBy: FTC_MENTOR, updatedAt: new Date() });
+    });
+    await assertFails(setDoc(doc(as(FTC_MENTOR), "programs/ftc/scoutTargets", id), targets(FTC_MENTOR, FT1, "2025-USCALAB"))); // the same document: an update needs the same access
   });
 });

@@ -36,11 +36,12 @@ export const PAGES: PageDef[] = [
   { id: "my-scouting", title: "My Scouting", routes: ["/my-scouting"], access: "open", defaultRoles: [] },
   { id: "people", title: "People", routes: ["/people", "/profile"], access: "open", defaultRoles: [] },
   { id: "achievements", title: "Achievements", routes: ["/achievements"], access: "open", defaultRoles: [] },
+  { id: "recap", title: "Recap", routes: ["/recap"], access: "open", defaultRoles: [] },
   { id: "changelog", title: "Changelog", routes: ["/changelog"], access: "open", defaultRoles: [] },
   { id: "credits", title: "Credits", routes: ["/credits"], access: "open", defaultRoles: [] },
   { id: "account-settings", title: "Account Settings", routes: ["/account"], access: "open", defaultRoles: [] },
   { id: "match-list", title: "Match List", routes: ["/match-list"], access: "open", defaultRoles: [] },
-  // CS-only pages (docs/ROUTES.md). CS gated both with sign-in only. `/events/[eventKey]` is plural so it is not caught by the
+  // CS-only pages (vault/ROUTES). CS gated both with sign-in only. `/events/[eventKey]` is plural so it is not caught by the
   // restricted `/event` (Active Events) page above.
   { id: "event-details", title: "Event Details", routes: ["/events"], access: "open", defaultRoles: [] },
   { id: "judge-book", title: "Judge Book", routes: ["/judge-book"], access: "open", defaultRoles: [] },
@@ -52,13 +53,15 @@ export const PAGES: PageDef[] = [
   { id: "match-strategy-form", formType: "match-strategy", title: "Match Strategy Form", routes: ["/match-strategy-form"], access: "restricted", defaultRoles: ["lead-strategist"] },
   { id: "drive-reflection-form", formType: "drive-reflection", title: "Drive Reflection Form", routes: ["/drive-reflection-form"], access: "restricted", defaultRoles: ["drive-team"] },
   { id: "helper-form", formType: "helper", title: "Helper Form", routes: ["/helper-form"], access: "restricted", defaultRoles: ["pit-scout", "pit-team"] },
-  { id: "scout-status", title: "Scout Status", routes: ["/analytics/scout-status"], access: "restricted", defaultRoles: ["lead-scout", "team-coach"] },
+  { id: "scout-status", title: "Scout Status", routes: ["/analytics/scout-status"], access: "restricted", defaultRoles: ["lead-scout", "team-coach", "team-mentor"] },
   // CS gated both of these to team-coach (`canAccessForm("accuracy-verification")`); the longer routes win over the open `/analytics`.
-  { id: "accuracy-verification", title: "Accuracy Verification", routes: ["/analytics/accuracy-verification", "/analytics/accuracy-compare"], access: "restricted", defaultRoles: ["team-coach"] },
-  { id: "scout-accuracy", title: "Scout Accuracy", routes: ["/scout-accuracy"], access: "restricted", defaultRoles: ["lead-scout", "team-coach"] },
+  { id: "accuracy-verification", title: "Accuracy Verification", routes: ["/analytics/accuracy-verification", "/analytics/accuracy-compare"], access: "restricted", defaultRoles: ["team-coach", "team-mentor"] },
+  { id: "scout-accuracy", title: "Scout Accuracy", routes: ["/scout-accuracy"], access: "restricted", defaultRoles: ["lead-scout", "team-coach", "team-mentor"] },
+  // T-048: the guests' own leaderboard. A longer route than Scout Accuracy's, so it is its own page: a guest opens this one and not the team's accuracy page.
+  { id: "guest-scout-accuracy", title: "Guest Scout Accuracy", routes: ["/scout-accuracy/guests"], access: "restricted", defaultRoles: ["guest", "lead-scout", "team-coach", "team-mentor"] },
   { id: "assignments", title: "Assignments", routes: ["/assignments"], access: "restricted", defaultRoles: ["lead-scout"] },
-  { id: "event-selection", title: "Event Selection", routes: ["/event"], access: "restricted", defaultRoles: ["lead-scout", "lead-strategist", "team-coach"] },
-  { id: "team-management", title: "Team Management", routes: ["/team-management"], access: "restricted", defaultRoles: ["team-coach"] },
+  { id: "event-selection", title: "Event Selection", routes: ["/event"], access: "restricted", defaultRoles: ["lead-scout", "lead-strategist", "team-coach", "team-mentor"] },
+  { id: "team-management", title: "Team Management", routes: ["/team-management"], access: "restricted", defaultRoles: ["team-coach", "team-mentor"] },
 
   // --- admin only (not grantable) ----------------------------------------------------------------------------
   // The whole Admin Panel: Forms, Page Access and the other tabs.
@@ -69,7 +72,7 @@ export const RESTRICTED_PAGES: PageDef[] = PAGES.filter((p) => p.access === "res
 
 /**
  * Session 6: open pages that can NEVER be closed to a role, with the one-line reason the Page Access screen shows. The Dashboard is every account's landing
- * page; the others are the personal pages an account with no team needs (docs/MEMBERSHIP_PLAN.md section 3), so they are not part of a team's page access.
+ * page; the others are the personal pages an account with no team needs (vault/MEMBERSHIP_PLAN section 3), so they are not part of a team's page access.
  */
 export const ALWAYS_ON_PAGES: Readonly<Record<string, string>> = {
   dashboard: "Everyone's landing page, so it can't be closed.",
@@ -83,6 +86,13 @@ export const isAlwaysOnPage = (id: string): boolean => id in ALWAYS_ON_PAGES;
 /** Open pages an admin may close to a role (stored as `openRestrictions`). */
 export const RESTRICTABLE_OPEN_PAGES: PageDef[] = PAGES.filter((p) => p.access === "open" && !isAlwaysOnPage(p.id));
 const RESTRICTABLE_IDS = new Set(RESTRICTABLE_OPEN_PAGES.map((p) => p.id));
+
+/**
+ * T-048: open pages that are CLOSED to a role until an admin opens them, the reverse of the usual "open to everyone" rule. A guest account is for practice scouting only:
+ * every restrictable open page starts closed to it (Dashboard, Practice Scouting, Changelog, Credits and Account Settings stay open: they are always-on). Read only where
+ * the stored page-access document has no entry for the role; once an admin edits it, what is stored wins (an empty stored list means "all open").
+ */
+export const ROLE_DEFAULT_OPEN_RESTRICTIONS: Readonly<Partial<Record<RoleId, readonly string[]>>> = { guest: RESTRICTABLE_OPEN_PAGES.map((p) => p.id) };
 export const isRestrictableOpenPage = (id: string): boolean => RESTRICTABLE_IDS.has(id);
 
 /** Role ids that can never be restricted, whatever is stored (admins and owners are flags today; this keeps it true if either ever becomes a role id). */

@@ -8,8 +8,8 @@
  */
 import type { GameField, GameFieldPoints, PointTableGameDefinition } from "@/config/games/definition";
 import { DEFAULT_VERIFICATION_METRICS, VERIFICATION_THRESHOLD } from "@/config/games/shared";
-import { buildTacticalPrediction, compareScoutToLead, computeRescoutDiff, finiteNum, normalizeGameName, num, readPath } from "@/lib/games/common";
-import type { CsDoc, FullGamePlugin, GameId, GameValues, PhaseScore, ScoutingFlag } from "@/lib/games/types";
+import { buildTacticalPrediction, compareScoutToLead, computeRescoutDiff, conservativeEstimateOf, finiteNum, normalizeGameName, num, readPath, sourceMatches } from "@/lib/games/common";
+import type { ConfidenceTier, CsDoc, FullGamePlugin, GameId, GameValues, PhaseScore, PredictionShape, PredictionSource, ScoutingFlag, TacticalPrediction } from "@/lib/games/types";
 
 /** The value of a field on a CS doc: the first of its paths (`path`, then `mirrors`) that holds a value, as CS's `auto.mobility ?? mobility` does. */
 export function readField(doc: CsDoc, field: Pick<GameField, "path" | "mirrors">): unknown {
@@ -136,6 +136,50 @@ export function createPointTablePlugin<Id extends string = GameId>(def: PointTab
 
   const valuesToDoc = (values: GameValues): CsDoc | null => (def.submittable ? buildDoc(values) : null);
 
+  // T-007: a game that names `prediction` is predicted from what it records. A robot's estimate is its own points (the scored fields no alliance role owns);
+  // each alliance role's objective is the mean points over the entries that recorded it, so an entry that never recorded it counts as unknown, not as zero.
+  const roles = def.allianceRoles ?? [];
+  const roleKeys = new Set(roles.flatMap((r) => r.fieldKeys));
+  const robotFields = scored.filter((f) => !roleKeys.has(f.key) && ["auto", "teleop", "endgame"].includes(phaseOf.get(f.section) ?? ""));
+  const robotPoints = (doc: CsDoc): number => robotFields.reduce((sum, f) => sum + pointsFor(f.points, readField(doc, f)), 0);
+  const fieldsOf = (keys: readonly string[]) => def.fields.filter((f) => keys.includes(f.key));
+  const recorded = (doc: CsDoc, fields: readonly GameField[]): boolean => fields.some((f) => readField(doc, f) !== undefined && readField(doc, f) !== null);
+  const successFields = def.prediction?.success ? fieldsOf(def.prediction.success.fieldKeys) : [];
+
+  function predictFromRecords(team: string, docs: readonly CsDoc[], source: PredictionSource, tier: ConfidenceTier): TacticalPrediction {
+    const safeTeam = String(team || "").trim();
+    const rows = docs.filter((doc) => String(doc.teamNumber || "").trim() === safeTeam && sourceMatches(doc, source));
+    // A yes/no field that was never stored is off, so every row counts toward the share (unlike an alliance objective, which a scout may not have recorded at all).
+    const successRows = successFields.length > 0 ? rows : [];
+    const successes = successRows.filter((doc) => successFields.some((f) => Boolean(readField(doc, f)))).length;
+    const objectives: Record<string, number | null> = {};
+    for (const role of roles) {
+      const fields = fieldsOf(role.fieldKeys);
+      const own = rows.filter((doc) => recorded(doc, fields));
+      objectives[role.id] = own.length ? own.reduce((sum, doc) => sum + fields.reduce((s, f) => s + pointsFor(f.points, readField(doc, f)), 0), 0) / own.length : null;
+    }
+    return {
+      teamNumber: safeTeam,
+      startingPosition: "",
+      // Not meaningful for a game with `role: false` (the page hides the column): the lowest of the three.
+      role: "Defense",
+      climbProbability: successRows.length ? Math.round((successes / successRows.length) * 100) : 0,
+      estimatedPoints: conservativeEstimateOf(rows.map(robotPoints).filter((score) => Number.isFinite(score)), tier),
+      sampleSize: rows.length,
+      confidenceTier: tier,
+      ...(roles.length > 0 ? { objectives } : {}),
+    };
+  }
+
+  const predictionShape: PredictionShape | undefined = def.prediction
+    ? {
+        startingPosition: def.prediction.startingPosition,
+        role: def.prediction.role,
+        successLabel: def.prediction.success?.label ?? null,
+        objectives: roles.map((r) => ({ id: r.id, label: r.label })),
+      }
+    : undefined;
+
   return {
     id: def.id,
     label: def.label,
@@ -153,8 +197,10 @@ export function createPointTablePlugin<Id extends string = GameId>(def: PointTab
     scoreValues: (values) => scoreDoc(buildDoc(values)),
     defaultValues: () => ({ ...Object.fromEntries(def.fields.map((f) => [f.key, defaultFor(f.kind)])), incidents: [] }),
     flags,
-    verify: (junior, lead, options) => compareScoutToLead(junior, lead, options?.metrics ?? DEFAULT_VERIFICATION_METRICS, options?.threshold ?? VERIFICATION_THRESHOLD),
-    predict: (team, docs, source, tier) => buildTacticalPrediction(team, docs, source, tier, (doc) => scoreDoc(doc).total),
+    verify: (junior, lead, options) =>
+      compareScoutToLead(junior, lead, options?.metrics ?? def.verification?.metrics ?? DEFAULT_VERIFICATION_METRICS, options?.threshold ?? def.verification?.threshold ?? VERIFICATION_THRESHOLD),
+    predict: def.prediction ? predictFromRecords : (team, docs, source, tier) => buildTacticalPrediction(team, docs, source, tier, (doc) => scoreDoc(doc).total),
     compareToExemplar: (original, exemplar) => computeRescoutDiff(original, exemplar, def.rescoutFields),
+    ...(predictionShape ? { predictionShape } : {}),
   };
 }

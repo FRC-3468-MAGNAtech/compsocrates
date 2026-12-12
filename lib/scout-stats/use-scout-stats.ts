@@ -2,6 +2,9 @@
 
 import { useMemo } from "react";
 import { useProgramConfig } from "@/lib/program/context";
+import { flagFailedRescouts, withFailedPracticeSessions } from "@/lib/analytics/rescout-checks";
+import type { Rescout } from "@/lib/analytics/rescouts";
+import { currentFlagStates } from "@/lib/flag-states";
 import { useProgramData } from "@/lib/program/data";
 import type { FirestoreFailure } from "@/lib/firestore-errors";
 import { useTeamEventAttendance } from "@/lib/event-attendance";
@@ -14,6 +17,7 @@ import { eventLabel } from "@/lib/events/names";
 import type { EventInfo } from "@/lib/events/types";
 import { useEventNames } from "@/lib/events/use-event-names";
 import { computeScoutStats } from "./engine";
+import { splitGuests } from "./guests";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory, ScoutStatsResult } from "./types";
 
 /** Every realtime source Scout Accuracy / My Scouting need, wired together — kept separate from the pure `computeScoutStats` so that function stays unit-testable with plain fixtures. */
@@ -35,12 +39,33 @@ export function collectSourceErrors(errors: { members: FirestoreFailure | null; 
   return (Object.keys(titles) as SourceError["source"][]).flatMap((source) => (errors[source] ? [{ source, title: titles[source], failure: errors[source]! }] : []));
 }
 
-export function useScoutStatsSources(teamId: string | null) {
+/**
+ * Which accounts' data a reader gets (T-048): `include` everyone (profiles, achievements and My Scouting read the person's own data, whoever they are), `exclude` guest accounts (the
+ * team-wide numbers: Scout Accuracy), or `only` guest accounts (the Guest Scout Accuracy page). A guest is an account whose primary role is `guest`; nothing is stored on a row.
+ */
+export type GuestScope = "include" | "exclude" | "only";
+
+const NO_RESCOUTS: readonly Rescout[] = [];
+
+export function useScoutStatsSources(teamId: string | null, guests: GuestScope = "include", rescouts: readonly Rescout[] = NO_RESCOUTS) {
+  const allianceSize = useProgramConfig().event.allianceSize;
   // Practice sessions and the match library are the default program's collections: a program without them connected asks for neither (a null team reads nothing).
   const { practice, library } = useProgramConfig().connection.features;
-  const { members, loaded: membersLoaded, error: membersError } = useTeamMembers(teamId);
-  const { sessions, loaded: sessionsLoaded, error: sessionsError } = useTeamPracticeSessions(practice ? teamId : null);
-  const { entries, loaded: entriesLoaded, error: entriesError } = useTeamScoutEntries(teamId);
+  const { members: allMembers, loaded: membersLoaded, error: membersError } = useTeamMembers(teamId);
+  const { sessions: allSessions, loaded: sessionsLoaded, error: sessionsError } = useTeamPracticeSessions(practice ? teamId : null);
+  const { entries: allEntries, loaded: entriesLoaded, error: entriesError } = useTeamScoutEntries(teamId);
+  // `include` hands the very same arrays through (nothing is copied), so a reader that does not care about guests sees no change.
+  const split = useMemo(() => (guests === "include" ? null : splitGuests(allMembers, allSessions, allEntries)), [guests, allMembers, allSessions, allEntries]);
+  const picked = split ? (guests === "only" ? split.guests : split.team) : { members: allMembers, sessions: allSessions, entries: allEntries };
+  const { members } = picked;
+  // T-201: the team's re-scouts (read by the page) flag the live entries of a failed alliance, so that alliance leaves its scouts' real-event accuracy, as in Analytics.
+  // The entries list is re-emitted when a flag state changes, so a dismissal is picked up here.
+  const entries = useMemo(
+    () => flagFailedRescouts(picked.entries, rescouts, allianceSize, (id) => (teamId ? currentFlagStates(teamId).get(id)?.dismissed === true : false)),
+    [picked.entries, rescouts, allianceSize, teamId]
+  );
+  // T-198: a practice session whose re-scout check failed leaves the scout's practice accuracy (derived from the flags above).
+  const sessions = useMemo(() => withFailedPracticeSessions(picked.sessions, entries), [picked.sessions, entries]);
   const { matches, loaded: matchesLoaded, error: libraryError } = useAllLibraryMatches(library);
   const { attendance, loaded: attendanceLoaded, error: attendanceError } = useTeamEventAttendance(teamId);
 
@@ -93,6 +118,10 @@ export type UseScoutStatsOptions = {
   seasonId?: string | null;
   /** The admin sees the "unassigned" row (data that belongs to no member). */
   includeUnassigned?: boolean;
+  /** Guest accounts are left out of the team's numbers unless asked for (T-048). */
+  guests?: GuestScope;
+  /** T-201: the team's re-scouts; a failed alliance leaves its scouts' real-event accuracy. Absent: none. */
+  rescouts?: readonly Rescout[];
 };
 
 /** A program's entry-to-game rule: the season whose built-in form the entry was scouted with (null when the form is not one of the program's). */
@@ -101,12 +130,12 @@ export function seasonOfEntryFor(seasons: readonly { id: string; formId: string 
 }
 
 /** Combines `useScoutStatsSources` with `computeScoutStats`, memoized on every input that actually changes the result. */
-export function useScoutStats({ teamId, category, roleFilter, eventFilter, rankingBasis, realEventScope, seasonId = null, includeUnassigned = false }: UseScoutStatsOptions): {
+export function useScoutStats({ teamId, category, roleFilter, eventFilter, rankingBasis, realEventScope, seasonId = null, includeUnassigned = false, guests = "exclude", rescouts }: UseScoutStatsOptions): {
   result: ScoutStatsResult | null;
   loaded: boolean;
   sources: ReturnType<typeof useScoutStatsSources>;
 } {
-  const sources = useScoutStatsSources(teamId);
+  const sources = useScoutStatsSources(teamId, guests, rescouts);
   const { members, entries, libraryMatchesById, attendance, loaded } = sources;
   const sessions = useMemo(() => (seasonId ? sources.sessions.filter((s) => s.seasonId === seasonId) : sources.sessions), [sources.sessions, seasonId]);
   // A program with its own data port counts "total entries" from the entries alone and tells an entry's game by its form; the default program keeps its rules.
