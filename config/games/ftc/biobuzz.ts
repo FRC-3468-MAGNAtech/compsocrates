@@ -67,6 +67,12 @@ export const BIOBUZZ_MAP_LANDMARKS = [
 /** The values an auto-flag raises "unrealistic scoring" above (the sister app's `BIOBUZZ_UNREALISTIC`). */
 export const BIOBUZZ_UNREALISTIC = { autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40 } as const;
 
+/**
+ * T-303: a flower's scoring volume (between its top and middle rings) holds 7 elements when full: the manual's Figure 10-5 (TU13) counts 7 inside in its
+ * cases D, G and H; anything below the bottom ring does not count. The end-of-match fill gauge runs 0 to 7 (the counter still takes any number).
+ */
+export const BIOBUZZ_FLOWER_FULL = 7;
+
 /** There are four flowers on the field: neither the owned-flower count nor the Bottom Nectar count can exceed it (T-043). */
 export const BIOBUZZ_FLOWERS = 4;
 
@@ -131,6 +137,9 @@ export const BIOBUZZ_CONFIG = {
         toggleKey: "flowerBottomNectarCount",
         ownedKey: "flowerOwnedCount",
         detailKeys: { owner: "flowerOwner", count: "flowerPollen", toggle: "flowerBottom" },
+        // T-303 / T-307 (owner, 2026-12-12): a fill gauge per flower, and the end-of-match record shown in Endgame (the fields stay in Teleop)
+        fillMax: BIOBUZZ_FLOWER_FULL,
+        endSection: "endgame",
       },
     }),
     counter("gardenPollenNectar", "In your Garden at the end", 1, "teleop", "Garden", { group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),

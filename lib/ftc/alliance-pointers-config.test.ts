@@ -21,6 +21,9 @@ describe("BIOBUZZ flower pointers config", () => {
       toggleKey: "flowerBottomNectarCount",
       ownedKey: "flowerOwnedCount",
       detailKeys: { owner: "flowerOwner", count: "flowerPollen", toggle: "flowerBottom" },
+      // T-303 / T-307: a full flower holds 7 (manual Figure 10-5), and the end-of-match record shows in Endgame
+      fillMax: 7,
+      endSection: "endgame",
     });
   });
 

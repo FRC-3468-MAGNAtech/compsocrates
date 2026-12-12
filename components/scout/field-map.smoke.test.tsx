@@ -1,6 +1,6 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { FieldMap, SeatPicker } from "@/components/scout/field-map";
+import { FieldMap, FieldMapEndRecord, SeatPicker } from "@/components/scout/field-map";
 import { coerceFieldMap, fieldMapOf, readSeat, turnPoint, turnRect, withMapCount, writeSeat } from "@/lib/forms/field-map";
 import { defaultFieldValue, isAnswered } from "@/lib/forms/values";
 import type { AlliancePointers, FormField } from "@/lib/forms/types";
@@ -99,6 +99,54 @@ describe("FieldMap", () => {
     expect(html).toContain("Bottom Nectar");
     expect(html).toContain("Counts for the alliance you are scouting.");
     expect(html).toContain("Nobody owns it: no points.");
+  });
+
+  it("makes each item on the map a button that picks its card (T-300)", () => {
+    const html = text(renderToString(<FieldMap label="Flowers" itemLabel="Flower" items={ITEMS} seat="red" placed={[0, 0, 0, 0]} onPlaced={noop} />));
+    for (const n of [1, 2, 3, 4]) expect(html).toMatch(new RegExp(`role="button"[^>]*aria-label="Flower ${n}"`));
+    // no viewport on the server: the computer layout, every card and no "Show all"
+    expect(html).not.toContain("field-map-show-all");
+  });
+
+  it("previews the map turned to the chosen seat, with You at the bottom (T-301)", () => {
+    const html = text(renderToString(<SeatPicker seat="blue" onChange={noop} preview={{ items: ITEMS }} />));
+    expect(html).toContain(`data-testid="seat-preview"`);
+    expect(html).toContain("Field preview, seen from the blue alliance side");
+    expect(html).toContain(">You<");
+    expect(text(renderToString(<SeatPicker seat="blue" onChange={noop} />))).not.toContain("seat-preview");
+  });
+
+  it("the Endgame record: All Red / All Blue, a fill gauge per scoring flower, none for a flower that scores nothing (T-303 to T-305)", () => {
+    const values = { "__ptr.flowerPollenNectar.owner1": "red", "__ptr.flowerPollenNectar.count1": 5, "__ptr.flowerPollenNectar.owner2": "blue" };
+    const html = text(
+      renderToString(
+        <FieldMapEndRecord
+          label="Flowers at the end"
+          itemLabel="Flower"
+          items={ITEMS}
+          seat="audience"
+          endState={{ fieldKey: "flowerPollenNectar", config: { ...config, fillMax: 7 }, values, scouted: "red", pointsPer: 2, toggleLabel: "Bottom Nectar", togglePoints: 5, onChange: noop }}
+        />
+      )
+    );
+    expect(html).toContain("All Red");
+    expect(html).toContain("All Blue");
+    // flower 1 is the scouted alliance's: a gauge (5 of 7) and the exact counter; flower 2 is the opponent's, flowers 3 and 4 nobody's: neither
+    expect(html.match(/role="slider"/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-label="How full is flower 1"[^>]*aria-valuemax="7"[^>]*aria-valuenow="5"/);
+    expect(html).toContain("In flower 1 at the end");
+    expect(html).not.toContain("In flower 2 at the end");
+    expect(html).toContain("Opposing alliance: no points.");
+  });
+
+  it("before a match is picked nothing is hidden, and without fillMax there is no gauge", () => {
+    const html = text(
+      renderToString(
+        <FieldMapEndRecord label="Flowers at the end" itemLabel="Flower" items={ITEMS} seat="audience" endState={{ fieldKey: "flowerPollenNectar", config, values: { "__ptr.flowerPollenNectar.owner3": "blue" }, scouted: null, onChange: noop }} />
+      )
+    );
+    expect(html).toContain("In flower 3 at the end");
+    expect(html).not.toContain(`role="slider"`);
   });
 
   it("offers the four seats", () => {

@@ -119,6 +119,10 @@ export type AlliancePointers = {
   toggleKey?: string;
   ownedKey?: string;
   detailKeys?: { owner: string; count: string; toggle: string };
+  /** T-303: how many elements fill one item's scoring volume; with it, each item's end-of-match count gets a fill gauge the scout fills to the height. */
+  fillMax?: number;
+  /** T-307: the section the end-of-match record is shown in (display only: the fields stay in their own section, so scoring and phases are unchanged). */
+  endSection?: string;
 };
 
 /** A point on a field map (T-290): fractions 0 to 1 of the field as the audience sees it (x left to right, y from the rear wall to the audience wall). */
