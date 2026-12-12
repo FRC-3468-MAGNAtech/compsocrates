@@ -9,6 +9,9 @@ import { elementOf } from "@/lib/forms/meta";
 import { entryValues } from "@/lib/forms/entry-values";
 import { ALLIANCE_ROLE_KEY, allianceRoleFields, allianceRoleIds, isRecorded } from "@/lib/forms/alliance-role";
 import { fieldPoints } from "@/lib/forms/scoring";
+import { tallyTotal } from "@/lib/forms/values";
+import { allianceShares, contributionRate, type ShareAlliance } from "@/lib/analytics/alliance-share";
+import { shareSpecs } from "@/lib/analytics/team-stats";
 
 // Pure model behind Match Breakdown (P11): official matches joined to the
 // scouted entries for them, per alliance. The UI only renders what this
@@ -79,7 +82,14 @@ export type TeamSlot = {
   scouted: boolean;
   /** The entry to show; null when not scouted or when the alliance's numbers are withheld. */
   entry: AnalyticsEntry | null;
+  /**
+   * T-290: this robot's share of each split alliance objective ("Tip Hive" in auto: 1.5 of the alliance's 2), from what each robot put in
+   * (`lib/analytics/alliance-share.ts`). Empty when the form splits nothing, the numbers are withheld, or there is nothing to go on.
+   */
+  shares: RobotShare[];
 };
+
+export type RobotShare = { key: string; label: string; value: number; of: number };
 
 /** An objective the ALLIANCE scores (Hive, Flower and Garden are one scout per alliance): its points counted once for the alliance, not once per robot. */
 export type AllianceObjective = { role: string; label: string; points: number; recorded: boolean };
@@ -179,17 +189,38 @@ export function allianceObjectives(entries: AnalyticsEntry[], schema: Form): All
   });
 }
 
+type ShareContext = { specs: ReturnType<typeof shareSpecs>; labels: Map<string, string>; rates: Map<string, number | null> };
+
+/** The entries an alliance is read from: the latest session's in practice, every one live; then the latest entry per team. */
+function allianceLatest(official: OfficialAlliance, matchEntries: AnalyticsEntry[], practice: boolean): { allianceEntries: AnalyticsEntry[]; latest: Map<number, AnalyticsEntry> } {
+  const own = matchEntries.filter((e) => official.teams.includes(e.teamNumber));
+  const allianceEntries = practice ? latestSessionEntries(own) : own;
+  return { allianceEntries, latest: latestPerTeam(allianceEntries, official.teams) };
+}
+
+function shareAlliance(spec: ShareContext["specs"][number], official: OfficialAlliance, allianceEntries: AnalyticsEntry[], latest: Map<number, AnalyticsEntry>, schema: Form): ShareAlliance {
+  const recorded = allianceEntries.map((e) => Number(entryValues(e, schema)[spec.key])).filter((v) => isRecordedNumber(v));
+  return {
+    value: recorded.length > 0 ? Math.max(...recorded) : null,
+    robots: official.teams.map((teamNumber) => {
+      const e = latest.get(teamNumber);
+      return { teamNumber, contribution: e ? spec.contribution(entryValues(e, schema)) : null };
+    }),
+  };
+}
+
+const isRecordedNumber = (v: number): boolean => Number.isFinite(v) && v >= 0;
+
 function buildAlliance(
   color: AllianceColor,
   official: OfficialAlliance,
   matchEntries: AnalyticsEntry[],
   threshold: number | null,
   practice: boolean,
-  schema?: Form
+  schema?: Form,
+  shares?: ShareContext
 ): AllianceBreakdown {
-  const own = matchEntries.filter((e) => official.teams.includes(e.teamNumber));
-  const allianceEntries = practice ? latestSessionEntries(own) : own;
-  const latest = latestPerTeam(allianceEntries, official.teams);
+  const { allianceEntries, latest } = allianceLatest(official, matchEntries, practice);
 
   const slots = official.teams.map((teamNumber) => ({ teamNumber, entry: latest.get(teamNumber) ?? null }));
   const scoutedCount = slots.filter((s) => s.entry).length;
@@ -212,9 +243,18 @@ function buildAlliance(
   }
 
   const shown = visibility === "shown";
+  const robotShares = new Map<number, RobotShare[]>();
+  if (shown && schema && shares) {
+    for (const spec of shares.specs) {
+      const alliance = shareAlliance(spec, official, allianceEntries, latest, schema);
+      for (const [team, value] of allianceShares(alliance, shares.rates.get(spec.key) ?? null)) {
+        robotShares.set(team, [...(robotShares.get(team) ?? []), { key: spec.key, label: shares.labels.get(spec.key) ?? spec.key, value, of: alliance.value ?? 0 }]);
+      }
+    }
+  }
   return {
     color,
-    teams: slots.map((s) => ({ teamNumber: s.teamNumber, scouted: s.entry !== null, entry: shown ? s.entry : null })),
+    teams: slots.map((s) => ({ teamNumber: s.teamNumber, scouted: s.entry !== null, entry: shown ? s.entry : null, shares: robotShares.get(s.teamNumber) ?? [] })),
     scoutedCount,
     visibility,
     objectives: shown && schema ? allianceObjectives(slots.flatMap((s) => (s.entry ? [s.entry] : [])), schema) : [],
@@ -261,11 +301,34 @@ export function buildMatchBreakdowns(input: {
     else byMatch.set(key, [e]);
   }
 
+  // T-290: a robot's share of a split alliance objective; when its partner was not scouted, the rate (contribution per unit) over every alliance of the page
+  // where both robots were scouted stands in for the partner
+  const schema = input.schema;
+  const specs = schema ? shareSpecs(schema) : [];
+  let shares: ShareContext | undefined;
+  if (schema && specs.length > 0) {
+    const labels = new Map<string, string>();
+    for (const section of schema.sections) for (const f of section.fields) if (specs.some((s) => s.key === f.key)) labels.set(f.key, `${f.label} (${section.title})`);
+    const rates = new Map<string, number | null>();
+    for (const spec of specs) {
+      const alliances: ShareAlliance[] = [];
+      for (const match of input.matches) {
+        const matchEntries = byMatch.get(matchKey(match.eventCode, match.matchType, match.matchNumber)) ?? [];
+        for (const side of [match.red, match.blue]) {
+          const { allianceEntries, latest } = allianceLatest(side, matchEntries, input.practice);
+          if (allianceEntries.length > 0) alliances.push(shareAlliance(spec, side, allianceEntries, latest, schema));
+        }
+      }
+      rates.set(spec.key, contributionRate(alliances));
+    }
+    shares = { specs, labels, rates };
+  }
+
   const rows = input.matches.map((match): MatchBreakdown => {
     const key = matchKey(match.eventCode, match.matchType, match.matchNumber);
     const matchEntries = byMatch.get(key) ?? [];
-    const red = buildAlliance("red", match.red, matchEntries, input.accuracyThreshold, input.practice, input.schema);
-    const blue = buildAlliance("blue", match.blue, matchEntries, input.accuracyThreshold, input.practice, input.schema);
+    const red = buildAlliance("red", match.red, matchEntries, input.accuracyThreshold, input.practice, input.schema, shares);
+    const blue = buildAlliance("blue", match.blue, matchEntries, input.accuracyThreshold, input.practice, input.schema, shares);
 
     const redTotal = red.scoutedTotal;
     const blueTotal = blue.scoutedTotal;
@@ -313,12 +376,23 @@ export function summarizeEntry(entry: AnalyticsEntry, schema: Form): EntrySummar
   const value = (key: string) => values[key];
 
   const counts = new Map<string, number>();
+  // T-290: a counter that scores sums into its game element; what a robot did by itself (a tally list's total, a field map's placements, an unscored count
+  // that is not a tally list's override) gets its own badge, with the phase when its label repeats ("Volleys into the Hive (teleop)")
+  const overrideKeys = new Set(meta.flatMap((m) => (m.field.type === "tallyList" && m.field.overrideKey ? [m.field.overrideKey] : [])));
+  const own = meta.filter((m) => m.field.type === "tallyList" || m.field.type === "fieldMap" || (m.field.type === "counter" && !m.points && !overrideKeys.has(m.field.key)));
+  const ownLabels = new Map<string, number>();
+  for (const m of own) ownLabels.set(m.field.label, (ownLabels.get(m.field.label) ?? 0) + 1);
   for (const m of meta) {
-    if (m.field.type !== "counter") continue;
-    const n = value(m.field.key);
-    if (typeof n !== "number" || n <= 0) continue;
-    const element = elementOf(m);
-    counts.set(element, (counts.get(element) ?? 0) + n);
+    const isOwn = own.includes(m);
+    if (m.field.type !== "counter" && !isOwn) continue;
+    if (m.field.type === "counter" && !isOwn && overrideKeys.has(m.field.key)) continue;
+    let n: number;
+    if (m.field.type === "tallyList") n = tallyTotal(values, m.field);
+    else if (m.field.type === "fieldMap") n = Array.isArray(value(m.field.key)) ? (value(m.field.key) as unknown[]).reduce<number>((s, x) => s + (typeof x === "number" && Number.isFinite(x) ? x : 0), 0) : 0;
+    else n = typeof value(m.field.key) === "number" ? (value(m.field.key) as number) : 0;
+    if (n <= 0) continue;
+    const label = isOwn ? ((ownLabels.get(m.field.label) ?? 0) > 1 && m.phase ? `${m.field.label} (${m.phase})` : m.field.label) : elementOf(m);
+    counts.set(label, (counts.get(label) ?? 0) + n);
   }
 
   const toggleFields = meta.filter((m) => m.field.type === "toggle");
