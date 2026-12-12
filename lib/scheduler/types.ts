@@ -46,6 +46,8 @@ export type ScheduleSlot = {
   slot: SlotId;
   teamNumber: number;
   scoutUid: string | null;
+  /** T-336: the alliance role the scout records (a game's "hive" or "garden"), set by hand on Assignments; absent = worked out on the form as before. */
+  role?: string;
 };
 
 export type ScheduleResult = {

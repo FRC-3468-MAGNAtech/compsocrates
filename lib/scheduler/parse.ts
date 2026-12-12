@@ -25,6 +25,7 @@ export function parseScheduleSlots(raw: unknown): ScheduleSlot[] {
       slot: s.slot as SlotId,
       teamNumber: s.teamNumber,
       scoutUid: typeof s.scoutUid === "string" ? s.scoutUid : null,
+      ...(typeof s.role === "string" && s.role ? { role: s.role } : {}),
     });
   }
   return slots;

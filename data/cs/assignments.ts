@@ -148,7 +148,7 @@ export function deriveSlot(teams: MatchTeams, teamNumber: number): SlotId | null
   return null;
 }
 
-type MatchRowCandidate = { id: string; matchType: MatchType; matchNumber: number; teamNumber: number; scoutUid: string | null; assignedAt: number };
+type MatchRowCandidate = { id: string; matchType: MatchType; matchNumber: number; teamNumber: number; scoutUid: string | null; assignedAt: number; role?: string };
 
 /** Slots of one match: schedule position when derivable and free, else the first free slot (see the file header). */
 function placeMatchRows(rows: MatchRowCandidate[], teams: MatchTeams | null): Array<MatchRowCandidate & { slot: SlotId }> {
@@ -209,14 +209,15 @@ export function csRowsToSlots(rows: readonly CsAssignmentRow[], lookup?: Schedul
     seen.add(dedupe);
     const key = matchIdentity(ref.matchType, ref.matchNumber);
     const list = byMatch.get(key) ?? [];
-    list.push({ id: row.id, ...ref, teamNumber, scoutUid: scoutId || null, assignedAt: toEpochMs(row.data.assignedAt) });
+    const role = roleOfRow(row.data);
+    list.push({ id: row.id, ...ref, teamNumber, scoutUid: scoutId || null, assignedAt: toEpochMs(row.data.assignedAt), ...(role ? { role } : {}) });
     byMatch.set(key, list);
   }
   const slots: ScheduleSlot[] = [];
   for (const list of byMatch.values()) {
     const teams = lookup ? lookup(list[0].matchType, list[0].matchNumber) : null;
     for (const placed of placeMatchRows(list, teams)) {
-      slots.push({ matchType: placed.matchType, matchNumber: placed.matchNumber, slot: placed.slot, teamNumber: placed.teamNumber, scoutUid: placed.scoutUid });
+      slots.push({ matchType: placed.matchType, matchNumber: placed.matchNumber, slot: placed.slot, teamNumber: placed.teamNumber, scoutUid: placed.scoutUid, ...(placed.role ? { role: placed.role } : {}) });
     }
   }
   return slots.sort(compareSlots);
@@ -311,7 +312,7 @@ export function slotsToCsRows(slots: readonly ScheduleSlot[], ctx: AssignmentWri
       assignedAt: ctx.now + index,
     };
     if (target === "practice") return { ...base, practiceMatchId: `practice_${eventKey}_${s.matchNumber}` };
-    return { ...base, scoutHumanPlayer: isHumanPlayerSlot(s.slot), ...(s.matchType === "Practice" ? { assignmentType: "event-practice" } : {}) };
+    return { ...base, scoutHumanPlayer: isHumanPlayerSlot(s.slot), ...(s.matchType === "Practice" ? { assignmentType: "event-practice" } : {}), ...(s.role ? { allianceRole: s.role } : {}) };
   });
 }
 
@@ -373,6 +374,34 @@ export function planAssignmentWrite(existing: readonly CsAssignmentRow[], desire
   }
   for (const [key, rows] of existingBy) {
     if (!desiredBy.has(key)) for (const row of rows) plan.remove.push(row.id);
+  }
+  return withRoleUpdates(existing, desired, plan);
+}
+
+/** T-336: the alliance role a row carries (`allianceRole`, written by the Assignments page; old rows have none). */
+export function roleOfRow(data: CsRecord): string | null {
+  return typeof data.allianceRole === "string" && data.allianceRole ? data.allianceRole : null;
+}
+
+/**
+ * T-336: keeps `allianceRole` in step. A re-pointed row takes the wanted role; a row left as it is (same match, team and scout) is patched when only its
+ * role changed. Rows and wishes without a role on either side produce no extra write, so schedules without roles plan exactly as before.
+ */
+function withRoleUpdates(existing: readonly CsAssignmentRow[], desired: readonly CsAssignmentDoc[], plan: AssignmentWritePlan): AssignmentWritePlan {
+  const wanted = new Map(desired.map((d) => [`${rowKey(d)}|${str(d.scoutId)}`, d]));
+  const byId = new Map(existing.map((r) => [r.id, r]));
+  const touched = new Set<string>(plan.remove);
+  for (const u of plan.update) {
+    touched.add(u.id);
+    const row = byId.get(u.id);
+    const d = row ? wanted.get(`${rowKey(row.data)}|${str(u.patch.scoutId)}`) : undefined;
+    const role = d ? roleOfRow(d) : null;
+    if (row && role !== roleOfRow(row.data)) u.patch = { ...u.patch, allianceRole: role };
+  }
+  for (const row of existing) {
+    if (touched.has(row.id)) continue;
+    const d = wanted.get(`${rowKey(row.data)}|${str(row.data.scoutId)}`);
+    if (d && roleOfRow(d) !== roleOfRow(row.data)) plan.update.push({ id: row.id, patch: { allianceRole: roleOfRow(d) } });
   }
   return plan;
 }

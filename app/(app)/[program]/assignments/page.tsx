@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarCheck, Shuffle, Undo2 } from "lucide-react";
+import { CalendarCheck, Plus, Shuffle, Undo2 } from "lucide-react";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/input";
@@ -10,6 +10,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { MemberMultiSelect } from "@/components/assignments/member-multiselect";
 import { RandomizeModal } from "@/components/assignments/randomize-modal";
+import { AddAssignmentDialog } from "@/components/assignments/add-assignment-dialog";
+import { slotCounts, withManualMatch, type ManualMatchInput } from "@/lib/scheduler/manual";
+import { allianceSlots } from "@/config/alliance";
+import { allianceRoleIds, allianceRoleLabel } from "@/lib/forms/alliance-role";
+import { seasonOfYear } from "@/lib/forms/form-season";
 import { ScheduleGrid } from "@/components/assignments/schedule-grid";
 import { TeamAssignmentsPanel } from "@/components/assignments/team-assignments-connected";
 import type { TeamAssignKind } from "@/lib/team-assignments/model";
@@ -22,7 +27,7 @@ import { Switch } from "@/components/ui/switch";
 import type { EventInfo } from "@/lib/events/types";
 import { useTeamMembers } from "@/lib/team-members";
 import { useEventAttendance, setEventAttendance } from "@/lib/event-attendance";
-import { publishAssignments, swapAssignmentSlot, undoAssignments, useAssignments, type AssignmentMatchSource, type AssignmentSettings, type AssignmentVersion } from "@/lib/assignments";
+import { saveMatchAssignments, publishAssignments, swapAssignmentSlot, undoAssignments, useAssignments, type AssignmentMatchSource, type AssignmentSettings, type AssignmentVersion } from "@/lib/assignments";
 import { useEventQuery } from "@/lib/events/use-event-query";
 import { getEvents, getMatchesForEvent } from "@/lib/events/actions";
 import { useLibraryMatchesBySeason } from "@/lib/match-library";
@@ -55,7 +60,7 @@ const MATCH_SOURCE_LABELS: Record<AssignmentMatchSource, string> = {
 export default function AssignmentsPage() {
   const { user, profile } = useAuth();
   const program = useProgram();
-  const { features } = useProgramConfig().connection;
+  const { connection: { features }, event: { allianceSize } } = useProgramConfig();
   // P26: anyone who can open Assignments (admins, Lead Scouts by default, or anyone an admin granted) edits it: the rules follow the same access.
   const { can } = usePermissions();
   const canEdit = can("editAssignments");
@@ -119,6 +124,7 @@ export default function AssignmentsPage() {
   const attendingMembers = useMemo(() => members.filter((m) => effectiveAttendingUids.includes(m.uid)), [members, effectiveAttendingUids]);
 
   const [randomizeOpen, setRandomizeOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [draft, setDraft] = useState<{ settings: AssignmentSettings; result: ScheduleResult } | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [undoing, setUndoing] = useState(false);
@@ -173,6 +179,22 @@ export default function AssignmentsPage() {
     if (!teamId || !eventCode) return;
     void swapAssignmentSlot(teamId, eventCode, matchType as never, matchNumber, slot, newScoutUid, assignments?.current?.slots, program);
   };
+
+  // T-333 / T-334: a match assigned by hand goes into the open draft (published with it), else straight into the published schedule
+  const handleSaveMatch = async (input: ManualMatchInput) => {
+    if (!teamId || !eventCode) return;
+    if (draft) {
+      const slots = withManualMatch(draft.result.slots, input);
+      const { counts, fair } = slotCounts(slots);
+      setDraft({ settings: draft.settings, result: { ...draft.result, slots, counts, fair } });
+      return;
+    }
+    await saveMatchAssignments(teamId, eventCode, input, assignments?.current ?? null, program);
+  };
+  // T-335: the program's positions (a two-robot program gets two per alliance); T-336: the roles the event's form splits alliance objectives into
+  const programSlotIds = allianceSlots(allianceSize) as SlotId[];
+  const eventForm = forms.activeFormFor(seasonOfYear(forms.seasons, season)?.id ?? forms.defaultSeasonId);
+  const manualRoles = allianceRoleIds(eventForm).map((id) => ({ id, label: allianceRoleLabel(eventForm, id) }));
 
   const myAssignments = !assignments?.current || !user ? [] : assignments.current.slots.filter((s) => s.scoutUid === user.uid);
 
@@ -299,9 +321,17 @@ export default function AssignmentsPage() {
           <GlassPanel className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold">Schedule</h2>
-              <Button className="gap-2" onClick={() => setRandomizeOpen(true)} disabled={attendingMembers.length === 0}>
-                <Shuffle className="h-4 w-4" /> Randomize
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {/* T-333: for a schedule that cannot be reached, or is only partly known (not for practice-library matches) */}
+                {matchSource !== "practice" && (
+                  <Button variant="glass" className="gap-2" onClick={() => setAddOpen(true)} disabled={!membersLoaded || members.length === 0} data-testid="add-assignment">
+                    <Plus className="h-4 w-4" /> Assign a match
+                  </Button>
+                )}
+                <Button className="gap-2" onClick={() => setRandomizeOpen(true)} disabled={attendingMembers.length === 0}>
+                  <Shuffle className="h-4 w-4" /> Randomize
+                </Button>
+              </div>
             </div>
 
             <Tabs value={matchSource} onValueChange={(v) => setMatchSource(v as AssignmentMatchSource)}>
@@ -388,6 +418,18 @@ export default function AssignmentsPage() {
 
       {/* Memberships build 2: people who left or were removed (collapsed, active admins only, hidden while the memberships switch is OFF). */}
       {teamId && <PastMembersSection teamId={teamId} />}
+
+      <AddAssignmentDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        members={members}
+        attendingUids={effectiveAttendingUids}
+        scheduled={matchSource === "practice" ? [] : candidateMatches}
+        slots={draft?.result.slots ?? assignments?.current?.slots ?? []}
+        slotIds={programSlotIds}
+        roles={manualRoles}
+        onSave={handleSaveMatch}
+      />
 
       <RandomizeModal
         open={randomizeOpen}

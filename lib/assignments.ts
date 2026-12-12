@@ -28,6 +28,7 @@ import { programData, useProgramData } from "@/lib/program/data";
 import type { Difficulty } from "@/lib/difficulty";
 import type { MatchType } from "@/lib/events/types";
 import { eventMatchesToInputs } from "@/lib/scheduler/sources";
+import { manualMatchSlots, slotCounts, withManualMatch, type ManualMatchInput } from "@/lib/scheduler/manual";
 import { parseScheduleSlots } from "@/lib/scheduler/parse";
 import type { RotationPattern, ScheduleSlot } from "@/lib/scheduler/types";
 
@@ -267,6 +268,44 @@ export async function swapAssignmentSlot(
         : { create: [], update: [], remove: rows.map((r) => r.id) }
     );
   }
+}
+
+/**
+ * T-333 / T-334 / T-336: one match's assignments set by hand, the whole match at once (each position's team, scout and role), for a match the
+ * schedule may not have (the schedule cannot be reached, or is only partly known), as the old CS allowed. The match's assignments become the rows'
+ * (`withManualMatch`); other matches are untouched. A program with a port publishes the current version with the match replaced (its Undo goes back
+ * to before it); the default program writes only that match's `matchAssignments` rows (the same minimal diff as a publish, roles included),
+ * keeping the rows as they were for this tab's Undo.
+ */
+export async function saveMatchAssignments(teamId: string, eventCode: string, input: ManualMatchInput, current: AssignmentVersion | null, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
+  const actorUid = auth?.currentUser?.uid ?? "";
+  const data = programData(program);
+  if (data) {
+    const slots = withManualMatch(current?.slots ?? [], input);
+    const { counts, fair } = slotCounts(slots);
+    const settings: AssignmentSettings = current?.settings ?? {
+      matchSource: "event",
+      seasonId: null,
+      difficulty: null,
+      rangesText: "",
+      categories: [input.matchType],
+      pattern: "rotate-each-match",
+      intervalSize: null,
+      scoutUids: Object.keys(counts),
+      prioritizedTeams: [],
+      seed: 0,
+    };
+    return data.assignments.publish(teamId, eventCode, { generatedBy: actorUid, generatedAt: new Date().toISOString(), settings, slots, counts, fair, warning: null });
+  }
+  const scope = await loadScope(teamId, eventCode);
+  previousRows.set(docId(teamId, eventCode), scope);
+  const inMatch = scope.match.filter((row) => {
+    const ref = csAssignmentMatchRef(row.data);
+    return ref?.matchType === input.matchType && ref.matchNumber === input.matchNumber;
+  });
+  const scoutNames = await fetchMemberNames(teamId);
+  const desired = slotsToCsRows(manualMatchSlots(input), { teamId, eventKey: normalizeEventKey(eventCode), actorUid, now: Date.now(), scoutNames });
+  await commitPlan(CS_MATCH_ASSIGNMENTS, planAssignmentWrite(inMatch, desired));
 }
 
 /** A manual swap's warnings, computed *before* writing — the UI shows these in a confirm step rather than blocking the edit outright (the prompt says "warn," not "block"). */
