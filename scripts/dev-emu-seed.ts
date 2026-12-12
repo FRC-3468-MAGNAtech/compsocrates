@@ -58,7 +58,9 @@ for (let n = 0; n < 20; n += 1) {
     gardenCleared: n % 3 === 0 ? 2 : 0,
     flowerPlaced: [n % 2, (n + 1) % 3, 0, n % 4 === 0 ? 2 : 0],
   };
-  const values = base.values ? { ...base.values, ...robot } : base.values;
+  // the samples are in the original shape; the app no longer reads the old on/off Bottom Nectar (T-290), so seed the count instead
+  const { flowerBottomNectar: oldBottom, ...current } = (base.values ?? {}) as Record<string, unknown>;
+  const values = base.values ? { ...current, ...(typeof oldBottom === "boolean" ? { flowerBottomNectarCount: oldBottom ? 1 : 0 } : {}), ...robot } : base.values;
   await db.doc(`programs/ftc/scoutEntries/dev-ftc-${n}`).set(plain({ ...base, ...(values ? { values } : {}), teamId: FTC_TEAM, uid: who.uid, scoutName: who.name, matchNumber: n + 1 }));
 }
 

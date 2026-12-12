@@ -114,8 +114,9 @@ export const BIOBUZZ_CONFIG = {
     field({ key: "gardenCleared", kind: "counter", label: "Cleared from the opponent's Garden", section: "teleop", category: "Garden", group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
     // T-290: the overhead map: what this robot put in each flower (every scout), with the alliance's end-of-match record of each flower in the same panel
     field({ key: "flowerPlaced", kind: "fieldMap", label: "Flowers", section: "teleop", category: "Flower", group: "flower", itemLabel: "Flower", mapItems: BIOBUZZ_FLOWER_SPOTS, mapLandmarks: BIOBUZZ_MAP_LANDMARKS }),
-    // T-043: Bottom Nectar is worth 5 for EACH flower the scouted alliance owns that has it (before: one on/off toggle worth 5 once; an old entry's `true` is read as
-    // a count of 1 by `data/ftc/legacy-values.ts`, so it keeps scoring 5). `flowerOwnedCount` is how many flowers the alliance owns (no points).
+    // T-043: Bottom Nectar is worth 5 for EACH flower the scouted alliance owns that has it. `flowerOwnedCount` is how many flowers the alliance owns (no points).
+    // T-290 (owner, 2026-12-11: "delete the old fields, we have nothing important"): an entry stored with the old on/off `flowerBottomNectar` is no longer read as
+    // a count; the key is ignored.
     field({ key: "flowerOwnedCount", kind: "counter", label: "Flowers Owned", section: "teleop", category: "Flower", group: "flower", max: BIOBUZZ_FLOWERS, unrealisticAbove: BIOBUZZ_FLOWERS }),
     counter("flowerBottomNectarCount", "Bottom Nectar", 5, "teleop", "Flower", { group: "flower", max: BIOBUZZ_FLOWERS, unrealisticAbove: BIOBUZZ_FLOWERS }),
     counter("flowerPollenNectar", "Pollen and Nectar", 2, "teleop", "Flower", {

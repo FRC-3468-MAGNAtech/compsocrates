@@ -56,6 +56,17 @@ function randomValues(rand: () => number): oracle.FormValues {
   return v;
 }
 
+describe("T-290: the old on/off Bottom Nectar is no longer read", () => {
+  it("an entry that holds only the old key scores no Bottom Nectar, and the key is left as it was stored", () => {
+    const doc = BIOBUZZ_ENTRY_DOCS.find(({ doc }) => (doc.values as Record<string, unknown> | undefined)?.[OLD_BOTTOM] === true)!.doc;
+    const entry = ftcDocToScoutEntry("e", doc);
+    expect(entry.values?.flowerBottomNectarCount).toBeUndefined();
+    expect(entry.values?.[OLD_BOTTOM]).toBe(true);
+    const withCount = calculateScore(form, fromOracle(entry.values as oracle.FormValues) as FormValues).total;
+    expect(calculateScore(form, entry.values as FormValues).total).toBe(withCount - 5);
+  });
+});
+
 describe("BIOBUZZ golden: stored entries score as they were stored", () => {
   for (const { name, doc } of BIOBUZZ_ENTRY_DOCS) {
     describe(name, () => {
@@ -73,12 +84,16 @@ describe("BIOBUZZ golden: stored entries score as they were stored", () => {
         expect(entry.score).toEqual(stored);
       });
 
+      // T-290: the app no longer reads the old on/off Bottom Nectar as a count (owner: "delete the old fields"), so these fixtures, written in the original
+      // shape, are converted here; the check is that the scoring rules are unchanged
+      const current = fromOracle((entry.values ?? {}) as oracle.FormValues) as FormValues;
+
       it("the generated game plugin reproduces it", () => {
-        expect(phases(plugin.scoreValues(entry.values ?? {}))).toEqual(stored);
+        expect(phases(plugin.scoreValues(current))).toEqual(stored);
       });
 
       it("the generated match form reproduces it (the fields' own rules)", () => {
-        expect(phases(calculateScore(form, entry.values as FormValues))).toEqual(stored);
+        expect(phases(calculateScore(form, current))).toEqual(stored);
       });
     });
   }
