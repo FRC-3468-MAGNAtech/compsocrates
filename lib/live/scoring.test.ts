@@ -124,3 +124,21 @@ describe("resolveLiveAllianceScoring — 3-robot alliances", () => {
     expect(oneScored!.sessionFlags.map((f) => f.type)).not.toContain("zero-entries");
   });
 });
+
+describe("T-361: live accuracy counts alliance objectives once when it has the form", () => {
+  it("two role-less scouts who both recorded the same alliance objective are counted once", async () => {
+    const { FTC_BUILTIN_FORMS } = await import("@/lib/ftc/games");
+    const { calculateScore } = await import("@/lib/forms/scoring");
+    const form = FTC_BUILTIN_FORMS.biobuzz;
+    const values = { teleTipHive: 2 };
+    const s = calculateScore(form, values);
+    const e = (id: string, teamNumber: number, submittedAt: string) =>
+      ({ id, teamId: "t", uid: id, source: "live", mode: null, formId: "biobuzz", formVersion: 1, scoutName: id, eventCode: "E", matchType: "Qualification", matchNumber: 1, teamNumber, values, score: { auto: s.auto, teleop: s.teleop, endgame: s.endgame, total: s.total }, comments: "", submittedAt, excluded: false, autoFlags: [], manualFlags: [], accuracy: null, sessionId: null, libraryMatchId: null }) as ScoutEntry;
+    const m = match({ redTeams: [100, 200], blueTeams: [300, 400], redScore: s.total, blueScore: 0, redPenaltyPoints: 0, bluePenaltyPoints: 0 });
+    const entries = [e("a", 100, "2026-12-12T10:00:00Z"), e("b", 200, "2026-12-12T10:01:00Z")];
+    expect(resolveLiveAllianceScoring(m, "red", entries)!.sessionScoutedTotal).toBe(2 * s.total);
+    const once = resolveLiveAllianceScoring(m, "red", entries, form)!;
+    expect(once.sessionScoutedTotal).toBe(s.total);
+    expect(once.sessionAccuracy).toBe(100);
+  });
+});

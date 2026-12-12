@@ -8,6 +8,7 @@ import type { LiveProgramStore } from "@/lib/live/program-store";
 import type { LibraryMatch } from "@/lib/match-library";
 import { tbaApiKey } from "@/lib/server/env";
 import { PROGRAMS } from "@/config/programs";
+import { getBuiltinForm } from "@/lib/forms/builtin";
 import { DEFAULT_PROGRAM, isProgramId, type ProgramId } from "@/config/programs/types";
 
 export type { LiveProgramStore } from "@/lib/live/program-store";
@@ -33,6 +34,7 @@ const defaultProgramStore: LiveProgramStore = {
   entryPatch: ({ raw, result }) => entryAccuracyToCsPatch(result.entryAccuracy, raw as CsRecord, str(raw.matchLabel) || str(raw.matchId), str(raw.eventKey), Date.now()),
   readLibraryMatch: (id, data) => ({ id, ...data }) as LibraryMatch,
   fetchMatches: (eventCode, matchType, season) => fetchMatchesForEventInternal(eventCode, matchType, season, DEFAULT_PROGRAM),
+  formFor: (formId) => getBuiltinForm(formId),
   dataWarnings: () => (tbaApiKey() ? [] : ["TBA key is not configured: set NEXT_PUBLIC_TBA_API_KEY. Playoff scores cannot be fetched, and qualification scores use the FIRST FRC API only."]),
 };
 

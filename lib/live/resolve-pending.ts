@@ -80,7 +80,7 @@ export async function resolvePendingLiveMatches(
     if (adapted.some((e) => e === null)) continue;
     const entries = adapted as ScoutEntry[];
 
-    const result = resolveLiveAllianceScoring(match, da.alliance, entries);
+    const result = resolveLiveAllianceScoring(match, da.alliance, entries, store.formFor(entries[0].formId));
     if (!result) continue; // score hasn't posted yet
 
     // One transaction that re-reads the sessions: if another run (the poller and a client check at once) resolved this alliance since our query, it writes

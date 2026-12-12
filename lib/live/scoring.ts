@@ -3,6 +3,7 @@ import { evaluateAutoFlagRuleIds, type FlagContext } from "@/lib/analytics/flags
 import { evaluatePracticeSessionFlags } from "@/lib/practice-flags";
 import type { EventMatch } from "@/lib/events/types";
 import type { AllianceColor, SessionFlag } from "@/lib/practice-sessions";
+import type { AllianceScoringForm } from "@/lib/analytics/accuracy";
 import { notApplicableAccuracy, type AccuracyResult, type AutoFlag, type ScoutEntry } from "@/lib/scout-entries";
 
 export type LiveScoringPatch = {
@@ -37,7 +38,13 @@ export type LiveScoringPatch = {
  * querying the rest of this team's event history, a scope simplification
  * for live mode.
  */
-export function resolveLiveAllianceScoring(match: EventMatch, alliance: AllianceColor, entries: readonly ScoutEntry[]): LiveScoringPatch | null {
+export function resolveLiveAllianceScoring(
+  match: EventMatch,
+  alliance: AllianceColor,
+  entries: readonly ScoutEntry[],
+  /** T-361: the form the entries were scouted with, so alliance objectives count once (as in the event recompute, T-354). */
+  form?: AllianceScoringForm | null
+): LiveScoringPatch | null {
   const allianceTeams = alliance === "red" ? match.redTeams : match.blueTeams;
   const officialScore = alliance === "red" ? match.redScore : match.blueScore;
   const penaltyPoints = (alliance === "red" ? match.redPenaltyPoints : match.bluePenaltyPoints) ?? 0;
@@ -48,7 +55,7 @@ export function resolveLiveAllianceScoring(match: EventMatch, alliance: Alliance
   }
   if (officialScore === null) return null;
 
-  const entryAccuracy = computeAllianceAccuracy(allianceTeams, officialScore, penaltyPoints, entries);
+  const entryAccuracy = computeAllianceAccuracy(allianceTeams, officialScore, penaltyPoints, entries, form);
   if (entryAccuracy.status !== "complete") return null;
 
   const sessionFlags = evaluatePracticeSessionFlags({
