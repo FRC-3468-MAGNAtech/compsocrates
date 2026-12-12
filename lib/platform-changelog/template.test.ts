@@ -4,14 +4,13 @@ import { describe, expect, it } from "vitest";
 import { PROGRAM_IDS } from "@/config/programs/types";
 import { isChangeType } from "@/lib/changelog";
 import { MAX_ITEMS, MAX_TOTAL_TEXT, parseEntryInput } from "@/lib/platform-changelog/model";
-import { v2Template } from "@/lib/platform-changelog/template";
 import { V2_ITEMS, V2_DEFAULT_PROGRAMS, v2EntryInput } from "@/lib/platform-changelog/v2-entry";
 import { MAX_CHANGE_TEXT } from "@/lib/changelog";
 
 const BANNED = /rules|firestore|admin sdk|credentials|api key|token|security|vulnerab/i;
 
-describe("the v2.1.0 entry and its editor template", () => {
-  const t = v2Template("2026-11-15");
+describe("the v2.1.0 entry (the seed script's data module)", () => {
+  const t = v2EntryInput("2026-11-15");
 
   it("is titled CompSocrates v2.1.0, labelled v2.1.0, tagged for every program by default, and passes the server's validation", () => {
     expect(t.title).toBe("CompSocrates v2.1.0");
@@ -23,8 +22,7 @@ describe("the v2.1.0 entry and its editor template", () => {
     if (parsed.ok) expect(parsed.value.items).toHaveLength(V2_ITEMS.length);
   });
 
-  it("the template is the shared data module: same items, in order, with the same tags", () => {
-    expect(t).toEqual(v2EntryInput("2026-11-15"));
+  it("the entry is the data module's items: same items, in order, with the same tags", () => {
     expect(t.items.map((i) => i.text)).toEqual(V2_ITEMS.map((i) => i.text));
     expect(t.items.map((i) => i.programs)).toEqual(V2_ITEMS.map((i) => [...i.programs]));
     // nothing from the module's `proof` leaks into what is stored

@@ -5,7 +5,7 @@ import type { V2Item } from "@/lib/platform-changelog/v2-entry";
 
 // The "CompSocrates v2.2.3" changelog entry: manual match assignments, per match with roles (vault note "Changelog v2.2.3 Draft", T-333).
 // The editor's "Start from the v2.2.3 template" button (`template.ts`) fills the form from it; nothing is saved until the owner presses Save as draft
-// or Publish, so the wording can still change there (the owner reviews it there, not beforehand: 2026-12-12). Same shape and rules as `v2-1-1-entry.ts`:
+// or Publish, so the wording can still change there (the owner reviews it there, not beforehand: 2026-12-12). Same shape and rules as `v2-entry.ts`:
 // program tags are explicit data, `proof` is a repository path that shows the change and is NOT stored.
 
 export const V2_2_3_VERSION = "v2.2.3";
