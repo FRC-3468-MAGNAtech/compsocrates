@@ -12,6 +12,7 @@ import type { PracticeSession } from "@/lib/practice-sessions";
 import type { ScoutCategory, ScoutCategoryDetail } from "@/lib/scout-stats/types";
 import { useProgram } from "@/lib/program/context";
 import { PlatformBadge } from "./platform-badge";
+import { AccuracyRanges } from "./accuracy-ranges";
 
 const RECENT_SHOWN = 5;
 
@@ -126,10 +127,19 @@ export function ScoutDetailsDialog({
 
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Stat label="Avg accuracy" value={detail.averageAccuracy === null ? "?" : `${Math.round(detail.averageAccuracy)}%`} accentClass={detail.averageAccuracy !== null ? getPercentColor(detail.averageAccuracy) : undefined} />
+            {!isPractice && detail.adjustedAccuracy !== undefined && (
+              <Stat
+                label="Adjusted (trial)"
+                value={detail.adjustedAccuracy === null ? "?" : `${Math.round(detail.adjustedAccuracy)}%`}
+                accentClass={detail.adjustedAccuracy !== null ? getPercentColor(detail.adjustedAccuracy) : undefined}
+              />
+            )}
             <Stat label={isPractice ? "Sessions" : "Forms completed"} value={String(detail.sessionsOrForms)} />
             {isPractice && <Stat label="Total entries" value={String(detail.totalEntries ?? 0)} />}
             <Stat label="Last scouted" value={formatDate(detail.lastScoutedAt)} />
           </div>
+
+          {!isPractice && <AccuracyRanges rows={detail.accuracyRanges ?? []} />}
 
           {isPractice ? (
             <div className="mt-5 flex flex-col gap-2">

@@ -13,7 +13,7 @@ import { flagSummary } from "@/lib/scout-stats/rescout-marks";
 import type { ScoutCategory, ScoutLeaderboardRow } from "@/lib/scout-stats/types";
 import { cn } from "@/lib/utils";
 
-type SortColumn = "rank" | "name" | "role" | "accuracy" | "status" | "sessions" | "entries";
+type SortColumn = "rank" | "name" | "role" | "accuracy" | "adjusted" | "status" | "sessions" | "entries";
 type SortState = { column: SortColumn; direction: "asc" | "desc" };
 
 function SortHeader({
@@ -93,6 +93,8 @@ export function LeaderboardTable({
           return getRole(row.primaryRole).label.toLowerCase();
         case "accuracy":
           return row.accuracy;
+        case "adjusted":
+          return row.adjustedAccuracy ?? null;
         case "status":
           return row.status?.id ?? null;
         case "sessions":
@@ -130,6 +132,11 @@ export function LeaderboardTable({
           <SortHeader column="name" sort={sort} onToggle={toggleSort}>Scout</SortHeader>
           <SortHeader column="role" sort={sort} onToggle={toggleSort}>Role</SortHeader>
           <SortHeader column="accuracy" sort={sort} onToggle={toggleSort}>Accuracy</SortHeader>
+          {category === "real-event" && (
+            <SortHeader column="adjusted" sort={sort} onToggle={toggleSort}>
+              <span title="T-355 trial figure: allows for who each scout was paired with. Shown beside Accuracy until it is compared.">Adjusted</span>
+            </SortHeader>
+          )}
           <SortHeader column="status" sort={sort} onToggle={toggleSort}>Status</SortHeader>
           <SortHeader column="sessions" sort={sort} onToggle={toggleSort}>{category === "real-event" ? "Forms" : "Sessions"}</SortHeader>
           {category !== "real-event" && (
@@ -165,6 +172,15 @@ export function LeaderboardTable({
                   <span className={cn("font-semibold tabular-nums", getPercentColor(row.accuracy))}>{Math.round(row.accuracy)}%</span>
                 )}
               </TD>
+              {category === "real-event" && (
+                <TD data-testid="adjusted-accuracy">
+                  {row.adjustedAccuracy === null || row.adjustedAccuracy === undefined ? (
+                    <span className="text-[var(--muted-foreground)]">?</span>
+                  ) : (
+                    <span className={cn("tabular-nums", getPercentColor(row.adjustedAccuracy))}>{Math.round(row.adjustedAccuracy)}%</span>
+                  )}
+                </TD>
+              )}
               <TD>
                 {row.status ? (
                   <Badge className={row.status.badgeClassName}>{row.status.label}</Badge>

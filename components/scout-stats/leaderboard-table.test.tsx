@@ -31,3 +31,14 @@ describe("LeaderboardTable re-scout marks (T-099)", () => {
     expect(html({})).not.toContain("rescout-");
   });
 });
+
+describe("LeaderboardTable Adjusted column (T-355)", () => {
+  it("shows the Adjusted figure beside Accuracy on Real Event only, with ? when there is none", () => {
+    const withAdjusted = rows.map((r, i) => ({ ...r, adjustedAccuracy: i === 0 ? 93.6 : null }));
+    const real = html({ rows: withAdjusted });
+    expect(real).toContain(">Adjusted<");
+    expect(real).toMatch(/data-testid="adjusted-accuracy"[^>]*>(<span[^>]*>)?94%/);
+    expect(real).toMatch(/data-testid="adjusted-accuracy"[^>]*><span[^>]*>\?</);
+    expect(html({ category: "trial", rows: withAdjusted })).not.toContain("adjusted-accuracy");
+  });
+});

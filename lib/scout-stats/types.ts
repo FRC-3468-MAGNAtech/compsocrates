@@ -1,5 +1,6 @@
 import type { AccuracyStatusInfo } from "@/lib/accuracy/engine";
 import type { RoleId } from "@/lib/roles";
+import type { AccuracyRangeRow } from "./adjusted-accuracy";
 
 export type ScoutCategory = "trial" | "competitive" | "real-event";
 
@@ -59,6 +60,10 @@ export type ScoutCategoryDetail = {
   recentPracticeSessions: PracticeSessionSummary[];
   /** Most-recent-first. Empty outside Real Event. */
   recentRealEntries: RealEventEntrySummary[];
+  /** T-355, Real Event only: the Adjusted accuracy (0-100; null when the scout was on no scored alliance). Absent outside Real Event. */
+  adjustedAccuracy?: number | null;
+  /** T-355, Real Event only: how often the scout's alliances landed in each accuracy range, against the others'. */
+  accuracyRanges?: AccuracyRangeRow[];
 };
 
 export type ScoutLeaderboardRow = {
@@ -68,6 +73,8 @@ export type ScoutLeaderboardRow = {
   secondaryRoles: RoleId[];
   /** 0-100, or null to display "?". */
   accuracy: number | null;
+  /** T-355, Real Event only (absent elsewhere): the Adjusted accuracy, 0-100, or null. */
+  adjustedAccuracy?: number | null;
   status: AccuracyStatusInfo | null;
   sessionsOrForms: number;
   totalEntries: number | null;
