@@ -183,14 +183,18 @@ describe("later duplicates (T-349 / T-351)", () => {
   ];
   const ids = (list: { id: string }[]) => list.map((e) => e.id).sort();
 
-  it("uses the oldest entry of a robot in a match and leaves the later ones out completely, even where excluded entries are listed", () => {
+  it("uses the oldest entry of a robot in a match; a later one is excluded from stats and listed as excluded where excluded entries are (T-351 check)", () => {
     const f = filters({ events: { kind: "all" } });
     const plain = selectAnalyticsEntries({ entries: all, sessionsById: new Map(), filters: f, activeEventCodes: ["EVT1"] }, { includeExcluded: true, applyAccuracy: false });
-    expect(ids(plain.scope)).toEqual(["first", "other-robot"]);
-    expect(ids(plain.used)).toEqual(["first", "other-robot"]);
+    expect(ids(plain.scope)).toEqual(["first", "late", "other-robot"]);
+    expect(ids(plain.used)).toEqual(["first", "late", "other-robot"]); // includeExcluded: the Match Analytics table, which strikes it through
+    expect(plain.scope.find((e) => e.id === "late")).toMatchObject({ isExcluded: true, isLaterDuplicate: true });
+    const stats = selectAnalyticsEntries({ entries: all, sessionsById: new Map(), filters: f, activeEventCodes: ["EVT1"] }, { applyAccuracy: false });
+    expect(ids(stats.used)).toEqual(["first", "other-robot"]);
     const joined = joinEntries(all, new Map());
     expect(joined.find((e) => e.id === "late")).toMatchObject({ isExcluded: true, isLaterDuplicate: true });
     const viaJoin = selectAnalyticsEntries({ entries: all, joined, sessionsById: new Map(), filters: f, activeEventCodes: ["EVT1"] }, { includeExcluded: true, applyAccuracy: false });
-    expect(ids(viaJoin.scope)).toEqual(["first", "other-robot"]);
+    expect(ids(viaJoin.scope)).toEqual(["first", "late", "other-robot"]);
+    expect(ids(viaJoin.used)).toEqual(["first", "late", "other-robot"]);
   });
 });

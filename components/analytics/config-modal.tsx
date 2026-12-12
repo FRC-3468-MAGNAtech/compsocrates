@@ -58,6 +58,8 @@ export function ConfigModal({
   if (!entry) return null;
 
   const activeAutoFlags = entry.autoFlags.filter((f) => !f.dismissed);
+  // T-351: a later duplicate of a robot in this match is excluded automatically (the first entry is used); the Analytics rows carry the mark
+  const laterDuplicate = (entry as ScoutEntry & { isLaterDuplicate?: boolean }).isLaterDuplicate === true;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -186,13 +188,19 @@ export function ConfigModal({
                 <p className="text-xs text-[var(--muted-foreground)]">
                   Excluded entries stay visible here but will be ignored by stats and averages.
                 </p>
+                {laterDuplicate && (
+                  <p className="text-xs text-[var(--muted-foreground)]" data-testid="later-duplicate-note">
+                    Excluded automatically: this robot was already scouted in this match, and the first entry is used. To use this one, exclude the first entry.
+                  </p>
+                )}
                 <Button
-                  variant={entry.excluded ? "glass" : "outline"}
+                  variant={entry.excluded || laterDuplicate ? "glass" : "outline"}
                   size="sm"
                   className="gap-2 self-start"
+                  disabled={laterDuplicate && !entry.excluded}
                   onClick={() => onToggleExclude(entry.id)}
                 >
-                  <Ban className="h-4 w-4" /> {entry.excluded ? "Include In Stats" : "Exclude From Stats"}
+                  <Ban className="h-4 w-4" /> {entry.excluded || laterDuplicate ? "Include In Stats" : "Exclude From Stats"}
                 </Button>
               </>
             )}

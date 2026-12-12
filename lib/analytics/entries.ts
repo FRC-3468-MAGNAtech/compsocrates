@@ -28,7 +28,7 @@ export type AnalyticsEntry = ScoutEntry & {
   allianceAccuracy: number | null;
   /** Excluded from stats — the entry itself (real events) or its session (practice). Always ignored by stats. */
   isExcluded: boolean;
-  /** T-349 / T-351: a later entry of a robot already scouted in this match (the oldest is used). Excluded, and left out of the Analytics tables entirely. */
+  /** T-349 / T-351: a later entry of a robot already scouted in this match (the oldest is used). Excluded from every stat; listed struck through where excluded entries are. */
   isLaterDuplicate?: boolean;
 };
 
@@ -128,18 +128,18 @@ export function selectAnalyticsEntries(
 
   const scope: AnalyticsEntry[] = [];
   const { entries, joined } = input;
-  // T-351: a later duplicate is left out completely (not even listed as excluded), so only the oldest entry of a robot in a match is ever shown
+  // T-351 (owner's check, 2026-12-12): a later duplicate is excluded like an entry an admin excluded: out of every stat, and listed (struck through) only
+  // where excluded entries are listed, so it can be seen that it is left out
   const later = joined ? null : laterDuplicateIds(entries);
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     if (!isInScope(entry, input.filters, eventCodes, input.gameFormIds)) continue;
     if (joined) {
-      if (!joined[i].isLaterDuplicate) scope.push(joined[i]);
+      scope.push(joined[i]);
       continue;
     }
-    if (later!.has(entry.id)) continue;
     const session = entry.sessionId ? input.sessionsById.get(entry.sessionId) : null;
-    scope.push(toAnalyticsEntry(entry, session));
+    scope.push(toAnalyticsEntry(entry, session, later!.has(entry.id)));
   }
 
   const used = scope.filter((e) => (includeExcluded || !e.isExcluded) && (!applyAccuracy || passesAccuracy(e, input.filters.accuracy)));
