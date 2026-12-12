@@ -29,8 +29,8 @@ import {
 const form = buildFtcGameForm(FTC_GAME_DEFINITIONS.BIOBUZZ);
 const ROLES = ["hive", "garden"];
 // T-290 (2026-12-11): the tip scout records the hive tips; the second scout records the end-of-match state (each flower, the garden count).
-const HIVE_KEYS = ["autoTipHive", "teleTipHive"];
-const GARDEN_KEYS = ["flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar", "gardenPollenNectar", "hiveCellPollenNectar"];
+const HIVE_KEYS = ["autoTipHive", "teleTipHive", "hiveCellPollenNectar"];
+const GARDEN_KEYS = ["flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar", "gardenPollenNectar"];
 
 /** Values of a BIOBUZZ entry as the scout form stores them: defaults, the scout's counts, then the role applied (the other role's fields absent). */
 function scouted(role: string | null, counts: Record<string, number | boolean> = {}): FormValues {
@@ -111,14 +111,13 @@ describe("role assignment", () => {
 });
 
 describe("the Pre-Match role note names the objectives (T-062)", () => {
-  it("the tip scout records Hive; the other scout records Flower, Garden and the hive cell", () => {
+  it("the tip scout records Hive; the other scout records Flower and Garden", () => {
     expect(allianceRoleObjectives(form, "hive")).toEqual({ mine: ["Hive"], others: ["Flower", "Garden"] });
-    // T-311: the end-of-match scout also counts what is left in the hive cell, so its job covers Hive too
-    expect(allianceRoleObjectives(form, "garden")).toEqual({ mine: ["Flower", "Garden", "Hive"], others: [] });
+    expect(allianceRoleObjectives(form, "garden")).toEqual({ mine: ["Flower", "Garden"], others: ["Hive"] });
   });
   it("T-290: both scouts also record their own robot there, so the note names the alliance job by the role's label", () => {
-    expect(allianceRoleNote(form, "hive")).toEqual({ mine: "Hive tips", others: "Flowers, Garden and Hive cell at the end", ownRobot: true });
-    expect(allianceRoleNote(form, "garden")).toEqual({ mine: "Flowers, Garden and Hive cell at the end", others: "Hive tips", ownRobot: true });
+    expect(allianceRoleNote(form, "hive")).toEqual({ mine: "Hive tips and Hive cell at the end", others: "Flowers and Garden at the end", ownRobot: true });
+    expect(allianceRoleNote(form, "garden")).toEqual({ mine: "Flowers and Garden at the end", others: "Hive tips and Hive cell at the end", ownRobot: true });
   });
   it("joins a list the way the note reads it", () => {
     expect(joinObjectives([])).toBe("");
@@ -212,8 +211,8 @@ describe("alliance-level objectives in the match breakdown", () => {
     const hiveRobot = entry(100, scouted("hive", { autoTipHive: 1, teleTipHive: 2 }));
     const gardenRobot = entry(200, scouted("garden", { gardenPollenNectar: 10, flowerPollenNectar: 3 }));
     expect(allianceObjectives([hiveRobot, gardenRobot], form)).toEqual([
-      { role: "hive", label: "Hive tips", points: 60, recorded: true },
-      { role: "garden", label: "Flowers, Garden and Hive cell at the end", points: 16, recorded: true },
+      { role: "hive", label: "Hive tips and Hive cell at the end", points: 60, recorded: true },
+      { role: "garden", label: "Flowers and Garden at the end", points: 16, recorded: true },
     ]);
     expect(allianceObjectives([hiveRobot], form)[1]).toMatchObject({ points: 0, recorded: false });
   });

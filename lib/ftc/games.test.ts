@@ -138,12 +138,12 @@ describe("BIOBUZZ config matches the original form", () => {
     expect(def.fields.map((f) => f.key).filter((k) => T290_KEYS.includes(k))).toEqual(T290_KEYS);
   });
 
-  it("T-311: the hive cell count at the end scores 2 each in Teleop (manual TU13 Table 10-2), recorded by the end-of-match scout", () => {
+  it("T-311: the hive cell count at the end scores 2 each in Teleop (manual TU13 Table 10-2), recorded by the tip scout", () => {
     const cell = def.fields.find((f) => f.key === "hiveCellPollenNectar");
     expect(cell?.points).toEqual({ mode: "perTally", value: 2 });
     expect(phaseOfSection.get(cell?.section ?? "")).toBe("teleop");
     expect(cell?.category).toBe("Hive");
-    expect(BIOBUZZ_CONFIG.allianceRoles?.find((r) => r.id === "garden")?.fieldKeys).toContain("hiveCellPollenNectar");
+    expect(BIOBUZZ_CONFIG.allianceRoles?.find((r) => r.id === "hive")?.fieldKeys).toContain("hiveCellPollenNectar");
   });
 
   it("T-290: the per-robot fields score nothing by themselves (the alliance's recorded fields carry the points)", () => {

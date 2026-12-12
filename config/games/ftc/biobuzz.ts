@@ -144,7 +144,7 @@ export const BIOBUZZ_CONFIG = {
     }),
     counter("gardenPollenNectar", "In your Garden at the end", 1, "teleop", "Garden", { group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
     // T-311 (owner approved, 2026-12-12): POLLEN and NECTAR left in the alliance's upward-facing hive CELL at the end of the match, 2 each, TELEOP only
-    // (manual TU13 section 10.5, Table 10-2). An alliance count, so the end-of-match scout records it (allianceRoles "garden").
+    // (manual TU13 section 10.5, Table 10-2). An alliance count, recorded by the tip scout with the hive tips (allianceRoles "hive"; owner, 2026-12-12).
     field({ key: "hiveCellPollenNectar", kind: "counter", label: "In your Hive cell at the end", section: "teleop", category: "Hive", group: "hive", points: perTally(2), helpText: "Pollen and nectar left in your alliance's upward-facing cell once everything stops.", unrealisticAbove: BIOBUZZ_UNREALISTIC.hiveCellPollenNectar }),
 
     // --- endgame ---
@@ -178,12 +178,12 @@ export const BIOBUZZ_CONFIG = {
   /**
    * What the ALLIANCE scores is recorded by one scout per alliance (see `lib/forms/alliance-role.ts`), so it is never counted twice. T-290 (owner, 2026-12-11):
    * the tip scout records the hive tips (auto and teleop); the second scout records the end-of-match state: each flower's owner, contents and bottom nectar
-   * (in the field map panel), the garden count and (T-311) what is left in the hive cell. Both scouts record their own robot's volleys, pushes, flower placements and fouls. The role ids stay
+   * (in the field map panel) and the garden count. T-311: the tip scout also records what is left in the hive cell at the end. Both scouts record their own robot's volleys, pushes, flower placements and fouls. The role ids stay
    * "hive" and "garden" so stored entries and assignments keep their meaning. The other role's fields are stored absent.
    */
   allianceRoles: [
-    { id: "hive", label: "Hive tips", fieldKeys: ["autoTipHive", "teleTipHive"] },
-    { id: "garden", label: "Flowers, Garden and Hive cell at the end", fieldKeys: ["flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar", "gardenPollenNectar", "hiveCellPollenNectar"] },
+    { id: "hive", label: "Hive tips and Hive cell at the end", fieldKeys: ["autoTipHive", "teleTipHive", "hiveCellPollenNectar"] },
+    { id: "garden", label: "Flowers and Garden at the end", fieldKeys: ["flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar", "gardenPollenNectar"] },
   ],
 
   /**

@@ -112,8 +112,8 @@ describe("predictionShapeFor", () => {
       role: false,
       successLabel: "Park %",
       objectives: [
-        { id: "hive", label: "Hive tips" },
-        { id: "garden", label: "Flowers, Garden and Hive cell at the end" },
+        { id: "hive", label: "Hive tips and Hive cell at the end" },
+        { id: "garden", label: "Flowers and Garden at the end" },
       ],
     });
   });
@@ -134,8 +134,8 @@ describe("allianceObjectives", () => {
 
   it("averages the teams that have a figure, so a team with none does not pull it down and nothing is counted twice", () => {
     expect(allianceObjectives(["7000", "7001"], predictions, shape)).toEqual([
-      { id: "hive", label: "Hive tips", points: 40, teams: 1 },
-      { id: "garden", label: "Flowers, Garden and Hive cell at the end", points: 10, teams: 1 },
+      { id: "hive", label: "Hive tips and Hive cell at the end", points: 40, teams: 1 },
+      { id: "garden", label: "Flowers and Garden at the end", points: 10, teams: 1 },
     ]);
   });
 
