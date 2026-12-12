@@ -39,8 +39,9 @@ const foul = (key: string, label: string): GameField => field({ key, kind: "togg
 const volleys = (key: string, section: string, group: string | undefined, overrideKey: string): GameField =>
   field({ key, kind: "tallyList", label: "Volleys into the Hive", section, category: "Hive", ...(group ? { group } : {}), itemLabel: "Volley", min: 0, max: 4, overrideKey, helpText: "Tap once per volley; it counts 4, lower it when fewer went in." });
 
-const hiveBalls = (key: string, section: string, group: string | undefined): GameField =>
-  field({ key, kind: "counter", label: "Balls into the Hive (if you counted them)", section, category: "Hive", ...(group ? { group } : {}), helpText: "Above 0, this replaces the volleys' total.", unrealisticAbove: 40 });
+/** T-350 (owner, 2026-12-12): the exact counts are known only at the end, so both sit in Endgame, named for their phase there; each still replaces its own phase's volleys. */
+const hiveBalls = (key: string, phase: "Auto" | "Teleop"): GameField =>
+  field({ key, kind: "counter", label: `${phase} balls into the Hive (if you counted them)`, section: "endgame", category: "Hive", helpText: `Above 0, this replaces the ${phase === "Auto" ? "Autonomous" : "Teleoperated"} volleys' total.`, unrealisticAbove: 40 });
 
 /**
  * T-290: where the four flowers are, as the audience sees the field (x left to right, y from the rear wall to the audience wall; manual TU13, Figure 9-2): one
@@ -105,14 +106,12 @@ export const BIOBUZZ_CONFIG = {
     toggle("autoLeave", "Leave", 3, "autonomous", "Leave"),
     toggle("autoPark", "Park", 5, "autonomous", "Park"),
     counter("autoTipHive", "Tip Hive", 20, "autonomous", "Hive", { unrealisticAbove: BIOBUZZ_UNREALISTIC.autoTipHive, statRoles: ["primaryScoring"], shareBy: "autoVolleys" }),
-    // T-290: what THIS robot launched into its hive, one tap per volley (4 by default, the G407 carrying limit), and the exact count when the scout has one
+    // T-290: what THIS robot launched into its hive, one tap per volley (4 by default, the G407 carrying limit); the exact count, when the scout has one, is in Endgame (T-350)
     volleys("autoVolleys", "autonomous", undefined, "autoHiveBalls"),
-    hiveBalls("autoHiveBalls", "autonomous", undefined),
 
     // --- teleop: Hive, then Garden, then the Flower map, so the tap controls sit together ---
     counter("teleTipHive", "Tip Hive", 20, "teleop", "Hive", { group: "hive", unrealisticAbove: BIOBUZZ_UNREALISTIC.teleTipHive, statRoles: ["primaryScoring"], shareBy: "teleVolleys" }),
     volleys("teleVolleys", "teleop", "hive", "teleHiveBalls"),
-    hiveBalls("teleHiveBalls", "teleop", "hive"),
     // T-290: this robot's pushes into its garden (each 1 to 4: herding counts as CONTROL, G407), the exact count when the scout has one, and what it cleared out
     // of the opponent's garden (defense). The alliance's garden count at the end stays with the second scout (`gardenPollenNectar`).
     field({ key: "gardenPushes", kind: "tallyList", label: "Pushes into the Garden", section: "teleop", category: "Garden", group: "garden", itemLabel: "Push", min: 1, max: 4, overrideKey: "gardenPushedBalls", helpText: "Tap once per push; it counts 4, lower it when fewer went in." }),
@@ -149,6 +148,8 @@ export const BIOBUZZ_CONFIG = {
 
     // --- endgame ---
     toggle("endgamePark", "Park", 5, "endgame", "Park"),
+    hiveBalls("autoHiveBalls", "Auto"),
+    hiveBalls("teleHiveBalls", "Teleop"),
 
     // --- general: incidents (yes/no, no points), then the comments ---
     incident("diedDuringMatch", "Died During Match", ["reliability", "died"]),

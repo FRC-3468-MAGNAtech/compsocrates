@@ -254,7 +254,7 @@ describe("each robot's share of the tips in the match breakdown (T-290)", () => 
     expect(counts["Pushes into the Garden"]).toBe(2);
     expect(counts["Cleared from the opponent's Garden"]).toBe(1);
     expect(counts.Flowers).toBe(3);
-    expect(counts["Balls into the Hive (if you counted them)"]).toBeUndefined();
+    expect(counts["Teleop balls into the Hive (if you counted them)"]).toBeUndefined();
   });
 });
 

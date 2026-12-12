@@ -26,8 +26,8 @@ const OLD_BOTTOM = "flowerBottomNectar";
 const NEW_KEYS = ["flowerOwnedCount", "flowerBottomNectarCount"];
 /** The generated form field keys for the original keys: the old toggle becomes the owned count and the Bottom Nectar count. */
 const generatedKeys = (keys: string[]): string[] => keys.flatMap((k) => (k === OLD_BOTTOM ? NEW_KEYS : [k]));
-// T-290: the per-robot fields (what THIS robot did) and the foul tags, added beside the original ones
-const T290_KEYS = ["autoVolleys", "autoHiveBalls", "teleVolleys", "teleHiveBalls", "gardenPushes", "gardenPushedBalls", "gardenCleared", "flowerPlaced", "foulG407", "foulG410", "foulG417", "foulG418", "foulG409"];
+// T-290: the per-robot fields (what THIS robot did) and the foul tags, added beside the original ones (T-350: the two counted Hive ball totals moved to Endgame)
+const T290_KEYS = ["autoVolleys", "teleVolleys", "gardenPushes", "gardenPushedBalls", "gardenCleared", "flowerPlaced", "autoHiveBalls", "teleHiveBalls", "foulG407", "foulG410", "foulG417", "foulG418", "foulG409"];
 // T-311 (owner approved, 2026-12-12): the hive cell count at the end of the match, the one scored field added since the original form
 const T311_KEYS = ["hiveCellPollenNectar"];
 const withoutT290 = (keys: string[]): string[] => keys.filter((k) => !T290_KEYS.includes(k) && !T311_KEYS.includes(k));
@@ -232,7 +232,15 @@ describe("BIOBUZZ generated form", () => {
   it("puts teleop's fields in the Hive, Garden and Flower groups, side by side (T-290)", () => {
     const teleop = form.sections.find((s) => s.id === "teleop");
     expect(teleop?.groups?.map((g) => g.id)).toEqual(["hive", "garden", "flower"]);
-    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", teleVolleys: "hive", teleHiveBalls: "hive", gardenPushes: "garden", gardenPushedBalls: "garden", gardenCleared: "garden", flowerPlaced: "flower", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower", gardenPollenNectar: "garden", hiveCellPollenNectar: "hive" });
+    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", teleVolleys: "hive", gardenPushes: "garden", gardenPushedBalls: "garden", gardenCleared: "garden", flowerPlaced: "flower", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower", gardenPollenNectar: "garden", hiveCellPollenNectar: "hive" });
+  });
+
+  it("puts both counted Hive ball totals in Endgame, named for their phase (T-350)", () => {
+    const endgame = form.sections.find((s) => s.id === "endgame");
+    const labels = Object.fromEntries((endgame?.fields ?? []).map((f) => [f.key, f.label]));
+    expect(labels.autoHiveBalls).toBe("Auto balls into the Hive (if you counted them)");
+    expect(labels.teleHiveBalls).toBe("Teleop balls into the Hive (if you counted them)");
+    for (const id of ["autonomous", "teleop"]) expect(form.sections.find((s) => s.id === id)?.fields.some((f) => f.key.endsWith("HiveBalls"))).toBe(false);
   });
 });
 
