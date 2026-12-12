@@ -229,6 +229,7 @@ function EndRecord({
   own,
   endState,
   disabled,
+  ownerHint = true,
   onAnswer,
 }: {
   item: number;
@@ -237,6 +238,8 @@ function EndRecord({
   endState: FieldMapEndState;
   disabled?: boolean;
   onAnswer?: (answer: Answer) => void;
+  /** T-308: off where the panel says it once above the cards (FieldMapEndRecord) */
+  ownerHint?: boolean;
 }) {
   const scoring = scoresFor(own.owner, endState.scouted);
   const fillMax = endState.config.fillMax;
@@ -266,7 +269,7 @@ function EndRecord({
           );
         })}
       </div>
-      <p className="text-xs text-[var(--muted-foreground)]">Owner: the color of the top-most nectar.</p>
+      {ownerHint && <p className="text-xs text-[var(--muted-foreground)]">Owner: the color of the top-most nectar.</p>}
       {scoring && (
         <>
           {fillMax !== undefined && (
@@ -353,6 +356,7 @@ export function FieldMap({
   onPlaced,
   endState,
   disabled,
+  tapToPick = false,
 }: {
   label: string;
   itemLabel?: string;
@@ -364,12 +368,14 @@ export function FieldMap({
   onPlaced: (item: number, count: number) => void;
   endState?: FieldMapEndState | null;
   disabled?: boolean;
+  /** T-308: always pick one item at a time, whatever the width (the practice workspace's form panel, which can be dragged wide) */
+  tapToPick?: boolean;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   // T-308: phone-like by the panel's own width, so the practice workspace's narrow form column on a computer behaves like a phone
   const { ref: rootRef, width } = useElementWidth<HTMLDivElement>();
-  const narrow = isNarrowWidth(width);
+  const narrow = tapToPick || isNarrowWidth(width);
   const owners = endState ? pointerItems(endState.values, endState.fieldKey, endState.config.items) : [];
   const seatLabel = SEATS.find((s) => s.id === seat)?.label ?? "";
   const onlyPicked = narrow && !showAll;
@@ -433,6 +439,7 @@ export function FieldMapEndRecord({
   seat,
   endState,
   disabled,
+  tapToPick = false,
 }: {
   label: string;
   itemLabel?: string;
@@ -441,11 +448,13 @@ export function FieldMapEndRecord({
   seat: Seat;
   endState: FieldMapEndState;
   disabled?: boolean;
+  /** T-308: always pick one item at a time, whatever the width (the practice workspace's form panel) */
+  tapToPick?: boolean;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   const { ref: rootRef, width } = useElementWidth<HTMLDivElement>();
-  const narrow = isNarrowWidth(width);
+  const narrow = tapToPick || isNarrowWidth(width);
   const owners = pointerItems(endState.values, endState.fieldKey, endState.config.items);
   const seatLabel = SEATS.find((s) => s.id === seat)?.label ?? "";
   const onlyPicked = narrow && !showAll;
@@ -502,6 +511,8 @@ export function FieldMapEndRecord({
         ))}
       </div>
 
+      <p className="-mt-1 text-xs text-[var(--muted-foreground)]">Owner: the color of the top-most nectar.</p>
+
       {narrow && <PickRow itemLabel={itemLabel} count={items.length} selected={selected} showAll={showAll} onShowAll={setShowAll} />}
 
       <div className={cn("grid grid-cols-1 gap-3 @xl:grid-cols-2", onlyPicked && selected === null && "hidden")}>
@@ -514,7 +525,7 @@ export function FieldMapEndRecord({
               <div className="text-sm font-semibold">
                 {itemLabel} {item}
               </div>
-              <EndRecord item={item} itemLabel={itemLabel} own={own} endState={endState} disabled={disabled} onAnswer={(a) => answered(item, a)} />
+              <EndRecord item={item} itemLabel={itemLabel} own={own} endState={endState} disabled={disabled} ownerHint={false} onAnswer={(a) => answered(item, a)} />
             </ItemCard>
           );
         })}

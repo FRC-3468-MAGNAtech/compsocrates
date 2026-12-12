@@ -78,6 +78,13 @@ describe("FieldMap", () => {
     expect(html).not.toContain("top-most nectar");
   });
 
+  it("tapToPick (the practice form panel, any width) shows no card until a flower is tapped, with Show all (T-308)", () => {
+    const html = text(renderToString(<FieldMap label="Flowers" itemLabel="Flower" items={ITEMS} seat="red" placed={[0, 0, 0, 0]} onPlaced={noop} tapToPick />));
+    expect(html).not.toContain('data-testid="field-map-card-');
+    expect(html).toContain('data-testid="field-map-show-all"');
+    expect(html).toContain('data-testid="field-map-hint"');
+  });
+
   it("gives the end-of-match scout each item's owner (Red, Blue, Nobody), contents and toggle", () => {
     const values = { "__ptr.flowerPollenNectar.owner1": "red", "__ptr.flowerPollenNectar.count1": 3 };
     const html = text(

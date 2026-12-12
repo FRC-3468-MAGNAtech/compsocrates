@@ -921,6 +921,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
         seat={seat}
         endState={endState}
         disabled={isLocked(endState.fieldKey)}
+        tapToPick={compact}
       />
     ) : null;
 
@@ -943,6 +944,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
             placed={Array.isArray(values[field.key]) ? (values[field.key] as number[]) : []}
             onPlaced={(item, count) => setFieldValue(field.key, withMapCount(values, field, item, count)[field.key])}
             disabled={isLocked(field.key)}
+            tapToPick={compact}
             endState={endSectionId ? null : endState}
           />
         </div>
