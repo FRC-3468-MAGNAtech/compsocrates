@@ -19,7 +19,7 @@ export const V2_2_5_ITEMS: readonly V2Item[] = [
   item("new", BOTH, `Match Scout: a warning (and "Submit anyway?") when the robot is not in the match on the Match List or the assignments, or is not the robot you are assigned`, "lib/scheduler/match-check.ts"), // T-348
   // --- IMPROVED (3) ---
   item("improved", BOTH, `Duplicate entries: when a robot is scouted more than once in a match, the first entry is used and the others are left out of stats and the Analytics tables`, "lib/analytics/duplicates.ts"), // T-349, T-351
-  item("improved", FTC_ONLY, `Match Scout: the counted "balls into the Hive" totals are now in Endgame`, "config/games/ftc/biobuzz.ts"), // T-350
+  item("improved", FTC_ONLY, `Match Scout: the Teleoperated "Balls into the Hive (if you counted them)" box is now in Endgame`, "config/games/ftc/biobuzz.ts"), // T-350
   item("improved", BOTH, `Analytics tables: rows with the same value (such as the same accuracy) are ordered by match, alliance and scout name`, "lib/analytics/table-sort.ts"), // T-352
   // --- FIXED (1) ---
   item("fixed", BOTH, `Match Scout: the next assignment moves on as soon as anyone scouts that match, so scouts are no longer sent to a match that is already over`, "lib/dashboard/insights.ts"), // T-347

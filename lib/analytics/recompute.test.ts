@@ -9,7 +9,7 @@ import { canRecalculateAccuracy, recomputeQuietly, shouldRecomputeAfterSave } fr
 const mocks = vi.hoisted(() => ({
   getMatchesForEvent: vi.fn(),
   getEventEntries: vi.fn(),
-  updateEntry: vi.fn(async (..._args: unknown[]) => {}),
+  updateEntry: vi.fn(async (...args: unknown[]) => void args),
   getHandScores: vi.fn(async (): Promise<unknown[]> => []),
 }));
 vi.mock("@/lib/official-scores", () => ({ getHandScores: mocks.getHandScores }));
