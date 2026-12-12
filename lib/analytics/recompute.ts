@@ -55,6 +55,8 @@ export type EventRescorePatch = {
   before: AccuracyResult;
   after: AccuracyResult;
   autoFlags: AutoFlag[];
+  /** The entry's stored automatic flags before (so a recompute writes only what changed). */
+  beforeAutoFlags: AutoFlag[];
   /**
    * T-356: the entry's alliance has no official score here AND a read that could have given one failed (the API's level, or the hand-entered
    * scores), so `after` says only that the data was not reachable. The automatic recompute after a save does not write these.
@@ -137,10 +139,27 @@ export async function computeEventRescorePlan(
       before: entry.accuracy ?? notApplicableAccuracy,
       after: accuracy,
       autoFlags,
+      beforeAutoFlags: entry.autoFlags,
     });
   }
   return patches;
 }
+
+const sameNumber = (a: number | null | undefined, b: number | null | undefined) => (a ?? null) === (b ?? null);
+/** Same as stored, at the precision a program keeps (the default program stores a whole percent). */
+function sameAccuracy(a: AccuracyResult, b: AccuracyResult): boolean {
+  const pct = (r: AccuracyResult) => (r.value === null ? null : Math.round(r.value * 100));
+  return a.status === b.status && pct(a) === pct(b) && sameNumber(a.officialScore, b.officialScore) && sameNumber(a.scoutedTotal, b.scoutedTotal) && sameNumber(a.penaltyPoints, b.penaltyPoints);
+}
+const flagKey = (flags: readonly AutoFlag[]) => flags.map((f) => `${f.ruleId}:${f.dismissed ? 1 : 0}`).sort().join("|");
+
+/** T-356: would writing this patch change what is stored (accuracy or automatic flags)? */
+export function patchWritesSomething(patch: EventRescorePatch): boolean {
+  return !sameAccuracy(patch.before, patch.after) || flagKey(patch.beforeAutoFlags) !== flagKey(patch.autoFlags);
+}
+
+/** At most this many read-and-write passes per recompute (see `recomputeForEvent`). */
+export const RECOMPUTE_MAX_PASSES = 3;
 
 /**
  * What an event rescore will write. With `skipNoOfficialScore` (a program whose entries have no official score until FIRST posts one) an entry whose new accuracy
@@ -194,9 +213,16 @@ export async function recalculateMatch(args: {
  * "Needs Robots" to "Complete" once its alliance partner gets scouted too.
  */
 export async function recomputeForEvent(teamId: string, eventCode: string, season: number, resolveForm: FormResolver = builtinFormResolver, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
-  const patches = await computeEventRescorePlan(teamId, eventCode, season, resolveForm, program);
-  // T-356: a failed read (the API or the hand-entered scores) never turns recorded accuracy into "n/a" until the next save: those entries are left as they are
-  await applyEventRescorePlan(patches.filter((p) => !p.scoreUnavailable), program);
+  // T-356: several browsers recompute after their saves at once; one that read the entries earlier (before a partner's entry) could finish last and write
+  // its older numbers over newer ones, so a match's accuracy flipped between saves. Each pass writes only what changed, then the entries are read again; the
+  // run ends when a pass finds nothing to change, so the last run to finish leaves accuracy matching every entry it saw.
+  for (let pass = 0; pass < RECOMPUTE_MAX_PASSES; pass++) {
+    const patches = await computeEventRescorePlan(teamId, eventCode, season, resolveForm, program);
+    // a failed read (the API or the hand-entered scores) never turns recorded accuracy into "n/a" until the next save: those entries are left as they are
+    const writes = patches.filter((p) => !p.scoreUnavailable && patchWritesSomething(p));
+    if (writes.length === 0) return;
+    await applyEventRescorePlan(writes, program);
+  }
 }
 
 /**
