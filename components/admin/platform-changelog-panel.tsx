@@ -11,7 +11,7 @@ import { PROGRAMS } from "@/config/programs";
 import { formatEntryDate, localIsoDate } from "@/lib/changelog";
 import { usePlatformFeed } from "@/lib/platform-changelog/client";
 import { emptyEntryInput, entryToInput, taggedForAll, type EntryInput, type PlatformEntry } from "@/lib/platform-changelog/model";
-import { v223Template } from "@/lib/platform-changelog/template";
+import { v224Template } from "@/lib/platform-changelog/template";
 import { cn } from "@/lib/utils";
 
 type EditorState = { key: number; entry: PlatformEntry | null; initial: EntryInput };
@@ -68,8 +68,8 @@ export function PlatformChangelogPanel() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* Fills the editor only: nothing is saved until the owner presses Save as draft or Publish. */}
-          <Button variant="outline" className="min-h-11" onClick={() => openEditor(null, v223Template(localIsoDate(new Date())))} disabled={!loaded || !!error}>
-            Start from the v2.2.3 template
+          <Button variant="outline" className="min-h-11" onClick={() => openEditor(null, v224Template(localIsoDate(new Date())))} disabled={!loaded || !!error}>
+            Start from the v2.2.4 template
           </Button>
           <Button className="min-h-11" onClick={() => openEditor(null)} disabled={!loaded || !!error}>
             <Plus className="h-4 w-4" /> New entry

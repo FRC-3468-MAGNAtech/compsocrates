@@ -4,32 +4,32 @@ import { describe, expect, it } from "vitest";
 import { PROGRAM_IDS } from "@/config/programs/types";
 import { MAX_CHANGE_TEXT } from "@/lib/changelog";
 import { parseEntryInput } from "@/lib/platform-changelog/model";
-import { v223Template } from "@/lib/platform-changelog/template";
-import { V2_2_3_ITEMS, v223EntryInput } from "@/lib/platform-changelog/v2-2-3-entry";
+import { v224Template } from "@/lib/platform-changelog/template";
+import { V2_2_4_ITEMS, v224EntryInput } from "@/lib/platform-changelog/v2-2-4-entry";
 
 const BANNED = /rules|firestore|admin sdk|credentials|api key|token|security|vulnerab/i;
 
-describe("the v2.2.3 entry and its editor template", () => {
-  const t = v223Template("2026-12-12");
+describe("the v2.2.4 entry and its editor template", () => {
+  const t = v224Template("2026-12-12");
 
-  it("is titled CompSocrates v2.2.3, tagged for both programs, and passes the server's validation", () => {
-    expect(t.title).toBe("CompSocrates v2.2.3");
-    expect(t.version).toBe("v2.2.3");
+  it("is titled CompSocrates v2.2.4, tagged for both programs, and passes the server's validation", () => {
+    expect(t.title).toBe("CompSocrates v2.2.4");
+    expect(t.version).toBe("v2.2.4");
     expect(t.programs).toEqual([...PROGRAM_IDS]);
-    expect(t).toEqual(v223EntryInput("2026-12-12"));
+    expect(t).toEqual(v224EntryInput("2026-12-12"));
     const parsed = parseEntryInput(t);
     expect(parsed.ok).toBe(true);
-    if (parsed.ok) expect(parsed.value.items).toHaveLength(V2_2_3_ITEMS.length);
+    if (parsed.ok) expect(parsed.value.items).toHaveLength(V2_2_4_ITEMS.length);
     for (const i of t.items) expect(Object.keys(i).sort()).toEqual(["category", "programs", "text"]);
   });
 
   it("has the items per section", () => {
-    const count = (c: string) => V2_2_3_ITEMS.filter((i) => i.category === c).length;
-    expect({ new: count("new"), improved: count("improved"), fixed: count("fixed"), removed: count("removed") }).toEqual({ new: 1, improved: 0, fixed: 0, removed: 0 });
+    const count = (c: string) => V2_2_4_ITEMS.filter((i) => i.category === c).length;
+    expect({ new: count("new"), improved: count("improved"), fixed: count("fixed"), removed: count("removed") }).toEqual({ new: 0, improved: 1, fixed: 1, removed: 0 });
   });
 
   it("is plain, short, user-facing text", () => {
-    for (const i of V2_2_3_ITEMS) {
+    for (const i of V2_2_4_ITEMS) {
       expect(i.text.length, i.text).toBeLessThanOrEqual(MAX_CHANGE_TEXT);
       expect(i.text, i.text).toBe(i.text.trim());
       expect(i.text, i.text).not.toMatch(/[<*`]|\]\(|[\u0000-\u001F]/);
@@ -38,6 +38,6 @@ describe("the v2.2.3 entry and its editor template", () => {
   });
 
   it("every proof file exists in the repository", () => {
-    for (const i of V2_2_3_ITEMS) expect(existsSync(path.join(process.cwd(), i.proof!)), i.proof).toBe(true);
+    for (const i of V2_2_4_ITEMS) expect(existsSync(path.join(process.cwd(), i.proof!)), i.proof).toBe(true);
   });
 });
