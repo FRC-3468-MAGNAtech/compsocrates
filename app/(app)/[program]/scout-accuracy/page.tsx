@@ -28,6 +28,9 @@ import { useActiveEvents } from "@/lib/active-event";
 import { GameSelect } from "@/components/scout-stats/game-select";
 import { useForms } from "@/lib/forms/forms-context";
 import { orderPrimaryFirst } from "@/lib/active-events";
+import { GradeTable } from "@/components/scout-stats/grade-table";
+import { canSeeGrades, estimateGrades } from "@/lib/scout-stats/grade-estimate";
+import { cn } from "@/lib/utils";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory } from "@/lib/scout-stats/types";
 
 const GUEST_ACCURACY_PAGE_ID = "guest-scout-accuracy";
@@ -104,11 +107,31 @@ export default function ScoutAccuracyPage() {
   const sessionsById = useMemo(() => new Map(sources.sessions.map((s) => [s.id, s])), [sources.sessions]);
 
   // Each tab's marks: Real Event the live alliances, Trial and Competitive the practice sessions of that mode (T-198).
-  const rescoutMarks = useMemo(
-    () => (teamRescouts.length === 0 ? undefined : scoutRescoutMarks(rescoutChecks(teamRescouts, sources.entries, programConfig.event.allianceSize), category)),
-    [category, teamRescouts, sources.entries, programConfig.event.allianceSize]
+  const checks = useMemo(
+    () => (teamRescouts.length === 0 ? undefined : rescoutChecks(teamRescouts, sources.entries, programConfig.event.allianceSize)),
+    [teamRescouts, sources.entries, programConfig.event.allianceSize]
   );
+  const rescoutMarks = useMemo(() => (checks ? scoutRescoutMarks(checks, category) : undefined), [checks, category]);
   const showRescoutFlags = canSeeRescoutFlags(effectiveProfile);
+
+  // T-377: the Grade view of Real Event, for admins and Team Coaches; one competition at a time (the Real Event calculation's event).
+  const gradesAllowed = canSeeGrades(effectiveProfile);
+  const [gradeOn, setGradeOn] = useState(false);
+  const showGrades = gradesAllowed && gradeOn && category === "real-event";
+  const gradeEvent = realEventScope.eventCode;
+  const grades = useMemo(
+    () =>
+      showGrades && gradeEvent && result
+        ? estimateGrades({
+            eventCode: gradeEvent,
+            scouts: result.rows.map((r) => ({ uid: r.uid, name: r.name, estimate: r.adjustedAccuracy ?? r.accuracy })),
+            entries: sources.entries,
+            sessions: sources.sessions,
+            checks,
+          })
+        : [],
+    [showGrades, gradeEvent, result, sources.entries, sources.sessions, checks]
+  );
 
   const selectedDetail = selectedUid ? (result?.detailsByUid.get(selectedUid) ?? null) : null;
   const allSessionsForSelectedScout = useMemo(
@@ -177,8 +200,39 @@ export default function ScoutAccuracyPage() {
             <GlassPanel className="text-center text-sm text-[var(--muted-foreground)]">No practice sessions yet</GlassPanel>
           )}
 
+          {gradesAllowed && category === "real-event" && (
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                aria-pressed={gradeOn}
+                onClick={() => setGradeOn((on) => !on)}
+                data-testid="grade-toggle"
+                className={cn(
+                  "glass-pill inline-flex min-h-11 items-center px-4 text-sm font-medium",
+                  gradeOn ? "text-[var(--color-primary-foreground)]" : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                )}
+                style={gradeOn ? { background: "var(--theme-gradient)" } : undefined}
+              >
+                Grade
+              </button>
+              {showGrades && (
+                <span className="text-xs text-[var(--muted-foreground)]">
+                  An estimate out of 100 for one competition. Full points at each pass mark, never below half; * means no data, not counted against.
+                </span>
+              )}
+            </div>
+          )}
+
           <GlassPanel>
-            <LeaderboardTable category={category} rows={result.rows} onViewDetails={setSelectedUid} rescoutMarks={rescoutMarks} showRescoutFlags={showRescoutFlags} />
+            {showGrades ? (
+              gradeEvent ? (
+                <GradeTable grades={grades} />
+              ) : (
+                <p className="p-6 text-center text-sm text-[var(--muted-foreground)]">Pick an event in the Real Event calculation to grade that competition.</p>
+              )
+            ) : (
+              <LeaderboardTable category={category} rows={result.rows} onViewDetails={setSelectedUid} rescoutMarks={rescoutMarks} showRescoutFlags={showRescoutFlags} />
+            )}
           </GlassPanel>
 
           {result.unassigned && (result.unassigned.sessions > 0 || result.unassigned.entries > 0) && <UnassignedRow category={category} stats={result.unassigned} />}
