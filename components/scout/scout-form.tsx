@@ -46,7 +46,7 @@ import { AlliancePointersPanel } from "@/components/scout/alliance-pointers-pane
 import { allianceOfTeam, pointerField, readPointersPreference, withPointerDetail, withPointerTotal, writePointersPreference } from "@/lib/forms/alliance-pointers";
 import { ALLIANCE_ROLE_KEY, allianceRoleFor, allianceRoleIds, allianceRoleNote, applyAllianceRole, hasAllianceRoles } from "@/lib/forms/alliance-role";
 import { isSystemField, type FormValue, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
-import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
+import { formatMatch } from "@/lib/analytics/game-schema";
 import type { EventInfo } from "@/lib/events/types";
 import { eventTitle } from "@/lib/events/names";
 import { withKnownTeams } from "@/lib/scheduler/known-matches";
@@ -386,8 +386,8 @@ function layoutBlocks(fields: FormField[]): Block[] {
   return blocks;
 }
 
-function matchLabel(assigned: AssignedMatch) {
-  return `${assigned.type} ${MATCH_TYPE_PREFIX[assigned.type]}${assigned.match.matchNumber}`;
+function matchLabel(assigned: AssignedMatch, eventCode?: string) {
+  return `${assigned.type} ${formatMatch({ matchType: assigned.type, matchNumber: assigned.match.matchNumber, eventCode })}`;
 }
 
 export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function ScoutForm(
@@ -828,14 +828,14 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
       )}
       <div className="flex flex-wrap gap-3">
         <Button size="lg" className="gap-2" disabled={isLocked("match")} onClick={() => setMatchDialogOpen(true)}>
-          {assignedMatch ? matchLabel(assignedMatch) : "Pick match"}
+          {assignedMatch ? matchLabel(assignedMatch, activeEvent?.code) : "Pick match"}
         </Button>
         {!isLocked("match") && subInControl}
       </div>
       {validation.match && <p className="text-sm font-medium text-red-300">Select a match before submitting.</p>}
       {assignedMatch && (
         <div className="glass-card flex flex-wrap items-center gap-3 p-4 text-sm">
-          <Badge variant="accent">{matchLabel(assignedMatch)}</Badge>
+          <Badge variant="accent">{matchLabel(assignedMatch, activeEvent?.code)}</Badge>
           <span className="text-red-300">{assignedMatch.match.redTeams.join(", ") || "TBD"}</span>
           <span className="text-[var(--muted-foreground)]">vs</span>
           <span className="text-blue-300">{assignedMatch.match.blueTeams.join(", ") || "TBD"}</span>
@@ -1044,7 +1044,7 @@ export const ScoutForm = forwardRef<ScoutFormHandle, ScoutFormProps>(function Sc
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold">Restore draft?</div>
             <div className="text-xs text-[var(--muted-foreground)]">
-              {draftOffer.match ? matchLabel(draftOffer.match) : "No match picked"}
+              {draftOffer.match ? matchLabel(draftOffer.match, activeEvent?.code) : "No match picked"}
               {draftOffer.teamNumber ? ` · Team ${draftOffer.teamNumber}` : ""} &middot; saved {draftAge(draftOffer.savedAt)}
             </div>
           </div>

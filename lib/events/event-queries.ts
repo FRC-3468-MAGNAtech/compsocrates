@@ -1,5 +1,6 @@
 import type { ProgramId } from "@/config/programs/types";
-import { getEvent, getMatchesForEvent, getRankingsForEvent, getTeamsForEvent } from "@/lib/events/actions";
+import { getEvent, getRankingsForEvent, getTeamsForEvent } from "@/lib/events/actions";
+import { getMatchesForEvent } from "@/lib/events/matches-client";
 import { scopedKey } from "@/lib/program/paths";
 import type { ActionResult, EventInfo, EventMatch, EventRanking, EventTeam, MatchType } from "@/lib/events/types";
 

@@ -25,7 +25,7 @@ export function parseMatchType(input: string): MatchType | null {
   const t = input.trim().toLowerCase();
   if (t === "p" || t === "practice") return "Practice";
   if (t === "q" || t === "qual" || t === "quals" || t === "qualification" || t === "qualifications") return "Qualification";
-  if (t === "f" || t === "final" || t === "finals" || t === "playoff" || t === "playoffs") return "Playoff";
+  if (t === "f" || t === "sf" || t === "semifinal" || t === "semifinals" || t === "final" || t === "finals" || t === "playoff" || t === "playoffs") return "Playoff";
   return null;
 }
 

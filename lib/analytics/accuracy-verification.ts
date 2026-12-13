@@ -151,7 +151,7 @@ export function highAccuracyMatches(entries: readonly AnalyticsEntry[], schedule
 
     let match = byMatch.get(key);
     if (!match) {
-      match = { key, eventKey, eventName: eventName(eventKey) || eventKey || "Event", matchKey, matchLabel: formatMatchIdLong(matchKey), sortOrder: matchOrder(matchKey), matchAccuracy: null, alliances: [] };
+      match = { key, eventKey, eventName: eventName(eventKey) || eventKey || "Event", matchKey, matchLabel: formatMatchIdLong(matchKey, eventKey), sortOrder: matchOrder(matchKey), matchAccuracy: null, alliances: [] };
       byMatch.set(key, match);
     }
     let group = match.alliances.find((a) => a.alliance === alliance);
@@ -206,7 +206,7 @@ export function highAccuracyPracticeSessions(entries: readonly AnalyticsEntry[],
       eventKey,
       eventName: eventName(eventKey) || eventKey || "Event",
       matchKey,
-      matchLabel: `${formatMatchIdLong(matchKey)} - ${mode} practice session`,
+      matchLabel: `${formatMatchIdLong(matchKey, eventKey)} - ${mode} practice session`,
       sortOrder: matchOrder(matchKey),
       matchAccuracy: accuracy,
       alliances: [{ alliance, teams, scouts, accuracy }],

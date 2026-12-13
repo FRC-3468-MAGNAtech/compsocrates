@@ -261,7 +261,7 @@ export function AccuracyVerificationView() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-semibold">
-                          {formatMatchIdLong(entryMatchId(entry))} - Team {entry.teamNumber || "-"}
+                          {formatMatchIdLong(entryMatchId(entry), entry.eventCode)} - Team {entry.teamNumber || "-"}
                         </p>
                         <p className="text-xs text-[var(--muted-foreground)]">Scout: {entry.scoutName || "Unknown"}</p>
                       </div>

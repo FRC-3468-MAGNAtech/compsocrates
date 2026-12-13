@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { GlassSkeletonCard } from "@/components/ui/glass-skeleton";
 import { BracketPicker } from "@/components/scout/bracket-picker";
 import { useEventQuery } from "@/lib/events/use-event-query";
-import { getMatchesForEvent } from "@/lib/events/actions";
+import { getMatchesForEvent } from "@/lib/events/matches-client";
 import { useProgram } from "@/lib/program/context";
 import { scopedKey } from "@/lib/program/paths";
 import type { EventInfo, EventMatch, MatchType } from "@/lib/events/types";

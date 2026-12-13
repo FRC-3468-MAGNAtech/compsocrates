@@ -1,4 +1,5 @@
 import { normalizeEventKey } from "@/config/event";
+import { finalsOf } from "@/lib/events/finals-registry";
 import { appMatchToCs, normalizeCsMatchId } from "@/data/cs/match-id";
 import { scoutEntryToCsDoc } from "@/data/cs/scouting";
 import { gameForDoc, getGamePlugin } from "@/lib/games/registry";
@@ -50,10 +51,12 @@ export function matchGroupKey(eventKey: string, matchId: string): string {
 }
 
 /** Long label for a short match id ("q12" -> "Qualification 12"). Unknown ids come back upper-cased. */
-export function formatMatchIdLong(matchId: string): string {
+export function formatMatchIdLong(matchId: string, eventKey?: string | null): string {
   const id = normalizeCsMatchId(matchId);
   const m = /^(p|q|qf|sf|f)(\d+)$/.exec(id);
   if (!m) return id ? id.toUpperCase() : "-";
+  // T-366: an `sf` id in the event's final series (a Finals game numbered like the bracket) is a Final
+  if (m[1] === "sf" && finalsOf(eventKey)?.has(Number(m[2]))) return `Final ${m[2]}`;
   const names: Record<string, string> = { p: "Practice", q: "Qualification", qf: "Quarterfinal", sf: "Semifinal", f: "Final" };
   return `${names[m[1]]} ${m[2]}`;
 }

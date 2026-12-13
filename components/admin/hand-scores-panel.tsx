@@ -12,7 +12,7 @@ import { useForms } from "@/lib/forms/forms-context";
 import { useAssignments } from "@/lib/assignments";
 import { logAuditEvent } from "@/lib/audit-log";
 import { reportFirestoreError } from "@/lib/firestore-errors";
-import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
+import { formatMatch } from "@/lib/analytics/game-schema";
 import { buildApiMatchLookup, recalculateMatch } from "@/lib/analytics/recompute";
 import {
   handScoreKey,
@@ -79,7 +79,7 @@ export function HandScoresPanel({ teamId, actorUid, actorName }: { teamId: strin
     setBusy(`lib-${key}`);
     setError(null);
     setNote(null);
-    const label = `${MATCH_TYPE_PREFIX[s.matchType]}${s.matchNumber}`;
+    const label = formatMatch({ ...s, eventCode: loaded.eventCode });
     try {
       const result = await library.addHandScoredMatch({ teamId, uid: actorUid, name: actorName }, loaded.eventCode, handScoreToMatch(s));
       if (result.ok) setNote(result.created ? `${label} added to the Match Library.` : `${label} updated in the Match Library.`);
@@ -171,7 +171,7 @@ export function HandScoresPanel({ teamId, actorUid, actorName }: { teamId: strin
     const score: HandScore = { ...input, excluded: false, enteredBy: actorUid, enteredAt: new Date().toISOString() };
     // the latest list, so a score another admin saved meanwhile is kept
     const current = await getHandScores(teamId, loaded.eventCode, program).catch(() => loaded.scores);
-    const label = `${MATCH_TYPE_PREFIX[input.matchType]}${input.matchNumber}`;
+    const label = formatMatch({ ...input, eventCode: loaded.eventCode });
     const ok = await commit("save", score, { next: upsertHandScore(current, score), action: "enter-official-score", after: { redScore: score.redScore, blueScore: score.blueScore, redTeams: score.redTeams, blueTeams: score.blueTeams } }, `${label} saved.`);
     if (ok) setDraft((d) => ({ ...EMPTY, matchType: d.matchType }));
   };
@@ -240,8 +240,7 @@ export function HandScoresPanel({ teamId, actorUid, actorName }: { teamId: strin
               return (
                 <div key={key} className="glass-card flex flex-wrap items-center gap-2 p-2.5 text-sm" data-match={key}>
                   <Badge variant="glass" className="font-mono">
-                    {MATCH_TYPE_PREFIX[s.matchType]}
-                    {s.matchNumber}
+                    {formatMatch({ ...s, eventCode: loaded.eventCode })}
                   </Badge>
                   <span className="text-red-300">
                     {s.redTeams.join(", ")} · {s.redScore}

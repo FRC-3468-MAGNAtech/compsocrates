@@ -1,7 +1,7 @@
 import { CURRENT_GAME_ID, PREDICTION } from "@/config/games";
 import { withoutLaterDuplicates } from "@/lib/analytics/duplicates";
 import type { OfficialMatch } from "@/lib/analytics/match-breakdown";
-import { MATCH_TYPE_PREFIX, matchSortValue } from "@/lib/analytics/game-schema";
+import { formatMatch, matchSortValue } from "@/lib/analytics/game-schema";
 import { docsForGame } from "@/lib/analytics/cs-docs";
 import { entryPredictionDoc, type ProgramGamePlugins } from "@/lib/analytics/rescout-docs";
 import { DEFAULT_PREDICTION_SHAPE } from "@/lib/games/common";
@@ -182,4 +182,4 @@ export function scheduleMatches(matches: readonly OfficialMatch[]): ScheduleMatc
 export const teamsInSchedule = (matches: readonly ScheduleMatch[]): Set<string> => new Set(matches.flatMap((m) => [...m.red, ...m.blue]));
 
 /** "P3" style short label, kept for screen-reader text where the title is too long. */
-export const matchShortLabel = (m: Pick<OfficialMatch, "matchType" | "matchNumber">): string => `${MATCH_TYPE_PREFIX[m.matchType]}${m.matchNumber}`;
+export const matchShortLabel = (m: Pick<OfficialMatch, "matchType" | "matchNumber"> & { eventCode?: string }): string => formatMatch(m);

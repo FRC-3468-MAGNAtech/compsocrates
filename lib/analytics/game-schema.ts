@@ -1,5 +1,6 @@
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { MatchType } from "@/lib/events/types";
+import { playoffLabel } from "@/lib/events/finals-registry";
 import { DEFAULT_FORM_ID, GAME_FORMS } from "@/lib/forms/builtin";
 import { entryValues } from "@/lib/forms/entry-values";
 import { coerceTallyList, coerceTimerList, matrixCells, resolveAlias, tallyStats, tallyTotal, timerStats } from "@/lib/forms/values";
@@ -74,8 +75,9 @@ const MATCH_TYPE_ORDER: Record<MatchType, number> = {
   Playoff: 2,
 };
 
-export function formatMatch(entry: Pick<ScoutEntry, "matchType" | "matchNumber">): string {
-  return `${MATCH_TYPE_PREFIX[entry.matchType]}${entry.matchNumber}`;
+/** "Q12", "P3"; a playoff match is "SF5" (the bracket) or "F14" (the final series) once its event's playoffs are loaded, else "F5" (T-366). */
+export function formatMatch(entry: Pick<ScoutEntry, "matchType" | "matchNumber"> & { eventCode?: string | null }): string {
+  return playoffLabel(entry) ?? `${MATCH_TYPE_PREFIX[entry.matchType]}${entry.matchNumber}`;
 }
 
 export function matchSortValue(entry: Pick<ScoutEntry, "matchType" | "matchNumber">): number {

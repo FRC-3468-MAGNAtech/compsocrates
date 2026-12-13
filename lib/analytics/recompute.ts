@@ -1,4 +1,4 @@
-import { getMatchesForEvent } from "@/lib/events/actions";
+import { getMatchesForEvent } from "@/lib/events/matches-client";
 import type { EventMatch, MatchType } from "@/lib/events/types";
 import { formatMatch } from "@/lib/analytics/game-schema";
 import { getEventEntries, notApplicableAccuracy, updateEntry, type AccuracyResult, type AutoFlag } from "@/lib/scout-entries";

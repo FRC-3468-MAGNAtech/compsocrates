@@ -16,7 +16,7 @@ import {
   type CsAssignmentRow,
 } from "@/data/cs/assignments";
 import { commitPlan, eventRowsQuery, fetchMemberNames, fetchRows } from "@/lib/assignment-io";
-import { getMatchesForEvent } from "@/lib/events/actions";
+import { getMatchesForEvent } from "@/lib/events/matches-client";
 import { useEventQuery } from "@/lib/events/use-event-query";
 import { auth, isFirebaseConfigured } from "@/lib/firebase/client";
 import { readFailureReporter } from "@/lib/read-failures";
