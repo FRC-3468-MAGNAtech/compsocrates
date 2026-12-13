@@ -89,7 +89,7 @@ describe("buildKeyStats", () => {
     };
     const e = { ...entry(2, {}), values: { gears: 4, spin: true } };
     const k = buildKeyStats(buildTeamStats([e], other), other);
-    expect(k).toEqual({ counters: [{ label: "Gears", avg: 4 }], rates: [{ label: "Spin", rate: 100 }] });
+    expect(k).toEqual({ counters: [{ label: "Gears", avg: 4 }], rates: [{ label: "Spin", rate: 100 }], objectives: [] });
   });
 });
 

@@ -116,6 +116,8 @@ export type TeamStats = {
    * alliances' points). Null when the game has no alliance objectives or no share was found.
    */
   allianceShare: number | null;
+  /** T-373: each alliance objective element as this robot's share (Team Breakdown's cards); empty without alliance objectives or robot scores. */
+  objectives: ObjectiveStat[];
   trend: Trend;
 };
 
@@ -159,6 +161,21 @@ export type RobotScore = {
   /** Points of the alliance objectives this robot was given a share of, and the alliances' points for those same objectives (for the "% of alliance"). */
   sharePoints: number;
   alliancePoints: number;
+  /** T-373: the same per objective field that has a share: this robot's points and its alliance's points. */
+  byField: Record<string, { sharePoints: number; alliancePoints: number }>;
+};
+
+/**
+ * T-373: one alliance objective (a game element such as Hive, Flower or Garden) as this robot's share, over the matches where a share was worked out:
+ * its mean points, and its mean percent of the alliance's (from the element's main scoring fields, such as the tips, when it has any). Null: no such match.
+ */
+export type ObjectiveStat = {
+  element: string;
+  /** What the percent is of: the main scoring fields' label ("Tip Hive") when the element has some, else the element's points ("Flower points"). */
+  basis: string;
+  avgPoints: number | null;
+  avgPercent: number | null;
+  matches: number;
 };
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
@@ -185,20 +202,23 @@ export function robotScores(entries: readonly AnalyticsEntry[], schema: Form, pa
     const own = shares.get(e.id) ?? {};
     let sharePoints = 0;
     let alliancePoints = 0;
+    const byField: RobotScore["byField"] = {};
     for (const m of objectives) {
       const recorded = isRecorded(e.values, m.field.key) ? fieldPoints(m.field, e.values[m.field.key]) : 0;
       const s = own[m.field.key];
       const shareP = s ? fieldPoints(m.field, s.share) : 0;
       if (s) {
+        const allianceP = fieldPoints(m.field, s.allianceValue);
         sharePoints += shareP;
-        alliancePoints += fieldPoints(m.field, s.allianceValue);
+        alliancePoints += allianceP;
+        byField[m.field.key] = { sharePoints: shareP, alliancePoints: allianceP };
       }
       if (m.phase in phase) phase[m.phase] += shareP - recorded;
     }
     const auto = round1(Math.max(0, phase.auto));
     const teleop = round1(Math.max(0, phase.teleop));
     const endgame = round1(Math.max(0, phase.endgame));
-    out.set(e.id, { auto, teleop, endgame, total: round1(auto + teleop + endgame + other), sharePoints, alliancePoints });
+    out.set(e.id, { auto, teleop, endgame, total: round1(auto + teleop + endgame + other), sharePoints, alliancePoints, byField });
   }
   return out;
 }
@@ -372,8 +392,37 @@ export function buildTeamStats(
     elementBreakdown,
     avgAccuracy: accuracies.length === 0 ? null : mean(accuracies),
     allianceShare,
+    objectives: objectiveStats(meta, entries, options.robotScores),
     trend: computeTrend(entries, avgTotal, scoreOf),
   };
+}
+
+/** T-373: the alliance objective fields grouped by element (their analytics category), in schema order, each as this robot's share (see `ObjectiveStat`). */
+function objectiveStats(meta: FieldMeta[], entries: AnalyticsEntry[], robot: ReadonlyMap<string, RobotScore> | undefined): ObjectiveStat[] {
+  if (!robot) return [];
+  const byElement = new Map<string, FieldMeta[]>();
+  for (const m of meta) {
+    if (m.field.allianceRole === undefined || !m.scored || (m.field.type !== "counter" && m.field.type !== "number")) continue;
+    const element = m.field.analytics?.category ?? elementOf(m);
+    byElement.set(element, [...(byElement.get(element) ?? []), m]);
+  }
+  return [...byElement.entries()].map(([element, fields]) => {
+    const main = fields.some((m) => hasRole(m.field, "primaryScoring")) ? fields.filter((m) => hasRole(m.field, "primaryScoring")) : fields;
+    const points: number[] = [];
+    const percents: number[] = [];
+    for (const e of entries) {
+      const r = robot.get(e.id);
+      if (!r) continue;
+      const got = fields.filter((m) => r.byField[m.field.key]);
+      if (got.length === 0) continue;
+      points.push(sum(got.map((m) => r.byField[m.field.key].sharePoints)));
+      const mainGot = main.filter((m) => r.byField[m.field.key]);
+      const alliance = sum(mainGot.map((m) => r.byField[m.field.key].alliancePoints));
+      if (alliance > 0) percents.push(Math.min(100, (sum(mainGot.map((m) => r.byField[m.field.key].sharePoints)) / alliance) * 100));
+    }
+    const basis = main.length < fields.length ? [...new Set(main.map((m) => m.field.label))].join(" and ") : `${element} points`;
+    return { element, basis, avgPoints: points.length > 0 ? mean(points) : null, avgPercent: percents.length > 0 ? mean(percents) : null, matches: points.length };
+  });
 }
 
 /** Recent entries (by submission time) against the overall average; needs at least one entry older than the recent window to mean anything. */

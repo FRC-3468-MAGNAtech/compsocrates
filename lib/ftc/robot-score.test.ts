@@ -4,6 +4,7 @@ import type { AnalyticsEntry } from "@/lib/analytics/entries";
 import { partnersFromMatches } from "@/lib/analytics/alliance-share";
 import { buildTeamReliability } from "@/lib/analytics/performance-reliability";
 import { buildAllTeamStats, robotScores } from "@/lib/analytics/team-stats";
+import { buildKeyStats } from "@/lib/analytics/team-card";
 import { getBuiltinForm } from "@/lib/forms/builtin";
 import { DEFAULT_FTC_FORM_ID, FTC_GAME_FORMS } from "@/lib/ftc/games";
 
@@ -48,8 +49,9 @@ const partnersOf = partnersFromMatches([{ eventCode: "EVT1", matchType: "Qualifi
 describe("robot scores (T-357)", () => {
   it("swaps the recorded alliance points for each robot's share, so the role a scout held no longer decides the score", () => {
     const scores = robotScores([hiveScout, gardenScout], form, partnersOf);
-    expect(scores.get("a")).toEqual({ auto: 3, teleop: 30, endgame: 0, total: 33, sharePoints: 30, alliancePoints: 46 });
-    expect(scores.get("b")).toEqual({ auto: 0, teleop: 16, endgame: 5, total: 21, sharePoints: 16, alliancePoints: 46 });
+    expect(scores.get("a")).toMatchObject({ auto: 3, teleop: 30, endgame: 0, total: 33, sharePoints: 30, alliancePoints: 46 });
+    expect(scores.get("b")).toMatchObject({ auto: 0, teleop: 16, endgame: 5, total: 21, sharePoints: 16, alliancePoints: 46 });
+    expect(scores.get("a")?.byField).toEqual({ teleTipHive: { sharePoints: 30, alliancePoints: 40 }, gardenPollenNectar: { sharePoints: 0, alliancePoints: 6 } });
     // the alliance's points are kept, only shared out
     expect(scores.get("a")!.total + scores.get("b")!.total).toBe(hiveScout.score.total + gardenScout.score.total);
   });
@@ -84,6 +86,19 @@ describe("robot scores (T-357)", () => {
     // the share row of the tips sits beside the alliance stat, with its percent of the alliance value
     expect(t100.fieldStats.teleTipHive__share).toMatchObject({ avg: 1.5, shareOfAlliance: 75 });
     expect(t200.fieldStats.gardenPollenNectar__share).toMatchObject({ avg: 6, shareOfAlliance: 100 });
+  });
+
+  it("gives Team Breakdown each robot's share of Hive (percent of the tips), Flower and Garden (T-373)", () => {
+    const stats = buildAllTeamStats([hiveScout, gardenScout], form, new Map(), partnersOf);
+    const card = buildKeyStats(stats.find((s) => s.teamNumber === 100)!, form);
+    const hive = card.objectives.find((o) => o.element === "Hive");
+    expect(hive).toMatchObject({ basis: "Tip Hive", avgPoints: 30, avgPercent: 75, matches: 1 });
+    expect(card.objectives.find((o) => o.element === "Garden")).toMatchObject({ avgPoints: 0, avgPercent: 0, matches: 1 });
+    expect(card.objectives.find((o) => o.element === "Flower")).toMatchObject({ avgPoints: null, matches: 0 }); // never recorded
+    const other = buildKeyStats(stats.find((s) => s.teamNumber === 200)!, form);
+    expect(other.objectives.find((o) => o.element === "Garden")).toMatchObject({ basis: "Garden points", avgPoints: 6, avgPercent: 100 });
+    // the alliance's own counts are no longer listed as card counters
+    expect(card.counters.some((c) => c.label.includes("Tip Hive"))).toBe(false);
   });
 
   it("feeds Performance and Reliability", () => {

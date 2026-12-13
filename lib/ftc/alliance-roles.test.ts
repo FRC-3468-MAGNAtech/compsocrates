@@ -192,8 +192,9 @@ describe("team stats over recorded entries", () => {
     expect(stats.fieldStats.autoLeave.allianceStat).toBeUndefined();
     expect(stats.fieldStats.autoLeave.rate).toBe(0);
     const card = buildKeyStats(stats, form);
-    expect(card.counters.map((c) => c.label)).toContain("Tip Hive (alliance)");
-    expect(card.counters.map((c) => c.label)).toContain("Bottom Nectar (alliance)"); // T-043: a count now, no longer an on/off rate
+    // T-373: the alliance objectives are shown as the robot's share (objectives), not as the alliance's counts
+    expect(card.counters.map((c) => c.label)).not.toContain("Tip Hive (alliance)");
+    expect(card.counters.map((c) => c.label)).not.toContain("Bottom Nectar (alliance)");
     expect(card.rates.find((r) => r.label.startsWith("Leave"))?.label).not.toContain("alliance");
   });
 
