@@ -132,7 +132,7 @@ describe("allianceObjectives", () => {
   const predictions = predictTeams(["7000", "7001"], docs, "combined", 85, GAME, plugins);
   const shape = predictionShapeFor(GAME, plugins);
 
-  it("averages the teams that have a figure, so a team with none does not pull it down and nothing is counted twice", () => {
+  it("(mean mode, no robot shares) averages the teams that have a figure, so a team with none does not pull it down and nothing is counted twice", () => {
     expect(allianceObjectives(["7000", "7001"], predictions, shape)).toEqual([
       { id: "hive", label: "Hive tips and Hive cell at the end", points: 40, teams: 1 },
       { id: "garden", label: "Flowers and Garden at the end", points: 10, teams: 1 },

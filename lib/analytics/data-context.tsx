@@ -16,7 +16,7 @@ import { resolveSingleEventCode, sameEventCode, type AnalyticsFilters } from "@/
 import { normalizeEventKey } from "@/config/event";
 import { appTestingEvent, isAppTestingCode, isTestEntry } from "@/lib/events/app-testing";
 import { buildAllTeamStats, robotScores, type RobotScore, type TeamStats } from "@/lib/analytics/team-stats";
-import { partnersFromMatches } from "@/lib/analytics/alliance-share";
+import { partnersFromMatches, type PartnersOf } from "@/lib/analytics/alliance-share";
 import { libraryMatchToOfficial } from "@/lib/analytics/match-breakdown";
 import { useTeamNames } from "@/lib/analytics/use-event-data";
 import { getEvents } from "@/lib/events/actions";
@@ -90,6 +90,8 @@ type AnalyticsDataValue = {
   teamStats: TeamStats[];
   /** T-357: each used entry's robot score (own points plus its share of the alliance objectives), by entry id; empty for a game without alliance objectives. */
   robotScores: ReadonlyMap<string, RobotScore>;
+  /** T-290 / T-374: the alliance an entry was on, from the imported official matches (a robot's share of the alliance objectives). */
+  partnersOf: PartnersOf;
   teamNames: ReadonlyMap<number, string>;
 };
 
@@ -288,9 +290,10 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
       upcomingGames,
       teamStats,
       robotScores: robotScoreMap,
+      partnersOf,
       teamNames,
     }),
-    [entriesLoaded, sessionsLoaded, filters.practice, allEntries, sessionsById, schema, activeEventCodes, activeEvents, primaryCode, eventDirectory, eventNameOf, libraryMatches, eventOptions, selection, archivedSet, joined, archivedCodes, allSeasons, upcomingGames, gameSeason, teamStats, robotScoreMap, teamNames]
+    [entriesLoaded, sessionsLoaded, filters.practice, allEntries, sessionsById, schema, activeEventCodes, activeEvents, primaryCode, eventDirectory, eventNameOf, libraryMatches, eventOptions, selection, archivedSet, joined, archivedCodes, allSeasons, upcomingGames, gameSeason, teamStats, robotScoreMap, partnersOf, teamNames]
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

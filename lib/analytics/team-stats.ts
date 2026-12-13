@@ -1,6 +1,7 @@
 import { rankWithTies } from "@/lib/accuracy/engine";
 import { formatMatch, matchSortValue } from "@/lib/analytics/game-schema";
 import type { AnalyticsEntry } from "@/lib/analytics/entries";
+import type { ScoutEntry } from "@/lib/scout-entries";
 import type { MatchType } from "@/lib/events/types";
 import type { Form } from "@/lib/forms/types";
 import { elementOf, formFieldMeta, hasRole, type FieldMeta } from "@/lib/forms/meta";
@@ -187,7 +188,7 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
  * nothing is known of who put what). A counted objective without a share (its alliance not known, a partner not scouted and no event rate) adds nothing. Only
  * counted objectives are split; any other alliance field keeps the recorded points. Pure; a game without alliance objectives gets an empty map (use the score).
  */
-export function robotScores(entries: readonly AnalyticsEntry[], schema: Form, partnersOf: PartnersOf = () => null): Map<string, RobotScore> {
+export function robotScores(entries: readonly ScoutEntry[], schema: Form, partnersOf: PartnersOf = () => null): Map<string, RobotScore> {
   const out = new Map<string, RobotScore>();
   const objectives = schemaFieldMeta(schema).filter((m) => m.field.allianceRole !== undefined && m.scored && (m.field.type === "counter" || m.field.type === "number"));
   if (objectives.length === 0 || entries.length === 0) return out;

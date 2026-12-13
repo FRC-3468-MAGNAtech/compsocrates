@@ -5,6 +5,8 @@ import { partnersFromMatches } from "@/lib/analytics/alliance-share";
 import { buildTeamReliability } from "@/lib/analytics/performance-reliability";
 import { buildAllTeamStats, robotScores } from "@/lib/analytics/team-stats";
 import { buildKeyStats } from "@/lib/analytics/team-card";
+import { allianceObjectives, formHasObjectives, roleShares, withRobotShares } from "@/lib/analytics/match-prediction";
+import type { TacticalPrediction } from "@/lib/games/types";
 import { getBuiltinForm } from "@/lib/forms/builtin";
 import { DEFAULT_FTC_FORM_ID, FTC_GAME_FORMS } from "@/lib/ftc/games";
 
@@ -114,5 +116,30 @@ describe("robot scores (T-357)", () => {
     const scores = robotScores([a, b], form, partnersOf);
     expect(scores.get("a")?.teleop).toBe(6);
     expect(scores.get("b")?.teleop).toBe(2);
+  });
+});
+
+describe("Match Prediction robot shares (T-374)", () => {
+  const shape = { startingPosition: false, role: false, successLabel: null, objectives: [{ id: "hive", label: "Hive" }, { id: "garden", label: "Garden" }] };
+  const prediction = (team: string, estimatedPoints: number): TacticalPrediction => ({ teamNumber: team, startingPosition: "", role: "Defense", climbProbability: 0, estimatedPoints, sampleSize: 1, confidenceTier: 85, objectives: { hive: 99, garden: 99 } });
+
+  it("knows when the form's alliance roles are the prediction's objectives", () => {
+    expect(formHasObjectives(form, shape)).toBe(true);
+    expect(formHasObjectives(form, { ...shape, objectives: [{ id: "other", label: "Other" }] })).toBe(false);
+  });
+
+  it("gives each team its mean share of every role's objective, from the prediction's source", () => {
+    const shares = roleShares([hiveScout, gardenScout], form, partnersOf, "combined");
+    expect(shares.get("100")).toEqual({ hive: 30, garden: 0 });
+    expect(shares.get("200")).toEqual({ hive: 10, garden: 6 });
+    expect(roleShares([hiveScout, gardenScout], form, partnersOf, "practice").size).toBe(0);
+  });
+
+  it("adds the shares to each robot's estimate, and the alliance line adds the robots up", () => {
+    const shares = roleShares([hiveScout, gardenScout], form, partnersOf, "official");
+    const predictions = withRobotShares(new Map([["100", prediction("100", 3)], ["200", prediction("200", 5)]]), shares, shape);
+    expect(predictions.get("100")).toMatchObject({ estimatedPoints: 33, objectives: { hive: 30, garden: 0 } });
+    expect(predictions.get("200")).toMatchObject({ estimatedPoints: 21, objectives: { hive: 10, garden: 6 } });
+    expect(allianceObjectives(["100", "200"], predictions, shape, "sum").map((o) => o.points)).toEqual([40, 6]);
   });
 });
