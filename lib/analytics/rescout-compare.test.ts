@@ -24,11 +24,15 @@ describe("entry lookups", () => {
     expect(map.get(254)?.id).toBe("o1-early");
   });
 
-  it("keys originals by alliance and ignores entries with no alliance (the verification lookup)", () => {
+  it("keys originals by alliance; an entry with no alliance stands for its robot only where none knows its alliance (T-379)", () => {
     const map = originalEntriesByKey(entries);
-    expect(map.has("2026arli::q5::red::254")).toBe(true);
-    expect(map.has("2026arli::q5::red::1678")).toBe(false);
+    expect(map.get("2026arli::q5::red::254")?.id).toBe("o1-early");
+    // o2 records no alliance (a hand-added match): it is found for its robot, as Accuracy Compare finds it
+    expect(map.get("2026arli::q5::red::1678")?.id).toBe("o2");
     expect(map.has("2026arli::q5::blue::118")).toBe(true);
+    // an earlier entry with no alliance never replaces one that knows its alliance
+    const withUnknownEarlier = originalEntriesByKey([...entries, original("o-unknown-early", "254", { alliance: undefined, submittedAt: 500 })]);
+    expect(withUnknownEarlier.get("2026arli::q5::red::254")?.id).toBe("o1-early");
   });
 
   it("indexes practice entries by session and finds a robot's exemplar", () => {

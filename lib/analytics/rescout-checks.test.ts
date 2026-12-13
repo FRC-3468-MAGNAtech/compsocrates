@@ -64,6 +64,13 @@ describe("rescoutChecks", () => {
     expect(check.scoutIds.sort()).toEqual(["u1", "u2", "u3"]);
   });
 
+  it("judges an alliance whose live entries record no alliance (a match added by hand, T-379)", () => {
+    const noAlliance = entries.map((e) => (e.id === "blue" ? e : { ...e, alliance: undefined }));
+    const check = rescoutChecks([rescoutRow(1, 40), rescoutRow(2, 30), rescoutRow(3, 30)], noAlliance).get("2026arli::q5::red")!;
+    expect(check.verdict).toMatchObject({ status: "passed", similarity: 100 });
+    expect(check.scoutIds.sort()).toEqual(["u1", "u2", "u3"]);
+  });
+
   it("prefers the live accuracy stored on the request over the entries", () => {
     const stored = { originalAccuracy: 90, originalScoutIds: ["u1", "u2", "u3", "lead"] };
     const check = rescoutChecks([rescoutRow(1, 40, stored), rescoutRow(2, 30, stored), rescoutRow(3, 30, stored)], entries).get("2026arli::q5::red")!;

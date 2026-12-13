@@ -212,14 +212,21 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
     const mine = eventChecks.filter((c) => c.scoutIds.includes(scout.uid));
     const passed = mine.filter((c) => c.verdict.status === "passed").length;
     const failed = mine.filter((c) => c.verdict.status === "failed").length;
-    const unconfirmed = mine.filter((c) => c.verdict.status === "unconfirmed").length;
+    const unconfirmed = mine.filter((c) => c.verdict.status === "unconfirmed");
+    const lessAccurate = unconfirmed.filter((c) => c.verdict.accurate === false).length;
+    const notCompared = unconfirmed.length - lessAccurate;
     if (passed + failed === 0)
       criteria.push(
         noData(
           "verification",
-          unconfirmed > 0
-            ? `${unconfirmed} re-scout check${unconfirmed === 1 ? " is" : "s are"} not confirmed (the re-scout was less accurate than the live scouting, or a robot has no score), so it neither passes nor fails.`
-            : "No re-scout check at this event includes this scout."
+          unconfirmed.length === 0
+            ? "No re-scout check at this event includes this scout."
+            : [
+                lessAccurate > 0 ? `${lessAccurate} re-scout check${lessAccurate === 1 ? " is" : "s are"} not confirmed because the re-scout was less accurate than the live scouting.` : "",
+                notCompared > 0 ? `${notCompared} re-scout check${notCompared === 1 ? " is" : "s are"} not confirmed because the robot scores could not be compared.` : "",
+              ]
+                .filter(Boolean)
+                .join(" ")
         )
       );
     else

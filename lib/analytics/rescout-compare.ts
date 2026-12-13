@@ -34,21 +34,30 @@ export function originalEntriesForMatch(entries: readonly ScoutEntry[], eventKey
   return out;
 }
 
-/** Real-event entries by `event::match::alliance::team`, earliest wins; only entries that know their alliance (the verification page's lookup). */
+/**
+ * Real-event entries by `event::match::alliance::team`, earliest wins (the verification page's lookup). T-379: an entry that records no alliance (for one, a
+ * match added by hand, which had no schedule to take the alliance from) stands for its robot on either alliance, as on Accuracy Compare, but only where no
+ * entry that knows its alliance exists. A robot plays on one alliance per match, so the other alliance's key is never asked for that robot.
+ */
 export function originalEntriesByKey(entries: readonly ScoutEntry[]): Map<string, ScoutEntry> {
-  const out = new Map<string, ScoutEntry>();
+  const known = new Map<string, ScoutEntry>();
+  const unknown = new Map<string, ScoutEntry>();
+  const keep = (map: Map<string, ScoutEntry>, key: string, entry: ScoutEntry) => {
+    const existing = map.get(key);
+    if (!existing || submittedMs(entry) < submittedMs(existing)) map.set(key, entry);
+  };
   for (const entry of entries) {
-    if (isPracticeSession(entry)) continue;
-    const alliance = entryAlliance(entry);
-    if (!alliance || entry.teamNumber <= 0) continue;
+    if (isPracticeSession(entry) || entry.teamNumber <= 0) continue;
     const eventKey = eventKeyOf(entry);
     const matchKey = entryMatchId(entry);
     if (!eventKey || !matchKey) continue;
-    const key = `${eventKey}::${matchKey}::${alliance}::${entry.teamNumber}`;
-    const existing = out.get(key);
-    if (!existing || submittedMs(entry) < submittedMs(existing)) out.set(key, entry);
+    const alliance = entryAlliance(entry);
+    const keyFor = (a: string) => `${eventKey}::${matchKey}::${a}::${entry.teamNumber}`;
+    if (alliance) keep(known, keyFor(alliance), entry);
+    else for (const a of ["red", "blue"]) keep(unknown, keyFor(a), entry);
   }
-  return out;
+  for (const [key, entry] of unknown) if (!known.has(key)) known.set(key, entry);
+  return known;
 }
 
 /** Practice-session entries by session id. */
