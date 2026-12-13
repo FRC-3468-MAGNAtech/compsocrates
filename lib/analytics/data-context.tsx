@@ -15,7 +15,7 @@ import { useAnalyticsFilters } from "@/lib/analytics/filter-context";
 import { resolveSingleEventCode, sameEventCode, type AnalyticsFilters } from "@/lib/analytics/filters";
 import { normalizeEventKey } from "@/config/event";
 import { appTestingEvent, isAppTestingCode, isTestEntry } from "@/lib/events/app-testing";
-import { buildAllTeamStats, type TeamStats } from "@/lib/analytics/team-stats";
+import { buildAllTeamStats, robotScores, type RobotScore, type TeamStats } from "@/lib/analytics/team-stats";
 import { partnersFromMatches } from "@/lib/analytics/alliance-share";
 import { libraryMatchToOfficial } from "@/lib/analytics/match-breakdown";
 import { useTeamNames } from "@/lib/analytics/use-event-data";
@@ -88,6 +88,8 @@ type AnalyticsDataValue = {
   /** The program's games (season id plus events API year, upcoming ones included): the one season-to-game map. */
   seasons: readonly { id: string; apiSeason: number }[];
   teamStats: TeamStats[];
+  /** T-357: each used entry's robot score (own points plus its share of the alliance objectives), by entry id; empty for a game without alliance objectives. */
+  robotScores: ReadonlyMap<string, RobotScore>;
   teamNames: ReadonlyMap<number, string>;
 };
 
@@ -261,7 +263,8 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
 
   // T-290: imported official matches tell each live entry which alliance it was on (a robot's share of its alliance's split objectives)
   const partnersOf = useMemo(() => partnersFromMatches(libraryMatches.map(libraryMatchToOfficial)), [libraryMatches]);
-  const teamStats = useMemo(() => buildAllTeamStats(selection.used, schema, teamNames, partnersOf), [selection.used, schema, teamNames, partnersOf]);
+  const robotScoreMap = useMemo(() => robotScores(selection.used, schema, partnersOf), [selection.used, schema, partnersOf]);
+  const teamStats = useMemo(() => buildAllTeamStats(selection.used, schema, teamNames, partnersOf, robotScoreMap), [selection.used, schema, teamNames, partnersOf, robotScoreMap]);
 
   const value = useMemo<AnalyticsDataValue>(
     () => ({
@@ -284,9 +287,10 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
       seasons: allSeasons,
       upcomingGames,
       teamStats,
+      robotScores: robotScoreMap,
       teamNames,
     }),
-    [entriesLoaded, sessionsLoaded, filters.practice, allEntries, sessionsById, schema, activeEventCodes, activeEvents, primaryCode, eventDirectory, eventNameOf, libraryMatches, eventOptions, selection, archivedSet, joined, archivedCodes, allSeasons, upcomingGames, gameSeason, teamStats, teamNames]
+    [entriesLoaded, sessionsLoaded, filters.practice, allEntries, sessionsById, schema, activeEventCodes, activeEvents, primaryCode, eventDirectory, eventNameOf, libraryMatches, eventOptions, selection, archivedSet, joined, archivedCodes, allSeasons, upcomingGames, gameSeason, teamStats, robotScoreMap, teamNames]
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
@@ -372,7 +376,7 @@ export function useSingleEvent(): { code: string | null; event: EventInfo | null
 }
 
 /** Per-team stats for the standard selection — memoized once in the provider and shared by Team Averages, Rankings, and Team Profile. */
-export function useTeamStats(): { teamStats: TeamStats[]; teamNames: ReadonlyMap<number, string>; loaded: boolean; schema: Form; entries: AnalyticsEntry[] } {
+export function useTeamStats(): { teamStats: TeamStats[]; teamNames: ReadonlyMap<number, string>; loaded: boolean; schema: Form; entries: AnalyticsEntry[]; robotScores: ReadonlyMap<string, RobotScore> } {
   const data = useAnalyticsData();
-  return { teamStats: data.teamStats, teamNames: data.teamNames, loaded: data.loaded, schema: data.schema, entries: data.selection.used };
+  return { teamStats: data.teamStats, teamNames: data.teamNames, loaded: data.loaded, schema: data.schema, entries: data.selection.used, robotScores: data.robotScores };
 }

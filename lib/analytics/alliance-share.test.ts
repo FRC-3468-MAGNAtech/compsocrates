@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allianceShares, contributionRate, partnersFromMatches, teamShares, type ShareAlliance } from "@/lib/analytics/alliance-share";
+import { allianceShares, contributionRate, entryShares, partnersFromMatches, teamShares, type ShareAlliance } from "@/lib/analytics/alliance-share";
 
 const both = (value: number | null, a: number | null, b: number | null): ShareAlliance => ({
   value,
@@ -68,7 +68,7 @@ describe("team shares over entries (T-290)", () => {
       [spec],
       partnersOf
     );
-    expect(shares.get(1)?.tips).toEqual({ avg: 3, high: 3, matches: 1 });
+    expect(shares.get(1)?.tips).toEqual({ avg: 3, high: 3, matches: 1, allianceAvg: 4 });
     expect(shares.get(2)?.tips.avg).toBe(1);
     expect(shares.get(3)?.tips.avg).toBeCloseTo(8 / (49 / 7), 10); // rate over both fully scouted alliances: (40 + 9) balls / (4 + 3) tips
     expect(shares.get(5)?.tips.avg).toBe(2);
@@ -78,5 +78,38 @@ describe("team shares over entries (T-290)", () => {
 
   it("leaves out a live entry whose match is not on the schedule", () => {
     expect(teamShares([entry(1, 9, { tips: 4, balls: 30 })], [spec], partnersFromMatches([])).size).toBe(0);
+  });
+});
+
+describe("entry shares (T-357)", () => {
+  const spec = { key: "tips", contribution: (v: Record<string, unknown>) => (typeof v.balls === "number" ? v.balls : null) };
+  const entry = (id: string, teamNumber: number, values: Record<string, unknown>, sessionId: string | null = null) => ({
+    id,
+    teamNumber,
+    eventCode: "E",
+    matchType: "Qualification",
+    matchNumber: 1,
+    sessionId,
+    submittedAt: `2026-01-01T00:00:00Z`,
+    values,
+  });
+  const partnersOf = partnersFromMatches([{ eventCode: "E", matchType: "Qualification", matchNumber: 1, red: { teams: [1, 2] }, blue: { teams: [3, 4] } }]);
+
+  it("gives each entry its robot's share and the alliance value, whichever entry recorded the value", () => {
+    const shares = entryShares([entry("a", 1, { tips: 4, balls: 30 }), entry("b", 2, { balls: 10 })], [spec], partnersOf);
+    expect(shares.get("a")?.tips).toEqual({ share: 3, allianceValue: 4 });
+    expect(shares.get("b")?.tips).toEqual({ share: 1, allianceValue: 4 });
+  });
+
+  it("splits evenly only when asked and nothing is known of who put what", () => {
+    const entries = [entry("a", 1, { tips: 4 }), entry("b", 2, {})];
+    expect(entryShares(entries, [spec], partnersOf).size).toBe(0);
+    const even = entryShares(entries, [spec], partnersOf, { evenSplit: true });
+    expect(even.get("a")?.tips.share).toBe(2);
+    expect(even.get("b")?.tips.share).toBe(2);
+  });
+
+  it("gives no share when the alliance value was never recorded", () => {
+    expect(entryShares([entry("a", 1, { balls: 30 }), entry("b", 2, { balls: 10 })], [spec], partnersOf, { evenSplit: true }).size).toBe(0);
   });
 });

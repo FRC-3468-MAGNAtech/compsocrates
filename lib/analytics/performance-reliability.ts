@@ -32,7 +32,8 @@ export type TeamReliability = {
  * A game whose alliance objectives are recorded by one scout per alliance (a Hive and a Garden role) has per-entry totals that hold only what that
  * scout recorded. The note is shown for such a game only; it comes from the game's own form (the role fields), never from the program.
  */
-export const ROLE_SPLIT_TOTALS_NOTE = "Totals include only the objectives each scout recorded.";
+// T-357: scores are robot scores (own points plus a share of each alliance objective), so they no longer depend on which scout held which role
+export const ROLE_SPLIT_TOTALS_NOTE = "Scores are robot scores: each robot’s own points plus its share of the alliance objectives, split by what each robot put in.";
 
 export const roleSplitNote = (schema: Pick<Form, "sections">): string | null => (hasAllianceRoles(schema) ? ROLE_SPLIT_TOTALS_NOTE : null);
 
@@ -42,7 +43,13 @@ export const isLowSample = (entriesCount: number, threshold: number = SAMPLE_WAR
  * One row per team: mean score, standard deviation and the per-match scores in match order. Ordered by most matches first; among
  * teams where either has reached the sample threshold, higher mean first; otherwise by team number (CS's ordering).
  */
-export function buildTeamReliability(entries: readonly AnalyticsEntry[], sampleThreshold: number = SAMPLE_WARNING_THRESHOLD): TeamReliability[] {
+export function buildTeamReliability(
+  entries: readonly AnalyticsEntry[],
+  sampleThreshold: number = SAMPLE_WARNING_THRESHOLD,
+  /** T-357: an entry's robot score (own points plus its share of the alliance objectives) when known, else its stored total. */
+  robotScores: ReadonlyMap<string, { total: number }> = new Map()
+): TeamReliability[] {
+  const totalOf = (e: AnalyticsEntry) => robotScores.get(e.id)?.total ?? e.score.total;
   const byTeam = new Map<number, AnalyticsEntry[]>();
   for (const entry of entries) {
     if (!Number.isFinite(entry.teamNumber) || entry.teamNumber <= 0) continue;
@@ -53,13 +60,13 @@ export function buildTeamReliability(entries: readonly AnalyticsEntry[], sampleT
 
   const teams: TeamReliability[] = [...byTeam.entries()].map(([teamNumber, list]) => {
     const ordered = [...list].sort((a, b) => matchSortValue(a) - matchSortValue(b) || a.eventCode.localeCompare(b.eventCode) || a.submittedAt.localeCompare(b.submittedAt));
-    const totals = ordered.map((e) => e.score.total);
+    const totals = ordered.map(totalOf);
     return {
       teamNumber,
       avgScore: totals.length ? totals.reduce((sum, v) => sum + v, 0) / totals.length : 0,
       stdDev: scoreStdDev(totals),
       entriesCount: totals.length,
-      scores: ordered.map((e) => ({ entryId: e.id, matchLabel: formatMatch(e), score: e.score.total })),
+      scores: ordered.map((e) => ({ entryId: e.id, matchLabel: formatMatch(e), score: totalOf(e) })),
     };
   });
 

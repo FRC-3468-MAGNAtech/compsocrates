@@ -154,6 +154,10 @@ describe("BIOBUZZ config matches the original form", () => {
     expect(byKey.get("flowerPlaced")?.mapItems).toHaveLength(4);
     expect(byKey.get("autoTipHive")?.shareBy).toBe("autoVolleys");
     expect(byKey.get("teleTipHive")?.shareBy).toBe("teleVolleys");
+    // T-357: the hive cell, flower and garden objectives are split by what each robot put in
+    expect(byKey.get("hiveCellPollenNectar")?.shareBy).toBe("teleVolleys");
+    for (const k of ["flowerOwnedCount", "flowerBottomNectarCount", "flowerPollenNectar"]) expect(byKey.get(k)?.shareBy).toBe("flowerPlaced");
+    expect(byKey.get("gardenPollenNectar")?.shareBy).toBe("gardenPushes");
   });
 
   it("every scored field has the original points, rule and phase", () => {

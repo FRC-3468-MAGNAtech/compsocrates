@@ -42,7 +42,7 @@ describe("role-split totals (BIOBUZZ Hive and Garden)", () => {
 
   it("the note shows for a game with role-split objectives and not otherwise", () => {
     expect(roleSplitNote(FTC_GAME_FORMS[DEFAULT_FTC_FORM_ID])).toBe(ROLE_SPLIT_TOTALS_NOTE);
-    expect(ROLE_SPLIT_TOTALS_NOTE).toBe("Totals include only the objectives each scout recorded.");
+    expect(ROLE_SPLIT_TOTALS_NOTE).toMatch(/^Scores are robot scores/); // T-357
     const frcForm = getBuiltinForm("rebuilt");
     expect(frcForm).not.toBeNull();
     expect(roleSplitNote(frcForm!)).toBeNull();
