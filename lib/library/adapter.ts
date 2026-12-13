@@ -4,7 +4,9 @@ import { useMemo } from "react";
 import { useProgramData } from "@/lib/program/data";
 import { DEFAULT_SEASON_ID, getEnabledSeasons } from "@/lib/seasons";
 import { importLibraryEvent, setLibraryMatchVideo, type LibraryVideo } from "@/lib/match-library";
+import type { HandAddedResult } from "@/lib/library/hand-added";
 import {
+  addHandScoredMatch,
   backfillLibraryMetadata,
   countCompletedSessionsForMatch,
   createManualEvent,
@@ -46,6 +48,8 @@ export type LibraryAdapter = {
   setMatchVideo(actor: Actor, id: string, video: LibraryVideo | null): Promise<void>;
   /** Fetches an event from the events API and writes it; a failure comes back as `{ ok: false, message }` with nothing lost. */
   importEvent(actor: Actor, args: { eventCode: string; seasonId: string }): Promise<LibraryImportOutcome>;
+  /** T-364: adds one match from a hand-entered score under the library event with this code (Admin Panel > Rescore > Add to Match Library). */
+  addHandScoredMatch(actor: Actor, eventCode: string, match: ValidMatch): Promise<HandAddedResult>;
   /** The one-time stamp for documents written before publishing existed (only where `ProgramConfig.library.backfill`). */
   backfill?(actor: Pick<Actor, "uid">): Promise<BackfillResult>;
   /** How many completed practice sessions used a match, for the "editing scores changes their accuracy" warning; absent where the program has no such count. */
@@ -73,6 +77,7 @@ export const rootLibraryAdapter: LibraryAdapter = {
       return { ok: false, message: err instanceof Error ? err.message : "Couldn't import that event." };
     }
   },
+  addHandScoredMatch,
   backfill: (actor) => backfillLibraryMetadata(actor),
   countCompletedSessions: countCompletedSessionsForMatch,
 };

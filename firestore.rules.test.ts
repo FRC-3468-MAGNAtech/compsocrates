@@ -1544,7 +1544,12 @@ describe("libraryMatches and libraryEvents (shared practice library)", () => {
     await assertFails(setDoc(match(as(ADMIN), `${MANUAL_EVENT}_Q9`), apiMatch(9, { eventCode: MANUAL_EVENT })));
     await assertSucceeds(setDoc(match(as(COACH), `${MANUAL_EVENT}_Q9`), manualMatch(9)));
     await assertFails(setDoc(match(as(ADMIN), `${MANUAL_EVENT}_Q8`), manualMatch(9))); // id does not match the fields
-    await assertFails(setDoc(match(as(ADMIN), `${API_EVENT}_Q7`), manualMatch(7, { eventCode: API_EVENT }))); // manual under an API event
+    await assertFails(setDoc(match(as(ADMIN), `${API_EVENT}_Q7`), manualMatch(7, { eventCode: API_EVENT }))); // manual under an API event, under the import's id
+    // T-364: a match the API does not list, added from a hand-entered score, sits under the API event with its own id ("_H")
+    await assertSucceeds(setDoc(match(as(ADMIN), `${API_EVENT}_Q7_H`), manualMatch(7, { eventCode: API_EVENT })));
+    await assertFails(setDoc(match(as(ADMIN), `${API_EVENT}_Q6_H`), manualMatch(7, { eventCode: API_EVENT }))); // id does not match the fields
+    await assertFails(setDoc(match(as(ADMIN), `${MANUAL_EVENT}_Q5_H`), manualMatch(5))); // the suffix is only for an API event
+    await assertFails(setDoc(match(as(SCOUT), `${API_EVENT}_Q8_H`), manualMatch(8, { eventCode: API_EVENT })));
     await assertFails(setDoc(match(as(SCOUT), `${API_EVENT}_Q9`), apiMatch(9)));
   });
 

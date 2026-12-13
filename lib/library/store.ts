@@ -5,7 +5,8 @@ import { collection, doc, getDoc, getDocs, onSnapshot, query, setDoc, updateDoc,
 import { buildAuditEntry, newAuditLogRef } from "@/lib/audit-log";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { getEvent } from "@/lib/events/actions";
-import { generateManualEventCode, decideMatchWrite, originOf, validateEventCode, type LibraryOrigin } from "@/lib/library/ids";
+import { generateManualEventCode, decideMatchWrite, handAddedMatchId, originOf, SHARED_HAND_ADDED_OWNER, validateEventCode, type LibraryOrigin } from "@/lib/library/ids";
+import { eventCodeCandidates, notInLibraryMessage, type HandAddedResult } from "@/lib/library/hand-added";
 import { buildManualMatchDoc, manualMatchId, type ValidMatch } from "@/lib/library/manual-match";
 import { validateEventForm, type EventFormErrors, type EventFormInput } from "@/lib/library/event-form";
 import { canonicalYouTubeUrl, parseYouTubeUrl } from "@/lib/library/youtube-url";
@@ -286,6 +287,39 @@ export async function upsertManualMatches(actor: Actor, event: LibraryEvent, mat
     await batch.commit();
   }
   return { created, updated, skipped, ids: writes.map((w) => w.id) };
+}
+
+/**
+ * T-364: adds (or updates) one match from a hand-entered score under the library event with this code. Under an IMPORTED event it is a manual match
+ * with its own id (`handAddedMatchId`, owner "H"), so an import of the same match never meets it; under a manual event it is an ordinary manual match.
+ * Published at once (an admin typed it). Reads the event (up to three code spellings) and the one match doc.
+ */
+export async function addHandScoredMatch(actor: Actor, eventCode: string, match: ValidMatch): Promise<HandAddedResult> {
+  let event: LibraryEvent | null = null;
+  for (const code of eventCodeCandidates(eventCode)) {
+    const snap = await getDoc(doc(db, EVENTS, code));
+    if (snap.exists()) {
+      event = toEvent(snap.id, snap.data());
+      break;
+    }
+  }
+  if (!event) return { ok: false, message: notInLibraryMessage(eventCode.trim()) };
+  const options = { newPublished: true, newNeedsReview: false };
+  if (event.origin === "manual") {
+    const result = await upsertManualMatches(actor, event, [match], options);
+    const id = result.ids[0];
+    return id ? { ok: true, id, created: result.created > 0 } : { ok: false, message: result.skipped[0]?.reason ?? "Nothing was written." };
+  }
+  const id = handAddedMatchId(event.eventCode, match.matchType, match.matchNumber, SHARED_HAND_ADDED_OWNER);
+  const currentSnap = await getDoc(doc(db, MATCHES, id));
+  const current = currentSnap.exists() ? currentSnap.data() : null;
+  const now = new Date().toISOString();
+  const batch = writeBatch(db);
+  // stamps updatedAt: buildManualMatchDoc sets it
+  batch.set(doc(db, MATCHES, id), buildManualMatchDoc(match, { eventCode: event.eventCode, eventName: event.eventName, seasonId: event.seasonId }, current, options, actor.uid, now));
+  audit(batch, actor, { op: "add-hand-scored-match", eventCode: event.eventCode, matchId: id }, null, { created: current === null });
+  await batch.commit();
+  return { ok: true, id, created: current === null };
 }
 
 async function patchMatches(actor: Actor, ids: string[], patch: Record<string, unknown>, target: Record<string, unknown>): Promise<void> {

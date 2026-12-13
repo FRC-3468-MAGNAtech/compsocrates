@@ -16,7 +16,8 @@ import { clearReadFailure, recordReadFailure } from "@/lib/read-failures";
 import { createMergedFeed, ftcDocToLibraryEvent, ftcDocsToLibraryMatches, ftcMatchId, generateFtcManualEventCode, planScheduleImport } from "@/lib/ftc/library";
 import { LIBRARY_BATCH_SIZE, buildManualMatchDoc, chunk, type CreateEventResult, type ImportSummary, type MatchScores, type LibraryActor, type LibraryEventRef, type LibraryWrite, type ScheduleMatchInput, type UpsertOptions, type UpsertResult } from "@/lib/library/schedule";
 import { validateEventForm, type EventFormInput } from "@/lib/library/event-form";
-import { validateEventCode } from "@/lib/library/ids";
+import { handAddedMatchId, validateEventCode } from "@/lib/library/ids";
+import { eventCodeCandidates, notInLibraryMessage, type HandAddedResult } from "@/lib/library/hand-added";
 import { canonicalYouTubeUrl, parseYouTubeUrl } from "@/lib/library/youtube-url";
 import type { EventMatch } from "@/lib/events/types";
 import type { LibraryEvent } from "@/lib/library/store";
@@ -258,6 +259,45 @@ export async function upsertManualMatches(actor: Actor, event: LibraryEvent, mat
   await commitMatchOps(actor, ops, { op: "upsert-matches", eventCode: event.eventCode }, { created, updated });
   return { created, updated, ids: [...byId.keys()] };
 }
+/**
+ * T-364: adds (or updates) one match from a hand-entered score under the library event with this code. Under a shared IMPORTED event it is the team's
+ * own hand-made doc with its own id (`handAddedMatchId`, owner = the team id): only this team reads it, and an import of the same match never meets it.
+ * Under the team's own hand-made event it is an ordinary hand-made match. Published at once (an admin typed it).
+ */
+export async function addHandScoredMatch(actor: Actor, eventCode: string, match: ScheduleMatchInput): Promise<HandAddedResult> {
+  let event: LibraryEvent | null = null;
+  try {
+    for (const code of eventCodeCandidates(eventCode)) {
+      const [shared, own] = await Promise.all([
+        getDocs(query(eventsRef(), where("eventCode", "==", code), where("origin", "==", "api"))),
+        getDocs(query(eventsRef(), where("eventCode", "==", code), where("teamId", "==", actor.teamId))),
+      ]);
+      const found = shared.docs[0] ?? own.docs[0];
+      if (found) {
+        event = ftcDocToLibraryEvent(found.id, found.data() as Record<string, unknown>);
+        break;
+      }
+    }
+  } catch (err) {
+    reportFirestoreError("Couldn't check the library event", err, `${eventsRef().path} where eventCode == ${eventCode}`);
+    throw err;
+  }
+  if (!event) return { ok: false, message: notInLibraryMessage(eventCode.trim()) };
+  const options = { newPublished: true, newNeedsReview: false };
+  if (event.origin === "manual") {
+    const result = await upsertManualMatches(actor, event, [match], options);
+    return { ok: true, id: result.ids[0] ?? "", created: result.created > 0 };
+  }
+  const id = handAddedMatchId(event.eventCode, match.matchType, match.matchNumber, actor.teamId);
+  // the team's own docs of this event (the shared API query would not include it)
+  const own = await readEventMatches({ eventCode: event.eventCode, origin: "manual" }, actor.teamId);
+  const current = own.get(id) ?? null;
+  const now = new Date().toISOString();
+  const ref: LibraryEventRef = { eventCode: event.eventCode, eventName: event.eventName, seasonId: event.seasonId };
+  await commitMatchOps(actor, [{ kind: "set", id, merge: false, data: buildManualMatchDoc(match, ref, current, actor.teamId, actor.uid, now, options) }], { op: "add-hand-scored-match", eventCode: event.eventCode, matchId: id }, { created: current === null });
+  return { ok: true, id, created: current === null };
+}
+
 /** Publishes or unpublishes matches. As in CE, either action also clears "needs review" (the admin has looked). */
 /** Publishes or unpublishes matches (each match only carries `published`). */
 export function setMatchesPublished(actor: Actor, ids: readonly string[], published: boolean): Promise<number> {

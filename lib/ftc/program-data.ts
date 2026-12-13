@@ -3,7 +3,7 @@
 import { FTC_GAME_DEFINITIONS, FTC_GAME_ID_LIST, CURRENT_FTC_GAME_ID } from "@/config/games/ftc";
 import { FTC_BUILTIN_FORMS, listFtcGamePlugins } from "@/lib/ftc/games";
 import type { ProgramData, ProgramSeason } from "@/lib/program/data";
-import { createManualEvent, deleteManualEvent, deleteManualMatches, importSchedule, setMatchesPublished, setMatchScores, setMatchesVideoLink, setMatchVideo, subscribeLibraryEvents, subscribeLibraryMatches, fetchSharedLibraryMatches, updateManualEvent, upsertManualMatches } from "@/data/ftc/library";
+import { addHandScoredMatch, createManualEvent, deleteManualEvent, deleteManualMatches, importSchedule, setMatchesPublished, setMatchScores, setMatchesVideoLink, setMatchVideo, subscribeLibraryEvents, subscribeLibraryMatches, fetchSharedLibraryMatches, updateManualEvent, upsertManualMatches } from "@/data/ftc/library";
 import { scheduleInputFromValid } from "@/lib/library/schedule";
 import { getEvent, getMatchesForEvent } from "@/lib/events/actions";
 import { claimSession, deleteSession, getSession, hasCompletedAttempt, subscribeLobbySessions, subscribeOwnPausedSession, subscribeSession, subscribeTeamLiveSessions, subscribeTeamSessions, updateSession } from "@/data/ftc/practice";
@@ -90,6 +90,7 @@ export const ftcProgramData: ProgramData = {
     setPublished: setMatchesPublished,
     setScores: setMatchScores,
     deleteMatches: deleteManualMatches,
+    addHandScoredMatch: (actor, eventCode, match) => addHandScoredMatch(actor, eventCode, scheduleInputFromValid(match)),
     importEvent: async (actor, { eventCode, seasonId }) => {
       const season = FTC_SEASONS.find((s) => s.id === seasonId);
       if (!season) return { ok: false, message: "Pick a season first." };

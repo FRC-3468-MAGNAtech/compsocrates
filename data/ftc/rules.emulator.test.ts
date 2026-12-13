@@ -252,6 +252,34 @@ describe("FTC practice sessions and official scores (Batch 3)", () => {
       await assertFails(updateDoc(match(ADMIN, "MAN-SCR-CCCC_Q1"), scores(12.5, 5)));
     });
   });
+
+  describe("T-364: a hand-added match inside a shared imported event", () => {
+    const handDoc = (n: number, teamId: string, extra: Record<string, unknown> = {}) => ({
+      seasonId: "b3season", eventCode: "SCRAPI", eventName: "SCRAPI", matchType: "Qualification", matchNumber: n,
+      alliances: { red: { teams: [111, 222], score: 80, penaltyPoints: 0 }, blue: { teams: [333, 444], score: 40, penaltyPoints: 0 } },
+      scheduledTime: null, origin: "manual", published: true, teamId, createdBy: ADMIN, createdAt: "2026-02-02T10:00:00.000Z", updatedAt: "2026-02-02T10:00:00.000Z", ...extra,
+    });
+    const match = (uid: string, id: string) => doc(as(uid), S("libraryMatches"), id);
+
+    it("a team admin adds it under the match id plus their team id, and only that id", async () => {
+      await assertSucceeds(setDoc(match(ADMIN, `SCRAPI_Q17_${T1}`), handDoc(17, T1)));
+      await assertFails(setDoc(match(ADMIN, "SCRAPI_Q18"), handDoc(18, T1))); // the id an import would write
+      await assertFails(setDoc(match(ADMIN, `SCRAPI_Q18_${T2}`), handDoc(18, T1))); // another team's suffix
+      await assertFails(setDoc(match(ADMIN, `SCRAPI_Q18_${T2}`), handDoc(18, T2))); // as another team
+      await assertFails(setDoc(match(SCOUT, `SCRAPI_Q19_${T1}`), handDoc(19, T1))); // a plain scout
+      await assertSucceeds(setDoc(match(ADMIN, `SCRAPI_Q17_${T1}`), handDoc(17, T1, { alliances: { red: { teams: [111, 222], score: 81, penaltyPoints: 0 }, blue: { teams: [333, 444], score: 40, penaltyPoints: 0 } } })));
+    });
+
+    it("the team reads it through its own published query; another team's admin can neither read nor change it", async () => {
+      await assertSucceeds(setDoc(match(ADMIN, `SCRAPI_Q17_${T1}`), handDoc(17, T1)));
+      const own = await assertSucceeds(getDocs(query(collection(as(SCOUT), S("libraryMatches")), where("seasonId", "==", "b3season"), where("published", "==", true), where("teamId", "==", T1))));
+      expect(own.docs.map((d) => d.id)).toContain(`SCRAPI_Q17_${T1}`);
+      await assertFails(getDoc(match(ADMIN_B3, `SCRAPI_Q17_${T1}`)));
+      await assertFails(setDoc(match(ADMIN_B3, `SCRAPI_Q17_${T1}`), handDoc(17, T2)));
+      await assertFails(deleteDoc(match(ADMIN_B3, `SCRAPI_Q17_${T1}`)));
+      await assertSucceeds(deleteDoc(match(ADMIN, `SCRAPI_Q17_${T1}`)));
+    });
+  });
 });
 
 const input: SaveEntryInput = {
