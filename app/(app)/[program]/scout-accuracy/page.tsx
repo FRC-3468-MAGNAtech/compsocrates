@@ -12,8 +12,7 @@ import { UnassignedRow } from "@/components/scout-stats/unassigned-row";
 import Link from "@/components/program/link";
 import { useAuth } from "@/lib/auth";
 import { useEffectiveProfile, usePageAccess } from "@/lib/page-access/store";
-import { RecommendPanel } from "@/components/achievements/recommend-panel";
-import { StandingsPanel } from "@/components/achievements/standings-panel";
+import { ScoutBestScout } from "@/components/achievements/scout-best-scout";
 import { useBestScoutSeason, useRecommendTools, useShowcaseRecords, useShowcaseStandings } from "@/lib/achievements/use-achievements";
 import { rescoutChecks, scoutRescoutMarks } from "@/lib/analytics/rescout-checks";
 import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
@@ -31,7 +30,8 @@ import { orderPrimaryFirst } from "@/lib/active-events";
 import { GradeTable } from "@/components/scout-stats/grade-table";
 import { canSeeGrades, estimateGrades, exemplarSimilarities, gradeMatchOptions } from "@/lib/scout-stats/grade-estimate";
 import { useProgramData } from "@/lib/program/data";
-import { loadLeftOut, saveLeftOut } from "@/lib/scout-stats/grade-left-out";
+import { loadAllLeftOut, saveLeftOut } from "@/lib/scout-stats/grade-left-out";
+import { normalizeEventKey } from "@/config/event";
 import { cn } from "@/lib/utils";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory } from "@/lib/scout-stats/types";
 
@@ -79,6 +79,28 @@ export default function ScoutAccuracyPage() {
   const rescoutsOffered = !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
   const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
 
+  // T-377 (the owner, 2026-12-13): matches left out of Real Event accuracy and the grade, one list per event, saved in this browser
+  // (lib/scout-stats/grade-left-out.ts). The Event filter's single event is the one being edited.
+  const gradeEvent = eventFilter.length === 1 ? eventFilter[0] : null;
+  const [leftOutState, setLeftOutState] = useState<Map<string, Set<string>> | null>(null);
+  const leftOutAll = useMemo(() => leftOutState ?? (teamId ? loadAllLeftOut(teamId) : new Map<string, Set<string>>()), [leftOutState, teamId]);
+  const leftOut = useMemo(() => (gradeEvent ? (leftOutAll.get(normalizeEventKey(gradeEvent)) ?? new Set<string>()) : new Set<string>()), [leftOutAll, gradeEvent]);
+  const setLeftOut = (next: Set<string>) => {
+    if (!gradeEvent || !teamId) return;
+    const all = new Map(leftOutAll);
+    if (next.size === 0) all.delete(normalizeEventKey(gradeEvent));
+    else all.set(normalizeEventKey(gradeEvent), next);
+    setLeftOutState(all);
+    saveLeftOut(teamId, gradeEvent, next);
+  };
+  const toggleLeftOut = (key: string) => {
+    const next = new Set(leftOut);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setLeftOut(next);
+  };
+  const [pickerOpen, setPickerOpen] = useState(false);
+
   const { result, loaded, sources } = useScoutStats({
     teamId,
     category,
@@ -90,6 +112,7 @@ export default function ScoutAccuracyPage() {
     // Data that belongs to no member is only shown to an admin.
     includeUnassigned: can("manageScoutData"),
     rescouts: teamRescouts,
+    leftOutMatches: leftOutAll,
   });
   // Cross-event page: reads every selected event, archived ones included (archiving only affects event pickers).
   const { allEvents: activeEvents, storedPrimaryCode: primaryCode } = useActiveEvents();
@@ -120,28 +143,10 @@ export default function ScoutAccuracyPage() {
   const gradesAllowed = canSeeGrades(effectiveProfile);
   const [gradeOn, setGradeOn] = useState(false);
   const showGrades = gradesAllowed && gradeOn && category === "real-event";
-  // The owner, 2026-12-13: the event graded is the one picked in the Event filter (exactly one).
-  const gradeEvent = eventFilter.length === 1 ? eventFilter[0] : null;
-  // Matches left out of the grade (for example a chaotic start), per event, saved in this browser (lib/scout-stats/grade-left-out.ts).
-  const [leftOutPick, setLeftOutPick] = useState<{ event: string; keys: Set<string> } | null>(null);
-  const leftOut = useMemo(
-    () => (!gradeEvent || !teamId ? new Set<string>() : leftOutPick?.event === gradeEvent ? leftOutPick.keys : loadLeftOut(teamId, gradeEvent)),
-    [leftOutPick, gradeEvent, teamId]
-  );
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const setLeftOut = (next: Set<string>) => {
-    if (!gradeEvent || !teamId) return;
-    setLeftOutPick({ event: gradeEvent, keys: next });
-    saveLeftOut(teamId, gradeEvent, next);
-  };
-  const toggleLeftOut = (key: string) => {
-    const next = new Set(leftOut);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    setLeftOut(next);
-  };
+  // The event graded is the one picked in the Event filter (exactly one); see gradeEvent above.
   const gamePlugins = useProgramData()?.games.plugins;
-  const matchOptions = useMemo(() => (showGrades && gradeEvent ? gradeMatchOptions(sources.entries, gradeEvent) : []), [showGrades, gradeEvent, sources.entries]);
+  const leaveOutOffered = gradesAllowed && category === "real-event";
+  const matchOptions = useMemo(() => (leaveOutOffered && gradeEvent ? gradeMatchOptions(sources.entries, gradeEvent) : []), [leaveOutOffered, gradeEvent, sources.entries]);
   const grades = useMemo(
     () =>
       showGrades && gradeEvent && result
@@ -240,7 +245,7 @@ export default function ScoutAccuracyPage() {
               >
                 Grade
               </button>
-              {showGrades && gradeEvent && (
+              {leaveOutOffered && gradeEvent && (
                 <button
                   type="button"
                   aria-expanded={pickerOpen}
@@ -251,6 +256,11 @@ export default function ScoutAccuracyPage() {
                   Leave out matches{leftOut.size > 0 ? ` (${leftOut.size})` : ""}
                 </button>
               )}
+              {!gradeEvent && leftOutAll.size > 0 && (
+                <span className="text-xs text-[var(--muted-foreground)]" data-testid="left-out-note">
+                  Some matches are left out of Real Event accuracy in this browser ({[...leftOutAll.entries()].map(([event, keys]) => `${event}: ${keys.size}`).join(", ")}). Pick that event in the Event filter to change it.
+                </span>
+              )}
               {showGrades && (
                 <span className="text-xs text-[var(--muted-foreground)]">
                   An estimate out of 100 for one competition. Full points at each pass mark, never below half; * means no data, not counted against.
@@ -259,10 +269,10 @@ export default function ScoutAccuracyPage() {
             </div>
           )}
 
-          {showGrades && gradeEvent && pickerOpen && (
+          {leaveOutOffered && gradeEvent && pickerOpen && (
             <GlassPanel className="flex flex-col gap-3 text-sm" data-testid="grade-leave-out-panel">
               <p className="text-[var(--muted-foreground)]">
-                Matches picked here are left out of the grade&apos;s 75%+, Real Event, re-scout and growth criteria (they still count as forms for &quot;Did the job&quot;). The choice is saved in this browser for this event; no entry is changed.
+                Matches picked here are left out of Real Event accuracy on this page and of the grade&apos;s 75%+, Real Event, re-scout and growth criteria (they still count as forms for &quot;Did the job&quot;). The choice is saved in this browser for this event; no entry is changed, and other pages and devices are not affected.
               </p>
               <div className="flex flex-wrap gap-2">
                 {matchOptions.map((m) => {
@@ -308,9 +318,7 @@ export default function ScoutAccuracyPage() {
         </>
       )}
 
-      {/* T-227: "Recommend a scout" (Best Scout bonus) lives here, collapsed, for whoever may recommend; it was on Achievements. */}
-      {recommend && <RecommendPanel tools={recommend} />}
-      {showStandings && <StandingsPanel rows={standings.rows} failed={standings.failed} />}
+      {/* T-378: Best Scout and "Recommend a scout" are inside each scout's details now (the separate panels below the table are gone). */}
 
       {teamId && user && (
         <ScoutDetailsDialog
@@ -325,6 +333,11 @@ export default function ScoutAccuracyPage() {
           actorName={profile?.name ?? ""}
           allSessionsForScout={allSessionsForSelectedScout}
           rescoutLines={showRescoutFlags && selectedUid ? flagSummary(rescoutMarks?.get(selectedUid)).lines : undefined}
+          bestScout={
+            selectedDetail ? (
+              <ScoutBestScout key={selectedDetail.uid} uid={selectedDetail.uid} name={selectedDetail.name} showStandings={showStandings} rows={standings.rows} failed={standings.failed} recommend={recommend} />
+            ) : undefined
+          }
         />
       )}
     </div>

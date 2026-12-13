@@ -150,6 +150,8 @@ describe("estimateGrades (T-377)", () => {
     ]);
     const [g] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries: [entry({ uid: "a", acc: 0.9 })], checks }));
     expect(byId(g, "rescout").reason).toContain("Accuracy Verification: 1 passed, 0 failed.");
+    expect(g.details!.checks).toHaveLength(1);
+    expect(g.details!.checks[0]).toMatchObject({ status: "passed", robots: [{ teamNumber: 1, mine: true, score: 10, rescoutScore: 10, similarity: 80 }] });
     const unconfirmed = new Map([["k3", check("a", "unconfirmed" as "passed", 0)]]);
     const [h] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries: [entry({ uid: "a", acc: 0.9 })], checks: unconfirmed }));
     expect(byId(h, "rescout").reason).toContain("1 not confirmed (the robot scores could not be compared)");

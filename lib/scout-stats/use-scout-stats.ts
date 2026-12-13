@@ -18,6 +18,7 @@ import type { EventInfo } from "@/lib/events/types";
 import { useEventNames } from "@/lib/events/use-event-names";
 import { computeScoutStats } from "./engine";
 import { splitGuests } from "./guests";
+import { isLeftOutEntry } from "./grade-left-out";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory, ScoutStatsResult } from "./types";
 
 /** Every realtime source Scout Accuracy / My Scouting need, wired together — kept separate from the pure `computeScoutStats` so that function stays unit-testable with plain fixtures. */
@@ -122,6 +123,8 @@ export type UseScoutStatsOptions = {
   guests?: GuestScope;
   /** T-201: the team's re-scouts; a failed alliance leaves its scouts' real-event accuracy. Absent: none. */
   rescouts?: readonly Rescout[];
+  /** T-377 (the owner, 2026-12-13): matches left out of Real Event accuracy, per normalized event key (`loadAllLeftOut`). Absent: none. */
+  leftOutMatches?: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
 /** A program's entry-to-game rule: the season whose built-in form the entry was scouted with (null when the form is not one of the program's). */
@@ -130,13 +133,18 @@ export function seasonOfEntryFor(seasons: readonly { id: string; formId: string 
 }
 
 /** Combines `useScoutStatsSources` with `computeScoutStats`, memoized on every input that actually changes the result. */
-export function useScoutStats({ teamId, category, roleFilter, eventFilter, rankingBasis, realEventScope, seasonId = null, includeUnassigned = false, guests = "exclude", rescouts }: UseScoutStatsOptions): {
+export function useScoutStats({ teamId, category, roleFilter, eventFilter, rankingBasis, realEventScope, seasonId = null, includeUnassigned = false, guests = "exclude", rescouts, leftOutMatches }: UseScoutStatsOptions): {
   result: ScoutStatsResult | null;
   loaded: boolean;
   sources: ReturnType<typeof useScoutStatsSources>;
 } {
   const sources = useScoutStatsSources(teamId, guests, rescouts);
-  const { members, entries, libraryMatchesById, attendance, loaded } = sources;
+  const { members, libraryMatchesById, attendance, loaded } = sources;
+  // Left-out matches leave the stats only; `sources.entries` stays whole (the grade still counts them as forms).
+  const entries = useMemo(
+    () => (leftOutMatches && leftOutMatches.size > 0 ? sources.entries.filter((e) => !isLeftOutEntry(leftOutMatches, e)) : sources.entries),
+    [sources.entries, leftOutMatches]
+  );
   const sessions = useMemo(() => (seasonId ? sources.sessions.filter((s) => s.seasonId === seasonId) : sources.sessions), [sources.sessions, seasonId]);
   // A program with its own data port counts "total entries" from the entries alone and tells an entry's game by its form; the default program keeps its rules.
   const port = useProgramData();

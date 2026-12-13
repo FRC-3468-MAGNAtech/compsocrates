@@ -33,6 +33,7 @@ export function ScoutDetailsDialog({
   actorName,
   allSessionsForScout,
   rescoutLines,
+  bestScout,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -47,6 +48,8 @@ export function ScoutDetailsDialog({
   allSessionsForScout: PracticeSession[];
   /** T-099 (Real Event, for Team Mentors, Team Coaches and admins): one line per alliance whose re-scout check failed with this scout among its live scouts. */
   rescoutLines?: string[];
+  /** T-378: the scout's Best Scout ranking and the Recommend button, shown below the figures. */
+  bestScout?: React.ReactNode;
 }) {
   const [showAll, setShowAll] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -138,6 +141,8 @@ export function ScoutDetailsDialog({
             {isPractice && <Stat label="Total entries" value={String(detail.totalEntries ?? 0)} />}
             <Stat label="Last scouted" value={formatDate(detail.lastScoutedAt)} />
           </div>
+
+          {bestScout}
 
           {!isPractice && <AccuracyRanges rows={detail.accuracyRanges ?? []} />}
 

@@ -75,7 +75,24 @@ export type GradeDetails = {
   estimate: number | null;
   rescouts: (ExemplarRobot & { differencePercent: number })[];
   verification: { passed: number; failed: number; lessAccurate: number; notCompared: number };
+  /** Every Accuracy Verification check of the scout at the event, with the numbers it was decided on. */
+  checks: GradeCheck[];
   growth: { current: number | null; earlier: { value: number; where: string } | null };
+};
+
+/** One Accuracy Verification check, as the details menu shows it: the accuracies, the similarity against what it needed, and each robot's two scores. */
+export type GradeCheck = {
+  key: string;
+  matchLabel: string;
+  alliance: string;
+  status: "pending" | "unconfirmed" | "failed" | "passed";
+  /** Why an unconfirmed check is not confirmed. */
+  unconfirmedReason: "less-accurate" | "not-compared" | null;
+  originalAccuracy: number | null;
+  rescoutAccuracy: number | null;
+  similarity: number | null;
+  required: number | null;
+  robots: { teamNumber: number; scoutName: string; mine: boolean; score: number | null; rescoutScore: number | null; similarity: number | null }[];
 };
 
 export type ScoutGrade = {
@@ -237,12 +254,15 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
     const unconfirmed = mine.filter((c) => c.verdict.status === "unconfirmed");
     const lessAccurate = unconfirmed.filter((c) => c.verdict.accurate === false).length;
     const notCompared = unconfirmed.length - lessAccurate;
+    const failedDetail = mine
+      .filter((c) => c.verdict.status === "failed" && c.verdict.similarity !== null && c.verdict.required !== null)
+      .map((c) => `${c.verdict.similarity}% similar where ${c.verdict.required}% was needed`);
     const verification =
       mine.length === 0
         ? ""
         : ` Accuracy Verification: ${[
             `${passed} passed`,
-            `${failed} failed`,
+            failed > 0 ? `${failed} failed (${failedDetail.join("; ") || "see the details"})` : "0 failed",
             lessAccurate > 0 ? `${lessAccurate} not confirmed (the re-scout was less accurate than the live scouting)` : "",
             notCompared > 0 ? `${notCompared} not confirmed (the robot scores could not be compared)` : "",
           ]
@@ -312,6 +332,28 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
       estimate: est !== undefined && est !== null ? est * 100 : null,
       rescouts: robots.map((r) => ({ ...r, differencePercent: round1(100 - r.similarity) })),
       verification: { passed, failed, lessAccurate, notCompared },
+      checks: mine.map((c): GradeCheck => {
+        const entry = entries.find((e) => c.entryIds.includes(e.id));
+        return {
+          key: c.key,
+          matchLabel: entry ? formatMatch(entry) : normalizeCsMatchId(c.group.matchKey).toUpperCase(),
+          alliance: c.group.alliance,
+          status: c.verdict.status,
+          unconfirmedReason: c.verdict.status !== "unconfirmed" ? null : c.verdict.accurate === false ? "less-accurate" : "not-compared",
+          originalAccuracy: c.verdict.originalAccuracy,
+          rescoutAccuracy: c.verdict.rescoutAccuracy,
+          similarity: c.verdict.similarity,
+          required: c.verdict.required,
+          robots: c.verdict.robots.map((r) => ({
+            teamNumber: r.teamNumber,
+            scoutName: r.scoutName,
+            mine: r.scoutId === scout.uid,
+            score: r.score,
+            rescoutScore: r.rescoutScore,
+            similarity: r.similarity === null ? null : Math.round(r.similarity),
+          })),
+        };
+      }),
       growth: { current, earlier },
     };
     return { uid: scout.uid, name: scout.name, grade: whole(criteria.reduce((sum, c) => sum + c.points, 0)), criteria, details };
