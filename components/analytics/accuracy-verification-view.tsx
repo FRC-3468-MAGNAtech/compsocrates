@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Shimmer } from "@/components/ui/shimmer";
-import { entriesOfMatch, highAccuracyMatches, highAccuracyPracticeSessions, leadVerificationRows, rescoutGame, scheduleAlliances, type AllianceGroup, type HighAccuracyMatch } from "@/lib/analytics/accuracy-verification";
+import { entriesOfMatch, highAccuracyMatches, highAccuracyPracticeSessions, leadVerificationRows, rescoutGame, scheduleAlliances, withHandScoreAlliances, type AllianceGroup, type HighAccuracyMatch } from "@/lib/analytics/accuracy-verification";
 import { entryMatchId, entryToDoc, formatMatchIdLong } from "@/lib/analytics/cs-docs";
 import { useAnalyticsData, useAnalyticsEntries } from "@/lib/analytics/data-context";
 import { useAnalyticsFilters } from "@/lib/analytics/filter-context";
@@ -24,6 +24,9 @@ import { useAuth } from "@/lib/auth";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { useProgramData } from "@/lib/program/data";
 import type { CsDoc, FullGamePlugin } from "@/lib/games/types";
+import type { HandScore } from "@/lib/analytics/official-scores";
+import { getHandScores } from "@/lib/official-scores";
+import { reportFirestoreError } from "@/lib/firestore-errors";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import { withEventYear } from "@/lib/events/names";
 
@@ -55,7 +58,29 @@ export function AccuracyVerificationView() {
   const eventCodes = useMemo(() => [...new Set(entries.map((e) => e.eventCode))], [entries]);
   const requests = useMemo(() => eventCodes.map((code) => ({ code, season: data.eventDirectory.get(code)?.season ?? data.season })), [eventCodes, data.eventDirectory, data.season]);
   const { matches: official } = useEventMatches(requests);
-  const schedule = useMemo(() => scheduleAlliances(official), [official]);
+  // T-363 / T-364: a match the API does not list but whose score was typed in still places its robots (one read per event, once).
+  const [handScores, setHandScores] = useState<ReadonlyMap<string, HandScore[]>>(new Map());
+  const [handScoresFailed, setHandScoresFailed] = useState(false);
+  const handScoresKey = eventCodes.slice().sort().join("|");
+  useEffect(() => {
+    if (!teamId || handScoresKey === "") return;
+    let cancelled = false;
+    const codes = handScoresKey.split("|");
+    void Promise.allSettled(codes.map((code) => getHandScores(teamId, code, program))).then((results) => {
+      if (cancelled) return;
+      const map = new Map<string, HandScore[]>();
+      results.forEach((r, i) => {
+        if (r.status === "fulfilled") map.set(codes[i], r.value);
+        else reportFirestoreError("Couldn't read the hand-entered scores", r.reason, `officialScores ${codes[i]}`);
+      });
+      setHandScores(map);
+      setHandScoresFailed(results.some((r) => r.status === "rejected"));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [teamId, handScoresKey, program]);
+  const schedule = useMemo(() => withHandScoreAlliances(scheduleAlliances(official), handScores), [official, handScores]);
 
   const realEntries = useMemo(() => entries.filter((e) => e.source === "event"), [entries]);
 
@@ -201,6 +226,12 @@ export function AccuracyVerificationView() {
         <GlassPanel className="flex items-start gap-3 py-4 text-sm" role="alert">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />
           <span>Re-scout requests could not be loaded, so the re-scout lists are empty.</span>
+        </GlassPanel>
+      )}
+      {handScoresFailed && (
+        <GlassPanel className="flex items-start gap-3 py-4 text-sm" role="alert">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />
+          <span>The hand-entered scores could not be loaded, so matches the official results do not list may be missing below.</span>
         </GlassPanel>
       )}
       {problem && (
