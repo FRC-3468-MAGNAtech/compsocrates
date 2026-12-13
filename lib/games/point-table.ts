@@ -83,7 +83,7 @@ export function createPointTablePlugin<Id extends string = GameId>(def: PointTab
   function scoreDoc(doc: CsDoc): PhaseScore {
     const phases = { auto: 0, teleop: 0, endgame: 0 };
     for (const field of scored) {
-      const phase = phaseOf.get(field.section);
+      const phase = field.scorePhase ?? phaseOf.get(field.section);
       if (phase === "auto" || phase === "teleop" || phase === "endgame") phases[phase] += pointsFor(field.points, readField(doc, field));
     }
     const penalty = def.penaltyPath ? num(readPath(doc, def.penaltyPath)) : 0;
@@ -143,7 +143,7 @@ export function createPointTablePlugin<Id extends string = GameId>(def: PointTab
   // each alliance role's objective is the mean points over the entries that recorded it, so an entry that never recorded it counts as unknown, not as zero.
   const roles = def.allianceRoles ?? [];
   const roleKeys = new Set(roles.flatMap((r) => r.fieldKeys));
-  const robotFields = scored.filter((f) => !roleKeys.has(f.key) && ["auto", "teleop", "endgame"].includes(phaseOf.get(f.section) ?? ""));
+  const robotFields = scored.filter((f) => !roleKeys.has(f.key) && ["auto", "teleop", "endgame"].includes(f.scorePhase ?? phaseOf.get(f.section) ?? ""));
   const robotPoints = (doc: CsDoc): number => robotFields.reduce((sum, f) => sum + pointsFor(f.points, readField(doc, f)), 0);
   const fieldsOf = (keys: readonly string[]) => def.fields.filter((f) => keys.includes(f.key));
   const recorded = (doc: CsDoc, fields: readonly GameField[]): boolean => fields.some((f) => readField(doc, f) !== undefined && readField(doc, f) !== null);

@@ -1,5 +1,5 @@
 import type { Form, FormField, FormSection, PhaseKey, StatRole } from "@/lib/forms/types";
-import { isSystemField } from "@/lib/forms/types";
+import { isSystemField, scorePhaseOf } from "@/lib/forms/types";
 
 // P21: a flat, convenient view of a form's fields for the stats code (team stats, team cards, match breakdown, dashboards): each value
 // field with where it sits, the phase its points roll into, its per-tally/per-toggle points, its game element, and its stat roles.
@@ -32,7 +32,7 @@ export function formFieldMeta(form: Pick<Form, "sections">): FieldMeta[] {
         section,
         sectionId: section.id,
         groupLabel: section.groups?.find((g) => g.id === field.groupId)?.title ?? null,
-        phase: section.phase,
+        phase: scorePhaseOf(field, section),
         points: base,
         scored: !!mode && mode !== "none",
       });

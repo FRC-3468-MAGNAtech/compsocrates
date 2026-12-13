@@ -26,8 +26,14 @@ const OLD_BOTTOM = "flowerBottomNectar";
 const NEW_KEYS = ["flowerOwnedCount", "flowerBottomNectarCount"];
 /** The generated form field keys for the original keys: the old toggle becomes the owned count and the Bottom Nectar count. */
 const generatedKeys = (keys: string[]): string[] => keys.flatMap((k) => (k === OLD_BOTTOM ? NEW_KEYS : [k]));
-// T-290: the per-robot fields (what THIS robot did) and the foul tags, added beside the original ones (T-350: only the Teleoperated counted Hive balls moved to Endgame)
-const T290_KEYS = ["autoVolleys", "autoHiveBalls", "teleVolleys", "gardenPushes", "gardenPushedBalls", "gardenCleared", "flowerPlaced", "teleHiveBalls", "foulG407", "foulG410", "foulG417", "foulG418", "foulG409"];
+// T-290: the per-robot fields (what THIS robot did) and the foul tags, added beside the original ones
+const T290_KEYS = ["autoVolleys", "autoHiveBalls", "teleVolleys", "teleHiveBalls", "gardenPushes", "gardenPushedBalls", "gardenCleared", "flowerPlaced", "foulG407", "foulG410", "foulG417", "foulG418", "foulG409"];
+// T-350 (owner, 2026-12-12): the original "In your Garden at the end" moves from Teleop to Endgame, right after Park (it still scores in Teleop)
+const afterT350 = (keys: string[]): string[] => {
+  const rest = keys.filter((k) => k !== "gardenPollenNectar");
+  const park = rest.indexOf("endgamePark");
+  return [...rest.slice(0, park + 1), "gardenPollenNectar", ...rest.slice(park + 1)];
+};
 // T-311 (owner approved, 2026-12-12): the hive cell count at the end of the match, the one scored field added since the original form
 const T311_KEYS = ["hiveCellPollenNectar"];
 const withoutT290 = (keys: string[]): string[] => keys.filter((k) => !T290_KEYS.includes(k) && !T311_KEYS.includes(k));
@@ -134,14 +140,14 @@ describe("BIOBUZZ config matches the original form", () => {
   const phaseOfSection = new Map<string, string>(def.sections.map((s) => [s.id, s.phase]));
 
   it("keeps the original fields in the original order, and adds the T-290 per-robot fields", () => {
-    expect(withoutT290(def.fields.map((f) => f.key))).toEqual(generatedKeys(oracleFields.map((f) => f.key)));
+    expect(withoutT290(def.fields.map((f) => f.key))).toEqual(afterT350(generatedKeys(oracleFields.map((f) => f.key))));
     expect(def.fields.map((f) => f.key).filter((k) => T290_KEYS.includes(k))).toEqual(T290_KEYS);
   });
 
   it("T-311: the hive cell count at the end scores 2 each in Teleop (manual TU13 Table 10-2), recorded by the tip scout", () => {
     const cell = def.fields.find((f) => f.key === "hiveCellPollenNectar");
     expect(cell?.points).toEqual({ mode: "perTally", value: 2 });
-    expect(phaseOfSection.get(cell?.section ?? "")).toBe("teleop");
+    expect(cell?.scorePhase ?? phaseOfSection.get(cell?.section ?? "")).toBe("teleop");
     expect(cell?.category).toBe("Hive");
     expect(BIOBUZZ_CONFIG.allianceRoles?.find((r) => r.id === "hive")?.fieldKeys).toContain("hiveCellPollenNectar");
   });
@@ -167,7 +173,7 @@ describe("BIOBUZZ config matches the original form", () => {
       expect(mine, f.key).toBeDefined();
       if (f.points && f.phase) {
         expect(mine?.points, f.key).toEqual({ mode: f.type === "counter" || f.key === OLD_BOTTOM ? "perTally" : "whenOn", value: f.points });
-        expect(phaseOfSection.get(mine?.section ?? ""), f.key).toBe(f.phase);
+        expect(mine?.scorePhase ?? phaseOfSection.get(mine?.section ?? ""), f.key).toBe(f.phase);
       } else {
         expect(mine?.points, f.key).toBeUndefined();
       }
@@ -209,7 +215,7 @@ describe("BIOBUZZ generated form", () => {
     expect(checkForm(form).filter((i) => i.severity === "error")).toEqual([]);
     expect(form).toMatchObject({ id: "biobuzz", name: "BIOBUZZ", formType: "match-scout", version: 1, status: "published", scoringEnabled: true, origin: "built-in" });
     // the alliance role select is the one added key (the original had none); every original key keeps its place
-    expect(withoutT290(valueFields(form).map((f) => f.key).filter((k) => k !== "allianceRole"))).toEqual(generatedKeys(oracleFields.map((f) => f.key)));
+    expect(withoutT290(valueFields(form).map((f) => f.key).filter((k) => k !== "allianceRole"))).toEqual(afterT350(generatedKeys(oracleFields.map((f) => f.key))));
   });
 
   it("scores by its fields' own rules (no custom scorer) and has the sticky notes panel on", () => {
@@ -236,17 +242,20 @@ describe("BIOBUZZ generated form", () => {
   it("puts teleop's fields in the Hive, Garden and Flower groups, side by side (T-290)", () => {
     const teleop = form.sections.find((s) => s.id === "teleop");
     expect(teleop?.groups?.map((g) => g.id)).toEqual(["hive", "garden", "flower"]);
-    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", teleVolleys: "hive", gardenPushes: "garden", gardenPushedBalls: "garden", gardenCleared: "garden", flowerPlaced: "flower", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower", gardenPollenNectar: "garden", hiveCellPollenNectar: "hive" });
+    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", teleVolleys: "hive", teleHiveBalls: "hive", gardenPushes: "garden", gardenPushedBalls: "garden", gardenCleared: "garden", flowerPlaced: "flower", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower" });
   });
 
-  it("moves only the Teleoperated counted Hive balls box to Endgame, unchanged; the Autonomous one stays (T-350)", () => {
+  it("is production's form except the two end-of-match counts, which sit in Endgame and still score in Teleop (T-350)", () => {
     const keysOf = (id: string) => (form.sections.find((s) => s.id === id)?.fields ?? []).map((f) => f.key);
-    const endgame = form.sections.find((s) => s.id === "endgame");
-    expect(endgame?.fields.find((f) => f.key === "teleHiveBalls")?.label).toBe("Balls into the Hive (if you counted them)");
-    expect(keysOf("teleop")).not.toContain("teleHiveBalls");
+    expect(keysOf("endgame")).toEqual(["endgamePark", "hiveCellPollenNectar", "gardenPollenNectar"]);
+    expect(keysOf("teleop")).toContain("teleHiveBalls");
     expect(keysOf("autonomous")).toContain("autoHiveBalls");
-    expect(keysOf("endgame")).not.toContain("autoHiveBalls");
-    expect(form.sections.flatMap((s) => s.fields).filter((f) => f.key.endsWith("HiveBalls"))).toHaveLength(2); // no new boxes
+    const labels = Object.fromEntries(form.sections.flatMap((s) => s.fields).map((f) => [f.key, f.label]));
+    expect(labels.hiveCellPollenNectar).toBe("In your Hive cell at the end");
+    expect(labels.gardenPollenNectar).toBe("In your Garden at the end");
+    expect(labels.teleHiveBalls).toBe("Balls into the Hive (if you counted them)");
+    // the points stay in Teleop: 3 in the hive cell (2 each) and 4 in the garden (1 each)
+    expect(calculateScore(form, { hiveCellPollenNectar: 3, gardenPollenNectar: 4 } as FormValues)).toMatchObject({ teleop: 10, endgame: 0, total: 10 });
   });
 });
 

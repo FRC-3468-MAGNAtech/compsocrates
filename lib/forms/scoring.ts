@@ -1,4 +1,4 @@
-import type { Form, FormField, FormValues } from "@/lib/forms/types";
+import { scorePhaseOf, type Form, type FormField, type FormValues } from "@/lib/forms/types";
 import { visibleFieldKeys } from "@/lib/forms/visibility";
 import { resolveCustomScorer, runCustomScorer } from "@/lib/forms/custom-scorers";
 
@@ -47,7 +47,8 @@ export function calculateScore(form: Pick<Form, "sections" | "scoringEnabled" | 
       for (const field of section.fields) {
         if (!field.scoring || field.scoring.mode === "none" || !visible.has(field.key)) continue;
         const points = fieldPoints(field, values[field.key]);
-        if (points !== 0) byPhase[section.phase] = (byPhase[section.phase] ?? 0) + points;
+        const phase = scorePhaseOf(field, section);
+        if (points !== 0) byPhase[phase] = (byPhase[phase] ?? 0) + points;
       }
     }
   }
@@ -105,8 +106,9 @@ export function maxScore(form: Pick<Form, "sections" | "scoringEnabled" | "scori
       }
       if (best !== null && rule.cap !== undefined) best = Math.min(best, rule.cap);
       if (rule.cap !== undefined && best === null) best = rule.cap;
-      const current = byPhase[section.phase];
-      byPhase[section.phase] = current === null || best === null ? null : (current ?? 0) + best;
+      const phase = scorePhaseOf(field, section);
+      const current = byPhase[phase];
+      byPhase[phase] = current === null || best === null ? null : (current ?? 0) + best;
     }
   }
   const phases = Object.values(byPhase);

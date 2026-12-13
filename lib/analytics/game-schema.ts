@@ -6,7 +6,7 @@ import { coerceTallyList, coerceTimerList, matrixCells, resolveAlias, tallyStats
 import { repeatGroupOf, slotKey } from "@/lib/forms/repeat";
 import { countSteps, parseSequenceSummary, summarizeSequence } from "@/lib/forms/sequence";
 import { joinNotes } from "@/lib/forms/values";
-import { isSystemField, phaseLabel, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
+import { isSystemField, phaseLabel, scorePhaseOf, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
 
 export type ColumnType =
   | "match"
@@ -339,7 +339,7 @@ export function buildGameSchema(form: Form): GameSchema {
     if (form.scoring?.mode === "custom") scoringPhases.push("auto", "teleop", "endgame");
     else {
       for (const s of form.sections) {
-        if (s.fields.some((f) => f.scoring && f.scoring.mode !== "none") && !scoringPhases.includes(s.phase)) scoringPhases.push(s.phase);
+        for (const f of s.fields) if (f.scoring && f.scoring.mode !== "none" && !scoringPhases.includes(scorePhaseOf(f, s))) scoringPhases.push(scorePhaseOf(f, s));
       }
     }
     for (const phase of scoringPhases) {

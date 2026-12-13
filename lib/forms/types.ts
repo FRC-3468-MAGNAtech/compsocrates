@@ -239,6 +239,11 @@ export type FormField = {
    */
   shareBy?: string;
   /**
+   * T-350: the phase the field's points count in, when it is not its section's (a game's end-of-match counts can sit in Endgame but score in Teleop,
+   * as the manual and every stored entry have them). See `scorePhaseOf`.
+   */
+  scorePhase?: string;
+  /**
    * A counter that can also be recorded per item, each item owned by an alliance (`lib/forms/alliance-pointers.ts`): only the items owned by the scouted
    * alliance add to this field's value. The scout chooses the mode (a device preference); the stored value is still this one counter.
    */
@@ -362,3 +367,6 @@ export const PHASE_LABELS: Record<StandardPhase, string> = {
 export function phaseLabel(form: Pick<Form, "phaseLabels">, phase: PhaseKey): string {
   return form.phaseLabels?.[phase] ?? PHASE_LABELS[phase as StandardPhase] ?? phase;
 }
+
+/** The phase a field's points count in: its own `scorePhase` (T-350), else its section's. */
+export const scorePhaseOf = (field: Pick<FormField, "scorePhase">, section: Pick<FormSection, "phase">): string => field.scorePhase ?? section.phase;

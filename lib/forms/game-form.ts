@@ -71,6 +71,7 @@ function toFormField(def: PointTableGameDefinition<string>, f: GameField): FormF
     ...(f.kind === "number" ? { min: 0, decimals: 0 } : {}),
     ...(f.kind === "tallyList" ? { min: f.min ?? 0, max: f.max ?? 4, ...(f.itemLabel ? { itemLabel: f.itemLabel } : {}), ...(f.overrideKey ? { overrideKey: f.overrideKey } : {}) } : {}),
     ...(f.shareBy ? { shareBy: f.shareBy } : {}),
+    ...(f.scorePhase ? { scorePhase: f.scorePhase } : {}),
     ...(f.kind === "fieldMap" ? { mapItems: (f.mapItems ?? []).map((p) => ({ ...p })), ...(f.mapLandmarks ? { mapLandmarks: f.mapLandmarks.map((l) => ({ ...l })) } : {}), ...(f.itemLabel ? { itemLabel: f.itemLabel } : {}) } : {}),
     ...(f.kind === "textarea" ? { placeholder: f.placeholder ?? def.strings.notesPlaceholder } : f.placeholder ? { placeholder: f.placeholder } : {}),
     ...(options ? { options } : {}),

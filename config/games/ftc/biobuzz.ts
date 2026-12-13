@@ -112,6 +112,7 @@ export const BIOBUZZ_CONFIG = {
     // --- teleop: Hive, then Garden, then the Flower map, so the tap controls sit together ---
     counter("teleTipHive", "Tip Hive", 20, "teleop", "Hive", { group: "hive", unrealisticAbove: BIOBUZZ_UNREALISTIC.teleTipHive, statRoles: ["primaryScoring"], shareBy: "teleVolleys" }),
     volleys("teleVolleys", "teleop", "hive", "teleHiveBalls"),
+    hiveBalls("teleHiveBalls", "teleop", "hive"),
     // T-290: this robot's pushes into its garden (each 1 to 4: herding counts as CONTROL, G407), the exact count when the scout has one, and what it cleared out
     // of the opponent's garden (defense). The alliance's garden count at the end stays with the second scout (`gardenPollenNectar`).
     field({ key: "gardenPushes", kind: "tallyList", label: "Pushes into the Garden", section: "teleop", category: "Garden", group: "garden", itemLabel: "Push", min: 1, max: 4, overrideKey: "gardenPushedBalls", helpText: "Tap once per push; it counts 4, lower it when fewer went in." }),
@@ -143,15 +144,15 @@ export const BIOBUZZ_CONFIG = {
         endSection: "endgame",
       },
     }),
-    counter("gardenPollenNectar", "In your Garden at the end", 1, "teleop", "Garden", { group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar, shareBy: "gardenPushes" }),
-    // T-311 (owner approved, 2026-12-12): POLLEN and NECTAR left in the alliance's upward-facing hive CELL at the end of the match, 2 each, TELEOP only
-    // (manual TU13 section 10.5, Table 10-2). An alliance count, recorded by the tip scout with the hive tips (allianceRoles "hive"; owner, 2026-12-12).
-    field({ key: "hiveCellPollenNectar", kind: "counter", label: "In your Hive cell at the end", section: "teleop", category: "Hive", group: "hive", points: perTally(2), helpText: "Pollen and nectar left in your alliance's upward-facing cell once everything stops.", unrealisticAbove: BIOBUZZ_UNREALISTIC.hiveCellPollenNectar, shareBy: "teleVolleys" }),
 
     // --- endgame ---
     toggle("endgamePark", "Park", 5, "endgame", "Park"),
-    // T-350 (owner, 2026-12-12): only the Teleoperated box moves here, unchanged (the count is known at the end); it still replaces the Teleoperated volleys
-    hiveBalls("teleHiveBalls", "endgame", undefined),
+    // T-350 (owner, 2026-12-12, after checking 6b34060): the form is production's again, except the two end-of-match counts, which move here from Teleoperated.
+    // Their points still count in Teleop (`scorePhase`), as the manual and every stored entry have them.
+    // T-311 (owner approved, 2026-12-12): POLLEN and NECTAR left in the alliance's upward-facing hive CELL at the end of the match, 2 each, TELEOP only
+    // (manual TU13 section 10.5, Table 10-2). An alliance count, recorded by the tip scout with the hive tips (allianceRoles "hive"; owner, 2026-12-12).
+    field({ key: "hiveCellPollenNectar", kind: "counter", label: "In your Hive cell at the end", section: "endgame", scorePhase: "teleop", category: "Hive", points: perTally(2), helpText: "Pollen and nectar left in your alliance's upward-facing cell once everything stops.", unrealisticAbove: BIOBUZZ_UNREALISTIC.hiveCellPollenNectar, shareBy: "teleVolleys" }),
+    field({ key: "gardenPollenNectar", kind: "counter", label: "In your Garden at the end", section: "endgame", scorePhase: "teleop", category: "Garden", points: perTally(1), unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar, shareBy: "gardenPushes" }),
 
     // --- general: incidents (yes/no, no points), then the comments ---
     incident("diedDuringMatch", "Died During Match", ["reliability", "died"]),

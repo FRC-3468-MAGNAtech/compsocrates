@@ -82,6 +82,8 @@ export type GameField = {
   overrideKey?: string;
   /** An alliance objective split between the robots by what each put in: the key of that field (see `FormField.shareBy`). */
   shareBy?: string;
+  /** T-350: the phase the field's points count in when it is not its section's (see `FormField.scorePhase`). */
+  scorePhase?: "auto" | "teleop" | "endgame";
   mapLandmarks?: readonly MapLandmark[];
   /** `textarea`/`text` that mirrors to the entry's summary comment (CS `notes`). */
   statRoles?: readonly StatRole[];
