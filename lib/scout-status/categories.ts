@@ -1,8 +1,8 @@
 import type { MatchType } from "@/lib/events/types";
 
-// Match categories for the Scout Status page (P16). The playoff bracket is split into
-// Semi-Finals and Finals **for this page only**; everywhere else in the app the `F`
-// prefix still covers every playoff match. Pure.
+// Match categories for the Scout Status page (P16) and, since T-358/T-359, the Assignments page. The playoff
+// bracket is split into Semi-Finals and Finals on these pages only; everywhere else in the app the `F`
+// prefix still covers every playoff match (T-366). Pure.
 
 export type StatusCategory = "practice" | "qualification" | "semi" | "final";
 
@@ -58,3 +58,10 @@ export function classifyMatch(match: ClassifiableMatch, eventMatches: Classifiab
   const finalsSet = finals ?? finalsMatchNumbers(eventMatches, finalsOverride);
   return finalsSet.has(match.matchNumber) ? "final" : "semi";
 }
+
+/** T-358, T-359 (owner, 2026-12-12): a match's level label on Assignments: "P3", "Q12", "SF5" (a bracket match), "F14" (the final series). */
+export const levelMatchLabel = (match: ClassifiableMatch, finals: ReadonlySet<number>): string => statusMatchLabel(classifyMatch(match, [], null, finals), match.matchNumber);
+
+/** T-358 (owner, 2026-12-12): Assignments order matches by level first (P, Q, SF, F), then by number. */
+export const compareByLevel = (finals: ReadonlySet<number>) => (a: ClassifiableMatch, b: ClassifiableMatch): number =>
+  CATEGORY_IDS.indexOf(classifyMatch(a, [], null, finals)) - CATEGORY_IDS.indexOf(classifyMatch(b, [], null, finals)) || a.matchNumber - b.matchNumber;

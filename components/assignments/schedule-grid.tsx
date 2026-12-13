@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
+import { compareByLevel, finalsMatchNumbers, levelMatchLabel } from "@/lib/scout-status/categories";
+import type { MatchType } from "@/lib/events/types";
 import { allianceSlots, slotIndex, slotLabel } from "@/config/alliance";
 import { useProgramConfig } from "@/lib/program/context";
 import type { ScheduleResult, SlotId } from "@/lib/scheduler/types";
@@ -38,15 +39,20 @@ export function ScheduleGrid({
   version,
   members,
   onSwap,
+  finals: eventFinals,
 }: {
   version: ScheduleResult;
   members: TeamMember[];
+  /** The playoff match numbers of the final series (`finalsMatchNumbers` over the event's playoffs); without them, the highest-numbered playoff match. */
+  finals?: ReadonlySet<number>;
   onSwap?: (matchType: string, matchNumber: number, slot: SlotId, newScoutUid: string | null) => void;
 }) {
   const [editing, setEditing] = useState<{ matchType: string; matchNumber: number; slot: SlotId } | null>(null);
 
-  const matchKeys = [...new Map(version.slots.map((s) => [`${s.matchType}-${s.matchNumber}`, { matchType: s.matchType, matchNumber: s.matchNumber }])).values()];
-  matchKeys.sort((a, b) => a.matchNumber - b.matchNumber || a.matchType.localeCompare(b.matchType));
+  const matchKeys = [...new Map(version.slots.map((s) => [`${s.matchType}-${s.matchNumber}`, { matchType: s.matchType as MatchType, matchNumber: s.matchNumber }])).values()];
+  // T-358, T-359: by level (P, Q, SF, F), then number; the bracket's matches are SF and only the final series is F
+  const finals = eventFinals && eventFinals.size > 0 ? eventFinals : finalsMatchNumbers(matchKeys);
+  matchKeys.sort(compareByLevel(finals));
 
   const columns = slotColumns(version.slots, useProgramConfig().event.allianceSize);
 
@@ -68,8 +74,7 @@ export function ScheduleGrid({
           {matchKeys.map(({ matchType, matchNumber }) => (
             <TR key={`${matchType}-${matchNumber}`}>
               <TD className="font-mono text-sm">
-                {MATCH_TYPE_PREFIX[matchType as keyof typeof MATCH_TYPE_PREFIX]}
-                {matchNumber}
+                {levelMatchLabel({ matchType, matchNumber }, finals)}
               </TD>
               {columns.map((slot) => {
                 const slotData = cell(matchType, matchNumber, slot);

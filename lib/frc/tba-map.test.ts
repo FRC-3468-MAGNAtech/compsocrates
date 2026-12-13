@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { finalsMatchNumbers } from "@/lib/scout-status/categories";
 import {
   finalsSeriesNumber,
   isTbaMatchCompleted,
@@ -166,6 +167,13 @@ describe("playoff numbering (D11)", () => {
     expect(slot).toMatchObject({ id: "Playoff-9", matchNumber: 9, type: "Playoff", description: "Match 9", series: 9 });
     const final = toEventMatch(tbaMatch({ comp_level: "f", set_number: 1, match_number: 2 }));
     expect(final).toMatchObject({ id: "Playoff-15", matchNumber: 15, description: "Finals 2" });
+  });
+
+  it("gives every finals game one series, so the final series is told apart from the bracket (T-359)", () => {
+    const games = [1, 2, 3].map((n) => toEventMatch(tbaMatch({ comp_level: "f", set_number: 1, match_number: n })));
+    expect(games.map((g) => g?.series)).toEqual([14, 14, 14]);
+    const playoffs = [toEventMatch(tbaMatch({ comp_level: "sf", set_number: 13, match_number: 1 })), ...games].map((m) => ({ matchType: m!.type, matchNumber: m!.matchNumber, series: m!.series }));
+    expect([...finalsMatchNumbers(playoffs)]).toEqual([14, 15, 16]);
   });
 
   it("keeps the latest replay when two TBA matches share a slot", () => {
