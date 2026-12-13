@@ -50,6 +50,7 @@ function input(overrides: Partial<GradeInput>): GradeInput {
   return { eventCode: EVENT, scouts: [], entries: [], sessions: [], ...overrides };
 }
 
+const robot = (similarity: number) => ({ matchLabel: "Q1", teamNumber: 1, similarity });
 const byId = (g: ReturnType<typeof estimateGrades>[number], id: string) => g.criteria.find((c) => c.id === id)!;
 
 describe("estimateGrades (T-377)", () => {
@@ -60,7 +61,7 @@ describe("estimateGrades (T-377)", () => {
   it("gives 100 to a scout who meets every pass mark", () => {
     const entries = [entry({ uid: "a", acc: 0.9 }), entry({ uid: "a", acc: 0.8 }), entry({ uid: "a", acc: 0.85, eventCode: "EARLIER", submittedAt: "2026-02-01T00:00:00.000Z" })];
     const checks = new Map([["k1", check("a", "passed", 90)]]);
-    const [g] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries, checks, exemplar: new Map([["a", [90]]]) }));
+    const [g] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries, checks, exemplar: new Map([["a", [robot(90)]]]) }));
     expect(g.grade).toBe(100);
     expect(g.criteria.every((c) => c.state === "full")).toBe(true);
     expect(byId(g, "growth").reason).toContain("at EARLIER");
@@ -69,19 +70,20 @@ describe("estimateGrades (T-377)", () => {
   it("counts missing data as full points and says so", () => {
     const [g] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries: [entry({ uid: "a", acc: null })] }));
     expect(g.grade).toBe(100);
-    expect(byId(g, "verification").state).toBe("no-data");
-    expect(byId(g, "exemplar").reason).toContain("Not counted against");
+    expect(byId(g, "rescout").state).toBe("no-data");
+    expect(byId(g, "rescout").reason).toContain("Not counted against");
   });
 
   it("never takes a criterion below half its points", () => {
     const entries = [entry({ uid: "a", acc: 0.1 }), entry({ uid: "a", acc: 0.2 }), entry({ uid: "a", acc: 0.9, eventCode: "EARLIER", submittedAt: "2026-02-01T00:00:00.000Z" })];
     const checks = new Map([["k1", check("a", "failed", 10)]]);
-    const [g] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries, checks, exemplar: new Map([["a", [10]]]) }));
+    const [g] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries, checks, exemplar: new Map([["a", [robot(10)]]]) }));
     for (const c of g.criteria.filter((c) => c.id !== "job")) {
       expect(c.state).toBe("partial");
       expect(c.points).toBe(c.max / 2);
     }
     expect(g.grade).toBe(63); // job 25 + half of the other 75
+    expect(g.details).toMatchObject({ forms: 2, averageAccuracy: 15, highShare: 0 });
   });
 
   it("scales between the floor and the pass mark", () => {
@@ -106,7 +108,11 @@ describe("estimateGrades (T-377)", () => {
     expect(byId(g, "job").reason).toContain("2 forms");
     expect(byId(g, "high-accuracy").reason).toContain("1 of 1 scored entries");
     expect(byId(g, "real-event").reason).toContain("90%");
-    expect(byId(g, "verification").state).toBe("no-data");
+    expect(byId(g, "rescout").state).toBe("no-data");
+    expect(g.details!.entries.map((e) => [e.leftOut, e.counted])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
     expect(g.grade).toBe(100);
   });
 
@@ -143,17 +149,19 @@ describe("estimateGrades (T-377)", () => {
       ["k2", check("a", "passed", 80)],
     ]);
     const [g] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries: [entry({ uid: "a", acc: 0.9 })], checks }));
-    expect(byId(g, "verification").reason).toContain("1 re-scout check passed and 0 failed");
+    expect(byId(g, "rescout").reason).toContain("Accuracy Verification: 1 passed, 0 failed.");
     const unconfirmed = new Map([["k3", check("a", "unconfirmed" as "passed", 0)]]);
     const [h] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries: [entry({ uid: "a", acc: 0.9 })], checks: unconfirmed }));
-    expect(byId(h, "verification").reason).toContain("1 re-scout check is not confirmed");
+    expect(byId(h, "rescout").reason).toContain("1 not confirmed (the robot scores could not be compared)");
+    expect(h.details!.verification).toEqual({ passed: 0, failed: 0, lessAccurate: 0, notCompared: 1 });
   });
 
   it("takes the exemplar from Accuracy Compare's differences", () => {
-    const [g] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries: [entry({ uid: "a", acc: 0.9 })], exemplar: new Map([["a", [77.7]]]) }));
-    const ex = byId(g, "exemplar");
+    const [g] = estimateGrades(input({ scouts: [{ uid: "a", name: "A" }], entries: [entry({ uid: "a", acc: 0.9 })], exemplar: new Map([["a", [robot(77.7)]]]) }));
+    const ex = byId(g, "rescout");
     expect(ex.reason).toContain("22.3% different");
     expect(ex.state).toBe("full");
+    expect(g.details!.rescouts).toEqual([{ matchLabel: "Q1", teamNumber: 1, similarity: 77.7, differencePercent: 22.3 }]);
   });
 });
 

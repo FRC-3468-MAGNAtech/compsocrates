@@ -31,6 +31,7 @@ import { orderPrimaryFirst } from "@/lib/active-events";
 import { GradeTable } from "@/components/scout-stats/grade-table";
 import { canSeeGrades, estimateGrades, exemplarSimilarities, gradeMatchOptions } from "@/lib/scout-stats/grade-estimate";
 import { useProgramData } from "@/lib/program/data";
+import { loadLeftOut, saveLeftOut } from "@/lib/scout-stats/grade-left-out";
 import { cn } from "@/lib/utils";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory } from "@/lib/scout-stats/types";
 
@@ -119,17 +120,25 @@ export default function ScoutAccuracyPage() {
   const gradesAllowed = canSeeGrades(effectiveProfile);
   const [gradeOn, setGradeOn] = useState(false);
   const showGrades = gradesAllowed && gradeOn && category === "real-event";
-  const gradeEvent = realEventScope.eventCode;
-  // Matches left out of the grade (for example a chaotic start), per event; picking another event starts with none left out.
-  const [leftOutPick, setLeftOutPick] = useState<{ event: string; keys: Set<string> }>({ event: "", keys: new Set() });
-  const leftOut = useMemo(() => (leftOutPick.event === gradeEvent ? leftOutPick.keys : new Set<string>()), [leftOutPick, gradeEvent]);
+  // The owner, 2026-12-13: the event graded is the one picked in the Event filter (exactly one).
+  const gradeEvent = eventFilter.length === 1 ? eventFilter[0] : null;
+  // Matches left out of the grade (for example a chaotic start), per event, saved in this browser (lib/scout-stats/grade-left-out.ts).
+  const [leftOutPick, setLeftOutPick] = useState<{ event: string; keys: Set<string> } | null>(null);
+  const leftOut = useMemo(
+    () => (!gradeEvent || !teamId ? new Set<string>() : leftOutPick?.event === gradeEvent ? leftOutPick.keys : loadLeftOut(teamId, gradeEvent)),
+    [leftOutPick, gradeEvent, teamId]
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
+  const setLeftOut = (next: Set<string>) => {
+    if (!gradeEvent || !teamId) return;
+    setLeftOutPick({ event: gradeEvent, keys: next });
+    saveLeftOut(teamId, gradeEvent, next);
+  };
   const toggleLeftOut = (key: string) => {
-    if (!gradeEvent) return;
     const next = new Set(leftOut);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    setLeftOutPick({ event: gradeEvent, keys: next });
+    setLeftOut(next);
   };
   const gamePlugins = useProgramData()?.games.plugins;
   const matchOptions = useMemo(() => (showGrades && gradeEvent ? gradeMatchOptions(sources.entries, gradeEvent) : []), [showGrades, gradeEvent, sources.entries]);
@@ -253,7 +262,7 @@ export default function ScoutAccuracyPage() {
           {showGrades && gradeEvent && pickerOpen && (
             <GlassPanel className="flex flex-col gap-3 text-sm" data-testid="grade-leave-out-panel">
               <p className="text-[var(--muted-foreground)]">
-                Matches picked here are left out of the grade&apos;s accuracy, verification, growth and exemplar criteria (they still count as forms for &quot;Did the job&quot;). Nothing is changed or saved.
+                Matches picked here are left out of the grade&apos;s 75%+, Real Event, re-scout and growth criteria (they still count as forms for &quot;Did the job&quot;). The choice is saved in this browser for this event; no entry is changed.
               </p>
               <div className="flex flex-wrap gap-2">
                 {matchOptions.map((m) => {
@@ -276,7 +285,7 @@ export default function ScoutAccuracyPage() {
                 })}
               </div>
               {leftOut.size > 0 && (
-                <button type="button" onClick={() => setLeftOutPick({ event: gradeEvent, keys: new Set() })} className="min-h-11 self-start text-xs text-[var(--muted-foreground)] underline">
+                <button type="button" onClick={() => setLeftOut(new Set())} className="min-h-11 self-start text-xs text-[var(--muted-foreground)] underline">
                   Put every match back
                 </button>
               )}
@@ -286,9 +295,9 @@ export default function ScoutAccuracyPage() {
           <GlassPanel>
             {showGrades ? (
               gradeEvent ? (
-                <GradeTable grades={grades} />
+                <GradeTable grades={grades} eventName={eventOptions.find((e) => e.eventCode === gradeEvent)?.eventName ?? gradeEvent} />
               ) : (
-                <p className="p-6 text-center text-sm text-[var(--muted-foreground)]">Pick an event in the Real Event calculation to grade that competition.</p>
+                <p className="p-6 text-center text-sm text-[var(--muted-foreground)]">Pick one event in the Event filter to grade that competition.</p>
               )
             ) : (
               <LeaderboardTable category={category} rows={result.rows} onViewDetails={setSelectedUid} rescoutMarks={rescoutMarks} showRescoutFlags={showRescoutFlags} />

@@ -19,15 +19,16 @@ import { computeRealEventEstimates, computeTeamAveragePrior } from "@/lib/scout-
 // and full points when a criterion has no data. Matches the grader leaves out (for example a chaotic start) are left out of every accuracy criterion; they
 // still count as forms for "Did the job". It changes nothing stored and nothing in scoring or accuracy. Pure, so it is unit tested.
 
-export type GradeCriterionId = "job" | "high-accuracy" | "real-event" | "verification" | "growth" | "exemplar";
+export type GradeCriterionId = "job" | "high-accuracy" | "real-event" | "rescout" | "growth";
 
+// The owner, 2026-12-13: Accuracy Verification and "close to the exemplar" were one re-scout counted twice, and could disagree; merged into Re-scout (30),
+// scored on Accuracy Compare's difference, with the verification result named in its reason.
 export const GRADE_CRITERIA: readonly { id: GradeCriterionId; label: string; short: string; points: number }[] = [
   { id: "job", label: "Did the job", short: "Job", points: 25 },
   { id: "high-accuracy", label: "75%+ entries", short: "75%+", points: 20 },
   { id: "real-event", label: "Real Event accuracy", short: "Real Event", points: 15 },
-  { id: "verification", label: "Accuracy Verification", short: "Verification", points: 15 },
+  { id: "rescout", label: "Re-scout", short: "Re-scout", points: 30 },
   { id: "growth", label: "Growth", short: "Growth", points: 10 },
-  { id: "exemplar", label: "Close to the exemplar", short: "Exemplar", points: 15 },
 ];
 
 /** The pass marks of the approved design. */
@@ -58,12 +59,32 @@ export type GradeCriterionResult = {
   reason: string;
 };
 
+/** One re-scouted robot of a scout, as Accuracy Compare compares it. */
+export type ExemplarRobot = { matchLabel: string; teamNumber: number; similarity: number };
+
+/** What the grade was worked out from, for the scout's details menu. */
+export type GradeDetails = {
+  forms: number;
+  teamMedian: number;
+  /** Every form at the event, in match order. `accuracy` 0-100 (null until the alliance is scored); `counted` = it counts toward the accuracy criteria. */
+  entries: { id: string; matchLabel: string; teamNumber: number; accuracy: number | null; leftOut: boolean; counted: boolean }[];
+  /** Mean accuracy (0-100) of the counted entries; null without any. */
+  averageAccuracy: number | null;
+  highShare: number | null;
+  adjusted: number | null;
+  estimate: number | null;
+  rescouts: (ExemplarRobot & { differencePercent: number })[];
+  verification: { passed: number; failed: number; lessAccurate: number; notCompared: number };
+  growth: { current: number | null; earlier: { value: number; where: string } | null };
+};
+
 export type ScoutGrade = {
   uid: string;
   name: string;
   /** Whole number out of 100; null when the scout has no forms at the event ("not graded"). */
   grade: number | null;
   criteria: GradeCriterionResult[];
+  details: GradeDetails | null;
 };
 
 export type GradeInput = {
@@ -74,7 +95,7 @@ export type GradeInput = {
   /** The team's re-scout checks (`rescoutChecks`); undefined or empty when there are none. */
   checks?: ReadonlyMap<string, AllianceCheck>;
   /** Per scout uid, the similarity (percent) of each of their re-scouted robots in Accuracy Compare (`exemplarSimilarities`). */
-  exemplar?: ReadonlyMap<string, readonly number[]>;
+  exemplar?: ReadonlyMap<string, readonly ExemplarRobot[]>;
   /** Matches of this event left out of the grade, by `gradeMatchKey`. */
   leftOut?: ReadonlySet<string>;
 };
@@ -118,16 +139,17 @@ export function exemplarSimilarities(input: {
   allianceSize?: number;
   plugins?: ProgramGamePlugins;
   leftOut?: ReadonlySet<string>;
-}): Map<string, number[]> {
+}): Map<string, ExemplarRobot[]> {
   const { entries, rescouts, eventCode, allianceSize, plugins, leftOut } = input;
   const leftOutIds = new Set(entries.filter((e) => isRealEvent(e) && sameEvent(e.eventCode, eventCode) && leftOut?.has(gradeMatchKey(e))).map((e) => entryMatchId(e)));
-  const out = new Map<string, number[]>();
+  const out = new Map<string, ExemplarRobot[]>();
   for (const group of finishedRescouts(rescouts, allianceSize)) {
     if (group.originalSessionId || !sameEvent(group.eventKey, eventCode) || leftOutIds.has(normalizeCsMatchId(group.matchKey))) continue;
     const comparison = buildMatchComparison({ entries, rescouts, eventKey: group.eventKey, matchKey: group.matchKey, alliance: group.alliance, plugins });
     for (const team of comparison.teams) {
       if (!team.original || !team.diff || !team.original.uid) continue;
-      out.set(team.original.uid, [...(out.get(team.original.uid) ?? []), Math.max(0, 100 - team.diff.diffPercent)]);
+      const robot: ExemplarRobot = { matchLabel: formatMatch(team.original), teamNumber: team.teamNumber, similarity: Math.max(0, 100 - team.diff.diffPercent) };
+      out.set(team.original.uid, [...(out.get(team.original.uid) ?? []), robot]);
     }
   }
   return out;
@@ -180,7 +202,7 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
 
   const grades = scouts.map((scout): ScoutGrade => {
     const own = formsByUid.get(scout.uid) ?? [];
-    if (own.length === 0) return { uid: scout.uid, name: scout.name, grade: null, criteria: [] };
+    if (own.length === 0) return { uid: scout.uid, name: scout.name, grade: null, criteria: [], details: null };
 
     const criteria: GradeCriterionResult[] = [];
 
@@ -208,31 +230,37 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
     if (figure === null) criteria.push(noData("real-event", "No Real Event accuracy at this event."));
     else criteria.push(criterion("real-event", scored(15, figure.value / GRADE_PASS.realEventPercent), `${figure.name} ${whole(figure.value)}% (full points from 60%).`));
 
-    // Accuracy Verification
+    // Re-scout: the scout's robots against the re-scouts, as Accuracy Compare compares them; Accuracy Verification's result is named, not scored again
     const mine = eventChecks.filter((c) => c.scoutIds.includes(scout.uid));
     const passed = mine.filter((c) => c.verdict.status === "passed").length;
     const failed = mine.filter((c) => c.verdict.status === "failed").length;
     const unconfirmed = mine.filter((c) => c.verdict.status === "unconfirmed");
     const lessAccurate = unconfirmed.filter((c) => c.verdict.accurate === false).length;
     const notCompared = unconfirmed.length - lessAccurate;
-    if (passed + failed === 0)
+    const verification =
+      mine.length === 0
+        ? ""
+        : ` Accuracy Verification: ${[
+            `${passed} passed`,
+            `${failed} failed`,
+            lessAccurate > 0 ? `${lessAccurate} not confirmed (the re-scout was less accurate than the live scouting)` : "",
+            notCompared > 0 ? `${notCompared} not confirmed (the robot scores could not be compared)` : "",
+          ]
+            .filter(Boolean)
+            .join(", ")}.`;
+    const robots = exemplar?.get(scout.uid) ?? [];
+    const similarities = robots.map((r) => r.similarity);
+    if (similarities.length === 0) criteria.push(noData("rescout", `No re-scouted robot of this scout at this event.${verification}`));
+    else {
+      const sim = mean(similarities);
       criteria.push(
-        noData(
-          "verification",
-          unconfirmed.length === 0
-            ? "No re-scout check at this event includes this scout."
-            : [
-                lessAccurate > 0 ? `${lessAccurate} re-scout check${lessAccurate === 1 ? " is" : "s are"} not confirmed because the re-scout was less accurate than the live scouting.` : "",
-                notCompared > 0 ? `${notCompared} re-scout check${notCompared === 1 ? " is" : "s are"} not confirmed because the robot scores could not be compared.` : "",
-              ]
-                .filter(Boolean)
-                .join(" ")
+        criterion(
+          "rescout",
+          scored(30, sim / GRADE_PASS.exemplarPercent),
+          `${similarities.length} re-scouted robot${similarities.length === 1 ? "" : "s"}, ${round1(100 - sim)}% different from the re-scout in Accuracy Compare (full points up to 25%).${verification}`
         )
       );
-    else
-      criteria.push(
-        criterion("verification", scored(15, failed === 0 ? 1 : passed / failed), `${passed} re-scout check${passed === 1 ? "" : "s"} passed and ${failed} failed (full points when no more fail than pass).`)
-      );
+    }
 
     // Growth: against the latest earlier event, otherwise practice before the event
     const start = Math.min(...own.map((e) => time(e.submittedAt)).filter(Number.isFinite));
@@ -263,21 +291,30 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
       );
     }
 
-    // Close to the exemplar: the scout's robots against the re-scouts, as Accuracy Compare compares them
-    const similarities = exemplar?.get(scout.uid) ?? [];
-    if (similarities.length === 0) criteria.push(noData("exemplar", "No re-scouted robot of this scout at this event."));
-    else {
-      const sim = mean(similarities);
-      criteria.push(
-        criterion(
-          "exemplar",
-          scored(15, sim / GRADE_PASS.exemplarPercent),
-          `${similarities.length} re-scouted robot${similarities.length === 1 ? "" : "s"}, ${round1(100 - sim)}% different from the re-scout in Accuracy Compare (full points up to 25%).`
-        )
-      );
-    }
-
-    return { uid: scout.uid, name: scout.name, grade: whole(criteria.reduce((sum, c) => sum + c.points, 0)), criteria };
+    const countedIds = new Set(ownScored.map((e) => e.id));
+    const rank = (t: string) => (TYPE_ORDER.indexOf(t) === -1 ? TYPE_ORDER.length : TYPE_ORDER.indexOf(t));
+    const details: GradeDetails = {
+      forms: own.length,
+      teamMedian,
+      entries: [...own]
+        .sort((a, b) => rank(a.matchType) - rank(b.matchType) || a.matchNumber - b.matchNumber)
+        .map((e) => ({
+          id: e.id,
+          matchLabel: formatMatch(e),
+          teamNumber: e.teamNumber,
+          accuracy: e.accuracy?.status === "complete" && e.accuracy.value !== null ? e.accuracy.value * 100 : null,
+          leftOut: isLeftOut(e),
+          counted: countedIds.has(e.id),
+        })),
+      averageAccuracy: current,
+      highShare: ownScored.length > 0 ? (ownScored.filter((e) => (e.accuracy?.value ?? 0) >= GRADE_PASS.highAccuracy).length / ownScored.length) * 100 : null,
+      adjusted: adj !== undefined ? adj * 100 : null,
+      estimate: est !== undefined && est !== null ? est * 100 : null,
+      rescouts: robots.map((r) => ({ ...r, differencePercent: round1(100 - r.similarity) })),
+      verification: { passed, failed, lessAccurate, notCompared },
+      growth: { current, earlier },
+    };
+    return { uid: scout.uid, name: scout.name, grade: whole(criteria.reduce((sum, c) => sum + c.points, 0)), criteria, details };
   });
 
   return grades.sort((a, b) => (b.grade ?? -1) - (a.grade ?? -1) || a.name.localeCompare(b.name));
