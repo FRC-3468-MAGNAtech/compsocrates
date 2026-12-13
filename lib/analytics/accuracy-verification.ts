@@ -5,6 +5,7 @@ import { normalizeEventKey } from "@/config/event";
 import { entryMatchId, formatMatchIdLong, matchGroupKey, normalizeAlliance, parseTeamNumber, pluginForDoc } from "@/lib/analytics/cs-docs";
 import type { AnalyticsEntry } from "@/lib/analytics/entries";
 import type { OfficialMatch } from "@/lib/analytics/match-breakdown";
+import type { HandScore } from "@/lib/analytics/official-scores";
 import { HIGH_ACCURACY_MIN, type RescoutAlliance } from "@/lib/analytics/rescouts";
 import type { CsDoc, VerificationResult } from "@/lib/games/types";
 import type { ScoutEntry } from "@/lib/scout-entries";
@@ -79,6 +80,25 @@ export function scheduleAlliances(matches: readonly OfficialMatch[]): ScheduleAl
   return map;
 }
 
+/**
+ * T-363 / T-364: the schedule with each event's hand-entered scores laid in, so a match the API does not list (its score typed in Admin Panel >
+ * Rescore) still places its robots on an alliance. Match-scout entries carry no alliance of their own, so without this such a match was never
+ * offered for a re-scout. A match the API lists keeps the API's teams. `handScores` maps an event code to that event's typed scores.
+ */
+export function withHandScoreAlliances(schedule: ScheduleAlliances, handScores: ReadonlyMap<string, readonly Pick<HandScore, "matchType" | "matchNumber" | "redTeams" | "blueTeams">[]>): ScheduleAlliances {
+  const map = new Map(schedule);
+  for (const [eventCode, scores] of handScores) {
+    const eventKey = normalizeEventKey(eventCode);
+    if (!eventKey) continue;
+    for (const s of scores) {
+      if (s.redTeams.length === 0 && s.blueTeams.length === 0) continue;
+      const key = matchGroupKey(eventKey, appMatchToCs(s.matchType, s.matchNumber).matchId);
+      if (!map.has(key)) map.set(key, { red: s.redTeams, blue: s.blueTeams });
+    }
+  }
+  return map;
+}
+
 export type AllianceGroup = {
   alliance: RescoutAlliance;
   teams: number[];
@@ -131,7 +151,7 @@ export function highAccuracyMatches(entries: readonly AnalyticsEntry[], schedule
 
     let match = byMatch.get(key);
     if (!match) {
-      match = { key, eventKey, eventName: eventName(eventKey) || eventKey || "Event", matchKey, matchLabel: formatMatchIdLong(matchKey), sortOrder: matchOrder(matchKey), matchAccuracy: null, alliances: [] };
+      match = { key, eventKey, eventName: eventName(eventKey) || eventKey || "Event", matchKey, matchLabel: formatMatchIdLong(matchKey, eventKey), sortOrder: matchOrder(matchKey), matchAccuracy: null, alliances: [] };
       byMatch.set(key, match);
     }
     let group = match.alliances.find((a) => a.alliance === alliance);
@@ -186,7 +206,7 @@ export function highAccuracyPracticeSessions(entries: readonly AnalyticsEntry[],
       eventKey,
       eventName: eventName(eventKey) || eventKey || "Event",
       matchKey,
-      matchLabel: `${formatMatchIdLong(matchKey)} - ${mode} practice session`,
+      matchLabel: `${formatMatchIdLong(matchKey, eventKey)} - ${mode} practice session`,
       sortOrder: matchOrder(matchKey),
       matchAccuracy: accuracy,
       alliances: [{ alliance, teams, scouts, accuracy }],

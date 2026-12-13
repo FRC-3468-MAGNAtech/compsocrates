@@ -1,12 +1,13 @@
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { MatchType } from "@/lib/events/types";
+import { playoffLabel } from "@/lib/events/finals-registry";
 import { DEFAULT_FORM_ID, GAME_FORMS } from "@/lib/forms/builtin";
 import { entryValues } from "@/lib/forms/entry-values";
 import { coerceTallyList, coerceTimerList, matrixCells, resolveAlias, tallyStats, tallyTotal, timerStats } from "@/lib/forms/values";
 import { repeatGroupOf, slotKey } from "@/lib/forms/repeat";
 import { countSteps, parseSequenceSummary, summarizeSequence } from "@/lib/forms/sequence";
 import { joinNotes } from "@/lib/forms/values";
-import { isSystemField, phaseLabel, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
+import { isSystemField, phaseLabel, scorePhaseOf, type Form, type FormField, type FormSection, type FormValues, type ImageValue } from "@/lib/forms/types";
 
 export type ColumnType =
   | "match"
@@ -74,8 +75,9 @@ const MATCH_TYPE_ORDER: Record<MatchType, number> = {
   Playoff: 2,
 };
 
-export function formatMatch(entry: Pick<ScoutEntry, "matchType" | "matchNumber">): string {
-  return `${MATCH_TYPE_PREFIX[entry.matchType]}${entry.matchNumber}`;
+/** "Q12", "P3"; a playoff match is "SF5" (the bracket) or "F14" (the final series) once its event's playoffs are loaded, else "F5" (T-366). */
+export function formatMatch(entry: Pick<ScoutEntry, "matchType" | "matchNumber"> & { eventCode?: string | null }): string {
+  return playoffLabel(entry) ?? `${MATCH_TYPE_PREFIX[entry.matchType]}${entry.matchNumber}`;
 }
 
 export function matchSortValue(entry: Pick<ScoutEntry, "matchType" | "matchNumber">): number {
@@ -339,7 +341,7 @@ export function buildGameSchema(form: Form): GameSchema {
     if (form.scoring?.mode === "custom") scoringPhases.push("auto", "teleop", "endgame");
     else {
       for (const s of form.sections) {
-        if (s.fields.some((f) => f.scoring && f.scoring.mode !== "none") && !scoringPhases.includes(s.phase)) scoringPhases.push(s.phase);
+        for (const f of s.fields) if (f.scoring && f.scoring.mode !== "none" && !scoringPhases.includes(scorePhaseOf(f, s))) scoringPhases.push(scorePhaseOf(f, s));
       }
     }
     for (const phase of scoringPhases) {

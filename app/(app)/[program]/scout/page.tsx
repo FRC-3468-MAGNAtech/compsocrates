@@ -37,6 +37,7 @@ import { fieldWithRole } from "@/lib/forms/meta";
 import { recomputeAfterSave } from "@/lib/analytics/recompute";
 import { useProgramData } from "@/lib/program/data";
 import { nextAssignment as findNextAssignment } from "@/lib/dashboard/insights";
+import { checkMatchPick } from "@/lib/scheduler/match-check";
 import type { EventMatch } from "@/lib/events/types";
 import { assignedEventMatch, knownTeamsFor } from "@/lib/scheduler/known-matches";
 
@@ -137,6 +138,9 @@ function MatchScoutFormContent() {
   // T-336: the role an assignment of mine gives me for this match and robot (set by hand on Assignments)
   const assignedRole = (match: AssignedMatch | null, teamNumber: number | null): string | null =>
     match && teamNumber !== null && uid ? (allSlots.find((s) => s.scoutUid === uid && s.matchType === match.type && s.matchNumber === match.match.matchNumber && s.teamNumber === teamNumber)?.role ?? null) : null;
+  // T-348: the picked match and robot against the Match List (else the assignments) and my own assignment for that match
+  const matchCheck = (match: AssignedMatch | null, teamNumber: number | null): string[] =>
+    match && teamNumber !== null ? checkMatchPick({ match: match.match, teamNumber, slots: allSlots, uid }) : [];
   const myTeam = (match: AssignedMatch) => (uid ? myTeamFor(allSlots, claims, uid, match.type, match.match.matchNumber) : null);
   // slots still to hand over: mine, not scouted yet
   const handOverable = uid && eventCode ? allSlots.filter((s) => s.scoutUid === uid && !scoutedTeamsFor(entries.filter((e) => e.uid === uid), eventCode, s.matchType, s.matchNumber).has(s.teamNumber)) : [];
@@ -265,6 +269,7 @@ function MatchScoutFormContent() {
         myTeamFor={myTeam}
         knownSlots={published}
         assignedRoleFor={assignedRole}
+        matchCheck={matchCheck}
         matchPickerMarks={matchMarkFor}
         pit={pit}
         subInControl={

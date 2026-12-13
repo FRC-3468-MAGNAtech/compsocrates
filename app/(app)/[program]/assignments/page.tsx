@@ -29,7 +29,8 @@ import { useTeamMembers } from "@/lib/team-members";
 import { useEventAttendance, setEventAttendance } from "@/lib/event-attendance";
 import { saveMatchAssignments, publishAssignments, swapAssignmentSlot, undoAssignments, useAssignments, type AssignmentMatchSource, type AssignmentSettings, type AssignmentVersion } from "@/lib/assignments";
 import { useEventQuery } from "@/lib/events/use-event-query";
-import { getEvents, getMatchesForEvent } from "@/lib/events/actions";
+import { getEvents } from "@/lib/events/actions";
+import { getMatchesForEvent } from "@/lib/events/matches-client";
 import { useLibraryMatchesBySeason } from "@/lib/match-library";
 import { getEnabledSeasons } from "@/lib/seasons";
 import { useForms } from "@/lib/forms/forms-context";
@@ -42,6 +43,7 @@ import type { MatchInput, ScheduleResult, SlotId } from "@/lib/scheduler/types";
 import { useEventName } from "@/lib/events/use-event-names";
 import { PastMembersSection } from "@/components/assignments/past-members-section";
 import { eventTitle } from "@/lib/events/names";
+import { compareByLevel, finalsMatchNumbers, levelMatchLabel } from "@/lib/scout-status/categories";
 
 /** P31: the three kinds of assignment. Match Scouting is the original schedule; Pit Scouting and Team Strategy hand out teams. */
 type AssignmentTab = "match" | TeamAssignKind;
@@ -199,7 +201,9 @@ export default function AssignmentsPage() {
   const eventForm = forms.activeFormFor(seasonOfYear(forms.seasons, season)?.id ?? forms.defaultSeasonId);
   const manualRoles = allianceRoleIds(eventForm).map((id) => ({ id, label: allianceRoleLabel(eventForm, id) }));
 
-  const myAssignments = !assignments?.current || !user ? [] : assignments.current.slots.filter((s) => s.scoutUid === user.uid);
+  // T-358, T-359: the final series is F, the rest of the bracket SF (from the event's playoff series; the grid falls back to the highest number without them)
+  const finals = finalsMatchNumbers((playoffQuery.data ?? []).map((m) => ({ matchType: m.type, matchNumber: m.matchNumber, series: m.series })));
+  const myAssignments = !assignments?.current || !user ? [] : assignments.current.slots.filter((s) => s.scoutUid === user.uid).sort(compareByLevel(finals));
 
   if (!canEdit) {
     return (
@@ -217,7 +221,7 @@ export default function AssignmentsPage() {
               {myAssignments.map((s, i) => (
                 <div key={i} className="glass-card flex items-center gap-3 p-3 text-sm">
                   <Badge variant="glass" className="font-mono">
-                    {s.matchType} {s.matchNumber}
+                    {levelMatchLabel(s, finals.size > 0 ? finals : finalsMatchNumbers(myAssignments))}
                   </Badge>
                   <span>Team {s.teamNumber}</span>
                   <span className="text-[var(--muted-foreground)]">{s.slot}</span>
@@ -395,7 +399,7 @@ export default function AssignmentsPage() {
                     </Button>
                   </div>
                 </div>
-                <ScheduleGrid version={draft.result} members={members} />
+                <ScheduleGrid version={draft.result} members={members} finals={finals} />
               </div>
             ) : assignmentsLoaded && assignments?.current ? (
               <div className="flex flex-col gap-3">
@@ -409,7 +413,7 @@ export default function AssignmentsPage() {
                     </Button>
                   )}
                 </div>
-                <ScheduleGrid version={assignments.current} members={members} onSwap={handleSwap} />
+                <ScheduleGrid version={assignments.current} members={members} onSwap={handleSwap} finals={finals} />
               </div>
             ) : (
               <p className="text-sm text-[var(--muted-foreground)]">No schedule published yet for this event.</p>

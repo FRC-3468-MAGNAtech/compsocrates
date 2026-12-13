@@ -686,10 +686,13 @@ service cloud.firestore {
         && d.published is bool
         && d.eventCode is string
         && exists(/databases/$(database)/documents/libraryEvents/$(d.eventCode))
-        && get(/databases/$(database)/documents/libraryEvents/$(d.eventCode)).data.origin == 'manual'
         && d.matchType in ['Practice', 'Qualification', 'Playoff']
         && d.matchNumber is int && d.matchNumber >= 1 && d.matchNumber <= 9999
-        && matchId == libMatchIdFor(d)
+        // under a manual event: the id its fields give. T-364: under an IMPORTED event (a match the API does not list, added from a
+        // hand-entered score): that id plus "_H", so it never takes the id an import would write (lib/library/ids.ts handAddedMatchId).
+        && (get(/databases/$(database)/documents/libraryEvents/$(d.eventCode)).data.origin == 'manual'
+          ? matchId == libMatchIdFor(d)
+          : (get(/databases/$(database)/documents/libraryEvents/$(d.eventCode)).data.origin == 'api' && matchId == libMatchIdFor(d) + '_H'))
         && validLibAlliance(d.alliances.red)
         && validLibAlliance(d.alliances.blue)
         && d.createdBy is string
@@ -1824,8 +1827,8 @@ service cloud.firestore {
         return ftc_sameTeam(d.get('teamId', ''));
       }
 
-      // P15: a hand-entered match. It may only live under a *manual* event (so it can
-      // never sit under an API event's code), its id must be the one its fields give,
+      // P15: a hand-entered match. It lives under the team's *manual* event, or (T-364) under a
+      // shared API event with a team-suffixed id (so it never takes an imported match's id); its id must be the one its fields give,
       // and its alliance numbers must make sense. Rules can't loop, so the two team
       // numbers inside `teams` aren't type-checked — lib/library/manual-match.ts
       // validates them before the write.
@@ -1834,15 +1837,18 @@ service cloud.firestore {
           && d.published is bool
           && d.eventCode is string
           && exists(/databases/$(database)/documents/programs/ftc/libraryEvents/$(d.eventCode))
-          && get(/databases/$(database)/documents/programs/ftc/libraryEvents/$(d.eventCode)).data.origin == 'manual'
           && d.teamId is string
           && ftc_hasTeam()
           && d.teamId == ftc_myProfile().teamId
-          && get(/databases/$(database)/documents/programs/ftc/libraryEvents/$(d.eventCode)).data.teamId == d.teamId
           && (!('scheduledTime' in d) || d.scheduledTime == null || d.scheduledTime is string)
           && d.matchType in ['Practice', 'Qualification', 'Playoff']
           && d.matchNumber is int && d.matchNumber >= 1 && d.matchNumber <= 9999
-          && matchId == ftc_libMatchIdFor(d)
+          // under the team's own manual event: the id its fields give. T-364: under a shared IMPORTED event (a match the API does not list,
+          // added from the team's hand-entered score): that id plus "_<teamId>", so it never takes the id an import would write and two teams
+          // never share one (lib/library/ids.ts handAddedMatchId). It stays the team's own doc (teamId), read by that team only.
+          && (get(/databases/$(database)/documents/programs/ftc/libraryEvents/$(d.eventCode)).data.origin == 'manual'
+            ? (get(/databases/$(database)/documents/programs/ftc/libraryEvents/$(d.eventCode)).data.get('teamId', '') == d.teamId && matchId == ftc_libMatchIdFor(d))
+            : (get(/databases/$(database)/documents/programs/ftc/libraryEvents/$(d.eventCode)).data.origin == 'api' && matchId == ftc_libMatchIdFor(d) + '_' + d.teamId))
           && ftc_validLibAlliance(d.alliances.red)
           && ftc_validLibAlliance(d.alliances.blue)
           && d.createdBy is string

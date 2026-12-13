@@ -277,4 +277,14 @@ describe("facts from profile data (both programs' shapes)", () => {
     expect(f["scout-entries"]?.all.value).toBe(4);
     expect(f["perfect-entries"]?.all.value).toBe(1);
   });
+  // T-362: achievements are worked out from the accuracy stored now, never kept once earned, so a rescore that lowers it takes them back.
+  it("an accuracy achievement is no longer earned once a rescore lowers the accuracy below its target", () => {
+    const perfectAlliance = BUILTIN_ACHIEVEMENTS.find((a) => a.id === "perfect-alliance")!;
+    const at = (value: number) => entry("e", { accuracy: { status: "complete", value, scoutedTotal: 50, penaltyPoints: 0, officialScore: 50 } });
+    expect(evaluate(perfectAlliance, run({ entries: [at(1)] }))?.earned).toBe(true);
+    expect(evaluate(perfectAlliance, run({ entries: [at(0.9)] }))?.earned).toBe(false);
+    const bestAccuracy: AchievementDefinition = { id: "sharp", name: "Sharp", description: "", icon: "trophy", metric: "best-accuracy", threshold: 95, scope: "all", hidden: false };
+    expect(evaluate(bestAccuracy, run({ sessions: [session("1", 100)] }))?.earned).toBe(true);
+    expect(evaluate(bestAccuracy, run({ sessions: [session("1", 80)] }))?.earned).toBe(false);
+  });
 });

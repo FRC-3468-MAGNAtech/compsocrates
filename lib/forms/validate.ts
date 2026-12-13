@@ -123,6 +123,7 @@ const fieldSchema = z
     itemLabel: text(FORM_LIMITS.label).optional(),
     overrideKey: z.string().regex(KEY).optional(),
     shareBy: z.string().regex(KEY).optional(),
+    scorePhase: z.string().regex(KEY).optional(),
     mapItems: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict()).max(12).optional(),
     mapLandmarks: z
       .array(z.object({ x: z.number().min(-1).max(2), y: z.number().min(-1).max(2), w: z.number().min(0).max(3), h: z.number().min(0).max(3), tone: z.enum(["red", "blue", "neutral"]), label: text(40).optional() }).strict())

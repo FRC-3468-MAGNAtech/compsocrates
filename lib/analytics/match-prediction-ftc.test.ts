@@ -12,7 +12,7 @@ import type { ScoutEntry } from "@/lib/scout-entries";
 const plugins = ftcProgramData.games.plugins;
 const GAME = "BIOBUZZ";
 
-function ftcEntry(id: string, team: number, values: Record<string, unknown>, o: { practice?: boolean; matchType?: "Practice" | "Qualification"; formId?: string } = {}): ScoutEntry {
+function ftcEntry(id: string, team: number, values: Record<string, unknown>, o: { practice?: boolean; matchType?: "Practice" | "Qualification"; formId?: string; matchNumber?: number } = {}): ScoutEntry {
   return ftcDocToScoutEntry(id, {
     teamId: "team-a",
     uid: "uid-1",
@@ -23,7 +23,7 @@ function ftcEntry(id: string, team: number, values: Record<string, unknown>, o: 
     libraryMatchId: null,
     eventCode: "2026-USTXAUS1",
     matchType: o.matchType ?? "Qualification",
-    matchNumber: 5,
+    matchNumber: o.matchNumber ?? 5,
     teamNumber: team,
     formId: o.formId ?? "biobuzz",
     formVersion: 1,
@@ -41,7 +41,7 @@ function ftcEntry(id: string, team: number, values: Record<string, unknown>, o: 
 // 7000: two live matches, one scouted as the Hive scout (Tip Hive 2 = 40) and one as the Garden scout (10), plus a practice run.
 const entries = [
   ftcEntry("e1", 7000, { autoLeave: true, autoPark: true, endgamePark: false, teleTipHive: 2 }),
-  ftcEntry("e2", 7000, { autoLeave: true, endgamePark: true, gardenPollenNectar: 10 }),
+  ftcEntry("e2", 7000, { autoLeave: true, endgamePark: true, gardenPollenNectar: 10 }, { matchNumber: 6 }),
   ftcEntry("e3", 7000, { endgamePark: true }, { practice: true }),
   ftcEntry("e4", 7001, { autoLeave: true, endgamePark: false }),
 ];
@@ -132,7 +132,7 @@ describe("allianceObjectives", () => {
   const predictions = predictTeams(["7000", "7001"], docs, "combined", 85, GAME, plugins);
   const shape = predictionShapeFor(GAME, plugins);
 
-  it("averages the teams that have a figure, so a team with none does not pull it down and nothing is counted twice", () => {
+  it("(mean mode, no robot shares) averages the teams that have a figure, so a team with none does not pull it down and nothing is counted twice", () => {
     expect(allianceObjectives(["7000", "7001"], predictions, shape)).toEqual([
       { id: "hive", label: "Hive tips and Hive cell at the end", points: 40, teams: 1 },
       { id: "garden", label: "Flowers and Garden at the end", points: 10, teams: 1 },

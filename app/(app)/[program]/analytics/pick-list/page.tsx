@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAnalyticsData, useAnalyticsEntries, useSingleEvent } from "@/lib/analytics/data-context";
 import { useAnalyticsFilters, useSingleEventMode } from "@/lib/analytics/filter-context";
 import { buildAllTeamStats } from "@/lib/analytics/team-stats";
+import { partnersFromMatches } from "@/lib/analytics/alliance-share";
 import { useEventMatches, useEventRankingsStatus, useEventTeams } from "@/lib/analytics/use-event-data";
 import { useAuth } from "@/lib/auth";
 import { useProgramConfig } from "@/lib/program/context";
@@ -62,7 +63,9 @@ export default function PickListPage() {
   );
   const { entries, loaded: entriesLoaded, schema } = useAnalyticsEntries(pinnedFilters);
   const teamNames = useMemo(() => new Map(teams.map((t) => [t.teamNumber, t.nameShort])), [teams]);
-  const teamStats = useMemo(() => buildAllTeamStats(entries, schema, teamNames), [entries, schema, teamNames]);
+  // T-290 / T-357: the event's official matches tell each entry its alliance (a robot's share of the alliance objectives)
+  const partnersOf = useMemo(() => partnersFromMatches(matches), [matches]);
+  const teamStats = useMemo(() => buildAllTeamStats(entries, schema, teamNames, partnersOf), [entries, schema, teamNames, partnersOf]);
 
   // --- the shared, realtime board ------------------------------------------------------------
   const actor = useMemo(() => (user && profile ? { uid: user.uid, name: profile.name } : null), [user, profile]);

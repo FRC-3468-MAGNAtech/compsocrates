@@ -94,8 +94,9 @@ export const analyticsNav: { href: string; label: string; group?: string }[] = [
   { href: "/analytics/match-prediction", label: "Match Prediction" },
   { href: "/analytics/performance-reliability", label: "Performance & Reliability" },
   { href: "/analytics/robot-radar", label: "Robot Radar" },
-  { href: "/analytics/accuracy-compare", label: "Accuracy Compare" },
+  // T-367 (owner, 2026-12-12): Accuracy Verification comes before Accuracy Compare
   { href: "/analytics/accuracy-verification", label: "Accuracy Verification" },
+  { href: "/analytics/accuracy-compare", label: "Accuracy Compare" },
 ];
 
 /** Every page the sidebar can show, in the code's default order: the one list the sidebar config arranges (`lib/sidebar`) and the Page Access preview reads. */

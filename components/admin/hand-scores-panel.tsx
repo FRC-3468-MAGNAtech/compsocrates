@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Calculator, Pencil, Trash2 } from "lucide-react";
+import { Calculator, LibraryBig, Pencil, Trash2 } from "lucide-react";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { useForms } from "@/lib/forms/forms-context";
 import { useAssignments } from "@/lib/assignments";
 import { logAuditEvent } from "@/lib/audit-log";
 import { reportFirestoreError } from "@/lib/firestore-errors";
-import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
+import { formatMatch } from "@/lib/analytics/game-schema";
 import { buildApiMatchLookup, recalculateMatch } from "@/lib/analytics/recompute";
 import {
   handScoreKey,
@@ -26,6 +26,8 @@ import {
 } from "@/lib/analytics/official-scores";
 import { getHandScores, saveHandScores } from "@/lib/official-scores";
 import { knownTeamsFor } from "@/lib/scheduler/known-matches";
+import { useLibraryAdapter } from "@/lib/library/adapter";
+import { handScoreToMatch } from "@/lib/library/hand-added";
 import type { EventMatch, MatchType } from "@/lib/events/types";
 
 const MATCH_TYPES: { value: MatchType; label: string }[] = [
@@ -50,7 +52,8 @@ const EMPTY: Draft = { matchType: "Qualification", matchNumber: "", redTeams: nu
 /**
  * T-339 / T-341 to T-344: Admin Panel > Rescore > Hand-Entered Scores. An admin enters a match's official score by hand when the API has none, so accuracy
  * can be calculated (it counts exactly like an API score; an API score, once there, wins). Each score can be excluded (kept, not used), removed or
- * recalculated; saving, excluding and removing recalculate that match's entries at once.
+ * recalculated; saving, excluding and removing recalculate that match's entries at once. T-364: a match the official results do not list can be added to
+ * the Match Library (under the imported event), so it can be practised and re-scouted.
  */
 export function HandScoresPanel({ teamId, actorUid, actorName }: { teamId: string; actorUid: string; actorName: string }) {
   const program = useProgram();
@@ -68,6 +71,25 @@ export function HandScoresPanel({ teamId, actorUid, actorName }: { teamId: strin
   const season = forms.seasonFor(seasonId);
   const { assignments } = useAssignments(teamId, loaded?.eventCode ?? null);
   const slots = assignments?.current?.slots ?? [];
+  const library = useLibraryAdapter();
+
+  /** T-364: adds the match to the Match Library under the imported event, from this hand-entered score (teams and official score). */
+  const addToLibrary = async (key: string, s: HandScore) => {
+    if (!loaded) return;
+    setBusy(`lib-${key}`);
+    setError(null);
+    setNote(null);
+    const label = formatMatch({ ...s, eventCode: loaded.eventCode });
+    try {
+      const result = await library.addHandScoredMatch({ teamId, uid: actorUid, name: actorName }, loaded.eventCode, handScoreToMatch(s));
+      if (result.ok) setNote(result.created ? `${label} added to the Match Library.` : `${label} updated in the Match Library.`);
+      else setError(result.message);
+    } catch (err) {
+      setError(err instanceof Error ? `Couldn't add ${label} to the Match Library: ${err.message}` : `Couldn't add ${label} to the Match Library.`);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const load = async () => {
     const code = eventCode.trim();
@@ -149,7 +171,7 @@ export function HandScoresPanel({ teamId, actorUid, actorName }: { teamId: strin
     const score: HandScore = { ...input, excluded: false, enteredBy: actorUid, enteredAt: new Date().toISOString() };
     // the latest list, so a score another admin saved meanwhile is kept
     const current = await getHandScores(teamId, loaded.eventCode, program).catch(() => loaded.scores);
-    const label = `${MATCH_TYPE_PREFIX[input.matchType]}${input.matchNumber}`;
+    const label = formatMatch({ ...input, eventCode: loaded.eventCode });
     const ok = await commit("save", score, { next: upsertHandScore(current, score), action: "enter-official-score", after: { redScore: score.redScore, blueScore: score.blueScore, redTeams: score.redTeams, blueTeams: score.blueTeams } }, `${label} saved.`);
     if (ok) setDraft((d) => ({ ...EMPTY, matchType: d.matchType }));
   };
@@ -218,8 +240,7 @@ export function HandScoresPanel({ teamId, actorUid, actorName }: { teamId: strin
               return (
                 <div key={key} className="glass-card flex flex-wrap items-center gap-2 p-2.5 text-sm" data-match={key}>
                   <Badge variant="glass" className="font-mono">
-                    {MATCH_TYPE_PREFIX[s.matchType]}
-                    {s.matchNumber}
+                    {formatMatch({ ...s, eventCode: loaded.eventCode })}
                   </Badge>
                   <span className="text-red-300">
                     {s.redTeams.join(", ")} · {s.redScore}
@@ -230,6 +251,11 @@ export function HandScoresPanel({ teamId, actorUid, actorName }: { teamId: strin
                   </span>
                   {use === "used" ? <Badge variant="success">Used for accuracy</Badge> : use === "excluded" ? <Badge variant="warning">Excluded</Badge> : <Badge variant="outline">Official score loaded: not used</Badge>}
                   <div className="ml-auto flex flex-wrap gap-1.5">
+                    {!loaded.api.has(key) && (
+                      <Button size="sm" variant="outline" className="gap-1" disabled={busy !== null} onClick={() => void addToLibrary(key, s)} data-testid="hand-add-library" title="The official results do not list this match: add it to the Match Library so it can be practised and re-scouted.">
+                        <LibraryBig className="h-3.5 w-3.5" /> {busy === `lib-${key}` ? "Adding…" : "Add to Match Library"}
+                      </Button>
+                    )}
                     <Button size="sm" variant="ghost" className="gap-1" onClick={() => edit(s)} disabled={busy !== null}>
                       <Pencil className="h-3.5 w-3.5" /> Edit
                     </Button>

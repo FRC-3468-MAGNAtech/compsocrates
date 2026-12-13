@@ -259,7 +259,8 @@ export function toEventMatch(match: TbaMatchRaw): EventMatch | null {
     matchNumber,
     type,
     description: describe(match, type, matchNumber),
-    series: type === "Playoff" ? matchNumber : null,
+    // T-359: the finals games (f1..f3) share one series, so the final series is told apart from the bracket (Assignments, Scout Status, Match List)
+    series: type === "Playoff" ? (match.comp_level === "f" ? EVENT_CONFIG.playoff.finalsOffset + 1 : matchNumber) : null,
     played: completed && redScore !== null && blueScore !== null,
     redTeams: teamNumbersFromKeys(match.alliances?.red?.team_keys),
     blueTeams: teamNumbersFromKeys(match.alliances?.blue?.team_keys),

@@ -8,12 +8,24 @@ export function libraryMatchId(eventCode: string, matchType: MatchType, matchNum
   return `${eventCode}_${MATCH_TYPE_PREFIX[matchType]}${matchNumber}`;
 }
 
+/** T-364: the owner part of a hand-added match's id in the default program's shared library (it has no team owner). */
+export const SHARED_HAND_ADDED_OWNER = "H";
+
+/**
+ * T-364: the id of a match added by hand inside an IMPORTED event (a match the API does not list, added from a hand-entered score): the match's own id
+ * plus `_<owner>` (the team id where hand-made docs belong to a team, else `SHARED_HAND_ADDED_OWNER`). It never takes the id an import writes, so a later
+ * import of the same match neither fails nor overwrites it. firestore.rules recomputes it (validManualMatch / ftc_validManualMatch).
+ */
+export function handAddedMatchId(eventCode: string, matchType: MatchType, matchNumber: number, owner: string): string {
+  return `${libraryMatchId(eventCode, matchType, matchNumber)}_${owner}`;
+}
+
 /** "P" / "Q" / "F" (any case) or the full words → a MatchType; null when it isn't one. */
 export function parseMatchType(input: string): MatchType | null {
   const t = input.trim().toLowerCase();
   if (t === "p" || t === "practice") return "Practice";
   if (t === "q" || t === "qual" || t === "quals" || t === "qualification" || t === "qualifications") return "Qualification";
-  if (t === "f" || t === "final" || t === "finals" || t === "playoff" || t === "playoffs") return "Playoff";
+  if (t === "f" || t === "sf" || t === "semifinal" || t === "semifinals" || t === "final" || t === "finals" || t === "playoff" || t === "playoffs") return "Playoff";
   return null;
 }
 

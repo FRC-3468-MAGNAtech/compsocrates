@@ -198,7 +198,7 @@ export function buildSessionRescorePlan(
     if (groupEntries.some((e) => !e)) continue;
     const originals = groupEntries as ScoutEntry[];
     const rescoredAll = originals.map((e) => rescoredEntry(e, resolveForm));
-    const result = resolveLiveAllianceScoring(match, a.alliance, rescoredAll);
+    const result = resolveLiveAllianceScoring(match, a.alliance, rescoredAll, resolveForm(rescoredAll[0]));
     if (!result) continue; // official score not posted
 
     const entryWrites = originals.map((orig, i) => entryScoreWrite(orig, rescoredAll[i])).filter((w): w is NonNullable<typeof w> => w !== null);

@@ -26,6 +26,7 @@ import { useProgramData } from "@/lib/program/data";
 import { useAnalyticsData, useAnalyticsEntries, useSingleEvent } from "@/lib/analytics/data-context";
 import { useAnalyticsFilters, useSingleEventMode } from "@/lib/analytics/filter-context";
 import { setSessionExcluded } from "@/lib/scout-stats/actions";
+import { sortTableRows } from "@/lib/analytics/table-sort";
 import { downloadTextFile } from "@/lib/download";
 import { deleteEntry, updateEntry, type ManualFlagReason, type ScoutEntry } from "@/lib/scout-entries";
 
@@ -98,6 +99,16 @@ export default function MatchScoutAnalyticsPage() {
     [hideNames, nameMap]
   );
 
+  // A match scout entry stores no alliance: it is the alliance whose teams include the robot in the match library (null when the library lacks the match)
+  const allianceOfEntry = useMemo(() => {
+    const byMatch = new Map(data.libraryMatches.map((m) => [`${m.eventCode}|${m.matchType}|${m.matchNumber}`, m]));
+    return (e: ScoutEntry): "red" | "blue" | null => {
+      if (e.alliance) return e.alliance;
+      const m = byMatch.get(`${e.eventCode}|${e.matchType}|${e.matchNumber}`);
+      return m?.alliances.red.teams.includes(e.teamNumber) ? "red" : m?.alliances.blue.teams.includes(e.teamNumber) ? "blue" : null;
+    };
+  }, [data.libraryMatches]);
+
   const visibleEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
     const matchCol = schema.columns.find((c) => c.key === "match")!;
@@ -112,17 +123,9 @@ export default function MatchScoutAnalyticsPage() {
 
     const col = schema.columns.find((c) => c.key === sort.key);
     if (!col) return filtered;
-    const dir = sort.direction === "asc" ? 1 : -1;
-    return [...filtered].sort((a, b) => {
-      const av = col.getSortValue ? col.getSortValue(a) : col.getValue(a);
-      const bv = col.getSortValue ? col.getSortValue(b) : col.getValue(b);
-      if (av === null || av === undefined) return 1;
-      if (bv === null || bv === undefined) return -1;
-      if (av < bv) return -1 * dir;
-      if (av > bv) return 1 * dir;
-      return 0;
-    });
-  }, [sourceEntries, search, sort, schema, resolveDisplayName]);
+    // T-352: ties (for example the same accuracy) are ordered by match, alliance and scout name
+    return sortTableRows(filtered, col, sort.direction, { allianceOf: allianceOfEntry, nameOf: (e) => resolveDisplayName(e.scoutName) });
+  }, [sourceEntries, search, sort, schema, resolveDisplayName, allianceOfEntry]);
 
   const [editEntryId, setEditEntryId] = useState<string | null>(null);
   const editEntry = editEntryId ? (sourceEntries.find((e) => e.id === editEntryId) ?? null) : null;

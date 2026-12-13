@@ -1,12 +1,16 @@
 import { CURRENT_GAME_ID, PREDICTION } from "@/config/games";
+import { withoutLaterDuplicates } from "@/lib/analytics/duplicates";
 import type { OfficialMatch } from "@/lib/analytics/match-breakdown";
-import { MATCH_TYPE_PREFIX, matchSortValue } from "@/lib/analytics/game-schema";
+import { formatMatch, matchSortValue } from "@/lib/analytics/game-schema";
 import { docsForGame } from "@/lib/analytics/cs-docs";
 import { entryPredictionDoc, type ProgramGamePlugins } from "@/lib/analytics/rescout-docs";
 import { DEFAULT_PREDICTION_SHAPE } from "@/lib/games/common";
 import { getGamePlugin } from "@/lib/games/registry";
 import type { ConfidenceTier, CsDoc, FullGamePlugin, GameId, PredictionShape, PredictionSource, TacticalPrediction } from "@/lib/games/types";
 import type { ScoutEntry } from "@/lib/scout-entries";
+import type { PartnersOf } from "@/lib/analytics/alliance-share";
+import { robotScores } from "@/lib/analytics/team-stats";
+import type { Form } from "@/lib/forms/types";
 
 // Pure model behind Match Prediction (CS app/analytics/match-prediction + predictionEngine.ts). The calculation itself is the
 // game plugin's `predict`; this module picks the history it runs on and shapes the schedule it is shown against.
@@ -50,7 +54,8 @@ export const predictionShapeFor = (gameId: string, programPlugins: ProgramGamePl
  * `programPlugins`: a program with its own games (the default program passes none): an entry belongs when the plugin of its form is the game's.
  */
 export function predictionHistory(entries: readonly ScoutEntry[], gameId: string = CURRENT_GAME_ID, programPlugins: ProgramGamePlugins = []): PredictionHistory {
-  const kept = entries.filter((e) => !e.excluded);
+  // T-349: a robot scouted twice in a match counts once, with its oldest entry
+  const kept = withoutLaterDuplicates(entries).filter((e) => !e.excluded);
   if (programPlugins.length === 0) {
     const { items, skipped } = docsForGame(kept, gameId as GameId);
     return { docs: items.map((i) => i.doc), skipped };
@@ -87,17 +92,69 @@ export function predictionFactsSentence(shape: PredictionShape): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
 }
 
-export type AllianceObjective ={ id: string; label: string; /** Mean of the alliance's teams that have a figure; null when none has. */ points: number | null; /** Teams with a figure. */ teams: number };
+export type AllianceObjective ={ id: string; label: string; /** The alliance's figure (see `allianceObjectives`); null when no team has one. */ points: number | null; /** Teams with a figure. */ teams: number };
 
 /**
- * One line per alliance objective of the game: the mean over the alliance's teams of each team's own mean (so a two-robot alliance does not count an objective
- * twice). A team that never recorded the objective has no figure and does not pull the mean down.
+ * One line per alliance objective of the game. `"sum"` (T-374, the figures are each robot's share, `withRobotShares`): the robots' shares added up. `"mean"`
+ * (the figures are what each team's scouts recorded for the whole alliance): the mean over the teams that have a figure, so nothing is counted twice. A team
+ * without a figure adds nothing and does not pull a mean down.
  */
-export function allianceObjectives(teams: readonly string[], predictions: ReadonlyMap<string, TacticalPrediction>, shape: PredictionShape): AllianceObjective[] {
+export function allianceObjectives(teams: readonly string[], predictions: ReadonlyMap<string, TacticalPrediction>, shape: PredictionShape, combine: "sum" | "mean" = "mean"): AllianceObjective[] {
   return shape.objectives.map(({ id, label }) => {
     const figures = teams.map((t) => predictions.get(t)?.objectives?.[id]).filter((v): v is number => typeof v === "number");
-    return { id, label, points: figures.length ? Math.round((figures.reduce((s, v) => s + v, 0) / figures.length) * 10) / 10 : null, teams: figures.length };
+    const total = figures.reduce((s, v) => s + v, 0);
+    return { id, label, points: figures.length ? Math.round((combine === "sum" ? total : total / figures.length) * 10) / 10 : null, teams: figures.length };
   });
+}
+
+/** T-374: true when the form's alliance roles are the prediction's objectives (the robot shares can be worked out from it). */
+export function formHasObjectives(schema: Pick<Form, "sections">, shape: PredictionShape): boolean {
+  const roles = new Set(schema.sections.flatMap((s) => s.fields.map((f) => f.allianceRole)).filter((r): r is string => !!r));
+  return shape.objectives.length > 0 && shape.objectives.every((o) => roles.has(o.id));
+}
+
+/**
+ * T-374: each team's mean share points of every alliance role's objective (the robot-score split of T-357: the alliance's recorded total split by what each
+ * robot put in), over the entries of the prediction's source where a share was worked out; null for a role with none. Keyed by team number as a string.
+ */
+export function roleShares(entries: readonly ScoutEntry[], schema: Form, partnersOf: PartnersOf, source: PredictionSource): Map<string, Record<string, number | null>> {
+  const kept = withoutLaterDuplicates(entries).filter((e) => !e.excluded && (source === "combined" || (source === "official") === (e.source === "event")));
+  const roleOf = new Map<string, string>();
+  for (const s of schema.sections) for (const f of s.fields) if (f.allianceRole) roleOf.set(f.key, f.allianceRole);
+  const scores = robotScores(kept, schema, partnersOf);
+  const perTeam = new Map<string, Record<string, number[]>>();
+  for (const e of kept) {
+    const r = scores.get(e.id);
+    if (!r) continue;
+    const perRole: Record<string, number> = {};
+    for (const [key, v] of Object.entries(r.byField)) {
+      const role = roleOf.get(key);
+      if (role) perRole[role] = (perRole[role] ?? 0) + v.sharePoints;
+    }
+    const team = String(e.teamNumber);
+    const rec = perTeam.get(team) ?? {};
+    for (const [role, points] of Object.entries(perRole)) (rec[role] ??= []).push(points);
+    perTeam.set(team, rec);
+  }
+  const out = new Map<string, Record<string, number | null>>();
+  for (const [team, rec] of perTeam) out.set(team, Object.fromEntries(Object.entries(rec).map(([role, xs]) => [role, xs.reduce((s, v) => s + v, 0) / xs.length])));
+  return out;
+}
+
+/**
+ * T-374: each robot's estimate with its share of the alliance objectives: `objectives` become the robot's mean share (`roleShares`), and `estimatedPoints`
+ * (its own points) gains them, so an alliance's estimate is the sum of its robots'. A game without alliance objectives is returned unchanged.
+ */
+export function withRobotShares(predictions: ReadonlyMap<string, TacticalPrediction>, shares: ReadonlyMap<string, Record<string, number | null>>, shape: PredictionShape): Map<string, TacticalPrediction> {
+  if (shape.objectives.length === 0) return new Map(predictions);
+  return new Map(
+    [...predictions].map(([team, p]) => {
+      const own = shares.get(team) ?? {};
+      const objectives: Record<string, number | null> = Object.fromEntries(shape.objectives.map((o) => [o.id, own[o.id] ?? null]));
+      const added = Object.values(objectives).reduce<number>((s, v) => s + (v ?? 0), 0);
+      return [team, { ...p, objectives, estimatedPoints: Math.round((p.estimatedPoints + added) * 10) / 10 }];
+    })
+  );
 }
 
 export type ScheduleMatch = {
@@ -125,4 +182,4 @@ export function scheduleMatches(matches: readonly OfficialMatch[]): ScheduleMatc
 export const teamsInSchedule = (matches: readonly ScheduleMatch[]): Set<string> => new Set(matches.flatMap((m) => [...m.red, ...m.blue]));
 
 /** "P3" style short label, kept for screen-reader text where the title is too long. */
-export const matchShortLabel = (m: Pick<OfficialMatch, "matchType" | "matchNumber">): string => `${MATCH_TYPE_PREFIX[m.matchType]}${m.matchNumber}`;
+export const matchShortLabel = (m: Pick<OfficialMatch, "matchType" | "matchNumber"> & { eventCode?: string }): string => formatMatch(m);

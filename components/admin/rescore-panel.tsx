@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth";
 import { useForms } from "@/lib/forms/forms-context";
-import { getMatchesForEvent } from "@/lib/events/actions";
+import { getMatchesForEvent } from "@/lib/events/matches-client";
 import { importLibraryEvent, useAllLibraryMatches } from "@/lib/match-library";
 import { useAllTeamPracticeSessions } from "@/lib/practice-sessions";
 import { useTeamScoutEntries } from "@/lib/scout-entries";

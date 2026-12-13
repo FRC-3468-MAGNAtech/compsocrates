@@ -2,6 +2,7 @@ import type { ScoutEntry } from "@/lib/scout-entries";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import { eventCodesIncludeTest, isTestEntry } from "@/lib/events/app-testing";
 import { isRescoutExcluded } from "@/lib/analytics/rescout-flag";
+import { laterDuplicateIds } from "@/lib/analytics/duplicates";
 import { eventCodeIn, resolveEventCodes, type AnalyticsFilters } from "@/lib/analytics/filters";
 
 // Pure selection logic for the shared Analytics dataset (P10). The realtime
@@ -27,13 +28,15 @@ export type AnalyticsEntry = ScoutEntry & {
   allianceAccuracy: number | null;
   /** Excluded from stats — the entry itself (real events) or its session (practice). Always ignored by stats. */
   isExcluded: boolean;
+  /** T-349 / T-351: a later entry of a robot already scouted in this match (the oldest is used). Excluded from every stat; listed struck through where excluded entries are. */
+  isLaterDuplicate?: boolean;
 };
 
-export function toAnalyticsEntry(entry: ScoutEntry, session?: SessionAccuracy | null): AnalyticsEntry {
+export function toAnalyticsEntry(entry: ScoutEntry, session?: SessionAccuracy | null, laterDuplicate = false): AnalyticsEntry {
   if (entry.source === "event") {
     const acc = entry.accuracy;
     const allianceAccuracy = acc && acc.status === "complete" && acc.value !== null ? acc.value * 100 : null;
-    return { ...entry, allianceAccuracy, isExcluded: entry.excluded || isRescoutExcluded(entry) };
+    return { ...entry, allianceAccuracy, isExcluded: entry.excluded || isRescoutExcluded(entry) || laterDuplicate, ...(laterDuplicate ? { isLaterDuplicate: true } : {}) };
   }
 
   // T-198: a practice session whose re-scout check failed (a live flag on its entries) is left out of the practice stats, like a live alliance.
@@ -99,7 +102,8 @@ export type EntrySelection = {
 
 /** Every entry joined to its practice session's accuracy (`toAnalyticsEntry`), in the entries' order. Depends only on the data, never on a filter. */
 export function joinEntries(entries: readonly ScoutEntry[], sessionsById: ReadonlyMap<string, SessionAccuracy>): AnalyticsEntry[] {
-  return entries.map((entry) => toAnalyticsEntry(entry, entry.sessionId ? sessionsById.get(entry.sessionId) : null));
+  const later = laterDuplicateIds(entries);
+  return entries.map((entry) => toAnalyticsEntry(entry, entry.sessionId ? sessionsById.get(entry.sessionId) : null, later.has(entry.id)));
 }
 
 export function selectAnalyticsEntries(
@@ -124,6 +128,9 @@ export function selectAnalyticsEntries(
 
   const scope: AnalyticsEntry[] = [];
   const { entries, joined } = input;
+  // T-351 (owner's check, 2026-12-12): a later duplicate is excluded like an entry an admin excluded: out of every stat, and listed (struck through) only
+  // where excluded entries are listed, so it can be seen that it is left out
+  const later = joined ? null : laterDuplicateIds(entries);
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     if (!isInScope(entry, input.filters, eventCodes, input.gameFormIds)) continue;
@@ -132,7 +139,7 @@ export function selectAnalyticsEntries(
       continue;
     }
     const session = entry.sessionId ? input.sessionsById.get(entry.sessionId) : null;
-    scope.push(toAnalyticsEntry(entry, session));
+    scope.push(toAnalyticsEntry(entry, session, later!.has(entry.id)));
   }
 
   const used = scope.filter((e) => (includeExcluded || !e.isExcluded) && (!applyAccuracy || passesAccuracy(e, input.filters.accuracy)));

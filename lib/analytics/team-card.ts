@@ -1,4 +1,4 @@
-import { schemaFieldMeta, type TeamStats } from "@/lib/analytics/team-stats";
+import { schemaFieldMeta, type ObjectiveStat, type TeamStats } from "@/lib/analytics/team-stats";
 import type { Form } from "@/lib/forms/types";
 import { hasRole } from "@/lib/forms/meta";
 
@@ -13,6 +13,8 @@ export type KeyStats = {
   counters: { label: string; avg: number }[];
   /** Scored toggles, each its own rate (0-100). A label that repeats across phases gets its phase added: "Park (auto)", "Park (endgame)". */
   rates: { label: string; rate: number }[];
+  /** T-373: each alliance objective as this robot's share (its percent of the alliance's and its points), in place of the alliance's own counts. */
+  objectives: ObjectiveStat[];
 };
 
 /**
@@ -27,7 +29,8 @@ export function buildKeyStats(stats: TeamStats, schema: Form): KeyStats {
   const asAlliance = (label: string, m: { field: { allianceRole?: string } }): string => (m.field.allianceRole !== undefined ? `${label} ${ALLIANCE_STAT_SUFFIX}` : label);
   const counterTotals = new Map<string, number>();
   for (const m of meta) {
-    if (m.field.type !== "counter") continue;
+    // T-373: a counted alliance objective is shown as the robot's share (`objectives`), not as the alliance's count
+    if (m.field.type !== "counter" || m.field.allianceRole !== undefined) continue;
     const label = asAlliance(m.field.label, m);
     counterTotals.set(label, (counterTotals.get(label) ?? 0) + (stats.fieldStats[m.field.key].avg ?? 0));
   }
@@ -42,6 +45,7 @@ export function buildKeyStats(stats: TeamStats, schema: Form): KeyStats {
       label: asAlliance((labelUses.get(m.field.label) ?? 0) > 1 ? `${m.field.label} (${m.phase})` : m.field.label, m),
       rate: stats.fieldStats[m.field.key].rate ?? 0,
     })),
+    objectives: stats.objectives,
   };
 }
 

@@ -288,6 +288,7 @@ function FieldRow({ stat }: { stat: FieldStat }) {
             <strong className="text-[var(--foreground)]">{Math.round(stat.rate ?? 0)}%</strong>
           )}
           {stat.avgPoints !== null && <> · {stat.avgPoints.toFixed(1)} pts</>}
+          {stat.shareOfAlliance !== undefined && <> · {Math.round(stat.shareOfAlliance)}% of alliance</>}
         </span>
       </div>
       <Bar fraction={fraction} />
@@ -309,16 +310,28 @@ function Averages({ stats, schema }: { stats: TeamStats; schema: Form }) {
 
   const incidents = meta.filter((m) => m.field.type === "checkbox" && stats.fieldStats[m.field.key]);
 
-  const hasAllianceStats = Object.values(stats.fieldStats).some((f) => f.allianceStat);
+  // T-357: the robot comes first: its own fields and its share of each alliance objective; the alliance's own values sit in a collapsed group for reference
+  const allianceFields = meta.filter((m) => stats.fieldStats[m.field.key]?.allianceStat && m.scored);
+  const hasAllianceStats = allianceFields.length > 0;
+  const rowsOf = (fields: typeof meta) =>
+    fields.flatMap((f) => {
+      const stat = stats.fieldStats[f.field.key];
+      if (!stat.allianceStat) return [{ key: f.field.key, stat }];
+      const share = stats.fieldStats[`${f.field.key}__share`];
+      return share ? [{ key: share.key, stat: share }] : [];
+    });
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       {hasAllianceStats && (
         <p className="text-xs text-[var(--muted-foreground)] lg:col-span-3" data-testid="alliance-stat-note">
-          Hive, Flower and Garden are <strong>alliance stats</strong>: one scout per alliance records each, so these numbers come from the alliances this team has played on, not from this team on its own. They average over the matches where the objective was recorded.
+          Every figure here is this robot&apos;s own: what it scored by itself plus <strong>its share of each alliance objective</strong>, split by what each robot put in (evenly when that is not known). The alliance&apos;s own values are under &ldquo;Alliance totals (for reference)&rdquo;.
+          {stats.allianceShare !== null && <> On average this robot earned {Math.round(stats.allianceShare)}% of its alliances&apos; objective points.</>}
         </p>
       )}
       {sections.map(({ section, fields, phase }) => {
+        const rows = rowsOf(fields);
+        if (rows.length === 0) return null;
         const groups = [...new Set(fields.map((f) => f.groupLabel))];
         return (
           <GlassPanel key={section.id} className="flex flex-col gap-4">
@@ -326,17 +339,37 @@ function Averages({ stats, schema }: { stats: TeamStats; schema: Form }) {
               <h2 className="text-base font-semibold">{section.title}</h2>
               {phase && phaseAvg[phase] !== undefined && <span className="text-sm tabular-nums text-[var(--muted-foreground)]">avg {phaseAvg[phase].toFixed(1)} pts</span>}
             </div>
-            {groups.map((group) => (
-              <div key={group ?? "_"} className="flex flex-col gap-3">
-                {group && <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{group}</h3>}
-                {fields.filter((f) => f.groupLabel === group).map((f) => (
-                  <FieldRow key={f.field.key} stat={stats.fieldStats[f.field.key]} />
-                ))}
-              </div>
-            ))}
+            {groups.map((group) => {
+              const groupRows = rowsOf(fields.filter((f) => f.groupLabel === group));
+              if (groupRows.length === 0) return null;
+              return (
+                <div key={group ?? "_"} className="flex flex-col gap-3">
+                  {group && <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{group}</h3>}
+                  {groupRows.map((r) => (
+                    <FieldRow key={r.key} stat={r.stat} />
+                  ))}
+                </div>
+              );
+            })}
           </GlassPanel>
         );
       })}
+
+      {hasAllianceStats && (
+        <details className="glass-card group lg:col-span-3" data-testid="alliance-totals">
+          <summary className="flex min-h-11 cursor-pointer items-center px-5 py-3 text-base font-semibold">Alliance totals (for reference)</summary>
+          <div className="flex flex-col gap-3 px-5 pb-5">
+            <p className="text-xs text-[var(--muted-foreground)]">
+              One scout per alliance records each objective, so these describe the alliances this team has played on, not this team on its own. They average over the matches where the objective was recorded and are not part of the robot&apos;s figures above.
+            </p>
+            <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+              {allianceFields.map((f) => (
+                <FieldRow key={f.field.key} stat={stats.fieldStats[f.field.key]} />
+              ))}
+            </div>
+          </div>
+        </details>
+      )}
 
       {incidents.length > 0 && (
         <GlassPanel className="flex flex-col gap-3 lg:col-span-3">

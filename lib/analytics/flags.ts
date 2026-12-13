@@ -146,7 +146,7 @@ export const FLAG_RULES: FlagRule[] = [
   {
     id: "duplicate-entry",
     title: "Duplicate Entry",
-    explanation: "More than one entry exists for this team in this match — the most recent is used for accuracy.",
+    explanation: "More than one entry exists for this team in this match. The oldest (first) entry is used; the later ones are left out of stats and the Analytics tables.",
     evaluate: (e, ctx) => ctx.sameMatchEntries.some((o) => o.teamNumber === e.teamNumber),
   },
   {

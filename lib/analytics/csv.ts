@@ -123,10 +123,11 @@ export function entriesToCsv(
 
 // --- Import -------------------------------------------------------------
 
-const MATCH_PREFIX_TO_TYPE: Record<string, MatchType> = { P: "Practice", Q: "Qualification", F: "Playoff" };
+// T-366: an export labels a playoff match SF or F; both read back as Playoff
+const MATCH_PREFIX_TO_TYPE: Record<string, MatchType> = { P: "Practice", Q: "Qualification", SF: "Playoff", F: "Playoff" };
 
 function parseMatchString(value: string): { type: MatchType; number: number } | null {
-  const m = /^([PQF])(\d+)$/.exec(value.trim());
+  const m = /^(SF|[PQF])(\d+)$/.exec(value.trim());
   if (!m) return null;
   return { type: MATCH_PREFIX_TO_TYPE[m[1]], number: Number(m[2]) };
 }

@@ -28,6 +28,7 @@ import { formEntryToRow, type FormEntry, type NewFormEntry } from "@/lib/form-en
 import { useForms, useFormsForEntries } from "@/lib/forms/forms-context";
 import { useFormDisplayNames } from "@/lib/forms/use-form-display-name";
 import type { Form } from "@/lib/forms/types";
+import { sortTableRows } from "@/lib/analytics/table-sort";
 import type { ManualFlagReason, ScoutEntry } from "@/lib/scout-entries";
 
 type View = "table" | "summary";
@@ -92,14 +93,8 @@ export function FormAnalyticsView({ page, entries, allEntries, form, importForm,
     const filtered = q ? rows.filter((r) => schema.columns.some((c) => c.type !== "actions" && String(c.type === "scoutName" ? displayName(r.scoutName) : (c.getValue(r) ?? "")).toLowerCase().includes(q))) : rows;
     const col = schema.columns.find((c) => c.key === sort.key);
     if (!col) return filtered;
-    const dir = sort.direction === "asc" ? 1 : -1;
-    return [...filtered].sort((a, b) => {
-      const av = col.getSortValue ? col.getSortValue(a) : (col.getValue(a) as string | number | null);
-      const bv = col.getSortValue ? col.getSortValue(b) : (col.getValue(b) as string | number | null);
-      if (av === null || av === undefined) return 1;
-      if (bv === null || bv === undefined) return -1;
-      return av < bv ? -dir : av > bv ? dir : 0;
-    });
+    // T-352: ties are ordered by match, alliance and scout name
+    return sortTableRows(filtered, col, sort.direction, { allianceOf: (r) => r.alliance, nameOf: (r) => displayName(r.scoutName) });
   }, [rows, search, sort, schema, displayName]);
 
   // the summaries read the entries behind the visible rows (so search and Hide Names apply), never the excluded ones

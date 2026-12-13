@@ -256,4 +256,32 @@ describe("computeScoutStats — real event", () => {
     expect(flagged.detailsByUid.get("a")!.recentRealEntries[0].excluded).toBe(true);
     expect(run(true).rows[0].accuracy).not.toBeNull();
   });
+
+  it("T-355: gives the Adjusted figure and the accuracy ranges beside the current estimate, from the same entries", () => {
+    const acc = (value: number, scoutedTotal: number) => ({ status: "complete" as const, value, scoutedTotal, penaltyPoints: 0, officialScore: 100 });
+    const result = computeScoutStats(
+      baseInput({
+        category: "real-event",
+        members: [member({ uid: "a" }), member({ uid: "b" }), member({ uid: "c" })],
+        entries: [
+          entry({ id: "e1", uid: "a", teamNumber: 1, matchNumber: 1, accuracy: acc(0.95, 95) }),
+          entry({ id: "e2", uid: "b", teamNumber: 2, matchNumber: 1, accuracy: acc(0.95, 95) }),
+          entry({ id: "e3", uid: "b", teamNumber: 1, matchNumber: 2, accuracy: acc(0.7, 70) }),
+          entry({ id: "e4", uid: "c", teamNumber: 2, matchNumber: 2, accuracy: acc(0.7, 70) }),
+          // excluded: never counts
+          entry({ id: "e5", uid: "c", teamNumber: 3, matchNumber: 3, excluded: true, accuracy: acc(0.1, 10) }),
+        ],
+      })
+    );
+    const a = result.rows.find((r) => r.uid === "a")!;
+    const c = result.rows.find((r) => r.uid === "c")!;
+    expect(a.adjustedAccuracy!).toBeGreaterThan(c.adjustedAccuracy!);
+    expect(result.detailsByUid.get("a")!.accuracyRanges!.map((r) => r.mine)).toEqual([1, 0, 0, 0, 0]);
+    expect(result.detailsByUid.get("c")!.accuracyRanges!.map((r) => r.mine)).toEqual([0, 0, 1, 0, 0]);
+  });
+
+  it("T-355: outside Real Event there is no Adjusted figure", () => {
+    const result = computeScoutStats(baseInput({ category: "trial", members: [member({ uid: "a" })] }));
+    expect("adjustedAccuracy" in result.rows[0]).toBe(false);
+  });
 });

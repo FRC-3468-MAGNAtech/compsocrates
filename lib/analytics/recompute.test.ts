@@ -9,7 +9,7 @@ import { canRecalculateAccuracy, recomputeQuietly, shouldRecomputeAfterSave } fr
 const mocks = vi.hoisted(() => ({
   getMatchesForEvent: vi.fn(),
   getEventEntries: vi.fn(),
-  updateEntry: vi.fn(async () => {}),
+  updateEntry: vi.fn(async (...args: unknown[]) => void args),
   getHandScores: vi.fn(async (): Promise<unknown[]> => []),
 }));
 vi.mock("@/lib/official-scores", () => ({ getHandScores: mocks.getHandScores }));
@@ -35,12 +35,23 @@ const entry = (id: string, teamNumber: number, total: number): ScoutEntry =>
 
 const match = { type: "Qualification", matchNumber: 1, redTeams: [100, 200], blueTeams: [300, 400], redScore: 50, blueScore: 10, redPenaltyPoints: 0, bluePenaltyPoints: 0 } as unknown as EventMatch;
 
+// When a test calls `useStore`, entries live in this list: reads return copies and writes land in it (so a second pass reads what the first wrote).
+let stored: ScoutEntry[] | null = null;
+function useStore(entries: ScoutEntry[]) {
+  stored = entries.map((e) => ({ ...e }));
+  mocks.getEventEntries.mockImplementation(async () => stored!.map((e) => ({ ...e })));
+  mocks.updateEntry.mockImplementation(async (...args: unknown[]) => {
+    const [id, patch] = args as [string, Partial<ScoutEntry>];
+    stored = stored!.map((e) => (e.id === id ? { ...e, ...patch } : e));
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.updateEntry.mockReset();
   mocks.updateEntry.mockResolvedValue(undefined);
+  useStore([entry("e1", 100, 30), entry("e2", 200, 20)]);
   mocks.getMatchesForEvent.mockImplementation(async (_code: string, type: string) => ({ ok: true, data: type === "Qualification" ? [match] : [] }));
-  mocks.getEventEntries.mockResolvedValue([entry("e1", 100, 30), entry("e2", 200, 20)]);
   mocks.getHandScores.mockReset();
   mocks.getHandScores.mockResolvedValue([]);
 });
@@ -190,5 +201,72 @@ describe("hand-entered official scores (T-339 / T-341 to T-344)", () => {
     expect(result).toEqual({ written: 2, entries: 2 });
     const written = mocks.updateEntry.mock.calls.map((c) => (c as unknown[])[0]);
     expect(written).toEqual(["e1", "e2"]);
+  });
+});
+
+describe("T-356: the automatic recompute never overwrites accuracy when the official scores could not be read", () => {
+  const scored = (id: string, teamNumber: number, total: number): ScoutEntry => ({
+    ...entry(id, teamNumber, total),
+    accuracy: { status: "complete", value: 0.9, scoutedTotal: 45, penaltyPoints: 0, officialScore: 50 },
+  });
+  beforeEach(() => useStore([scored("e1", 100, 30), scored("e2", 200, 20)]));
+
+  it("a failed match read leaves every recorded accuracy as it was (no write)", async () => {
+    mocks.getMatchesForEvent.mockImplementation(async () => ({ ok: false, error: "rate limited" }));
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.updateEntry).not.toHaveBeenCalled();
+  });
+
+  it("a failed read of the hand-entered scores leaves a hand-scored match as it was", async () => {
+    mocks.getMatchesForEvent.mockImplementation(async () => ({ ok: true, data: [] }));
+    mocks.getHandScores.mockRejectedValue(new Error("unavailable"));
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.updateEntry).not.toHaveBeenCalled();
+  });
+
+  it("when the reads succeed, a match with no score yet is still written (awaiting results)", async () => {
+    mocks.getMatchesForEvent.mockImplementation(async (_c: string, type: string) => ({ ok: true, data: type === "Qualification" ? [{ ...match, redScore: null, blueScore: null }] : [] }));
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.updateEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.updateEntry).toHaveBeenCalledWith("e1", expect.objectContaining({ accuracy: expect.objectContaining({ status: "awaiting-results" }) }), {}, "frc");
+  });
+
+  it("a failed read of one level only protects that level's entries", async () => {
+    useStore([scored("e1", 100, 30), scored("e2", 200, 20), { ...scored("p1", 100, 30), matchType: "Playoff" }]);
+    mocks.getMatchesForEvent.mockImplementation(async (_c: string, type: string) => (type === "Playoff" ? { ok: false, error: "down" } : { ok: true, data: [match] }));
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.updateEntry.mock.calls.map((c) => (c as unknown[])[0])).toEqual(["e1", "e2"]);
+  });
+});
+
+describe("T-356: concurrent recomputes settle on the newest entries", () => {
+  it("writes only what changed, and stops once a pass finds nothing to change", async () => {
+    useStore([entry("e1", 100, 30), entry("e2", 200, 20)]);
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.updateEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.getEventEntries).toHaveBeenCalledTimes(2); // the second pass found nothing to write
+    mocks.updateEntry.mockClear();
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.updateEntry).not.toHaveBeenCalled(); // nothing changed since
+  });
+
+  it("a recompute that wrote older numbers (one robot missing) corrects them on its next pass when the partner's entry is there", async () => {
+    useStore([entry("e1", 100, 30)]);
+    // the first read sees only e1 (as a browser that saved before its partner); by the next read the partner's entry exists
+    let reads = 0;
+    mocks.getEventEntries.mockImplementation(async () => {
+      reads += 1;
+      if (reads === 2) stored = [...stored!, entry("e2", 200, 20)];
+      return stored!.map((e) => ({ ...e }));
+    });
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(stored!.map((e) => e.accuracy?.status)).toEqual(["complete", "complete"]);
+    expect(stored![0].accuracy?.value).toBe(1);
+  });
+
+  it("never runs more than the pass limit", async () => {
+    mocks.getEventEntries.mockResolvedValue([entry("e1", 100, 30), entry("e2", 200, 20)]); // writes never land, so every pass sees a change
+    await recomputeForEvent("t1", "EVT", 2025, (() => form) as never, "frc");
+    expect(mocks.getEventEntries).toHaveBeenCalledTimes(3);
   });
 });

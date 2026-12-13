@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entriesOfMatch, highAccuracyMatches, leadVerificationRows, rescoutGame, scheduleAlliances, toLeadLog } from "@/lib/analytics/accuracy-verification";
+import { entriesOfMatch, highAccuracyMatches, leadVerificationRows, rescoutGame, scheduleAlliances, toLeadLog, withHandScoreAlliances } from "@/lib/analytics/accuracy-verification";
 import { analyticsEntry, rebuiltEntry } from "@/lib/analytics/cs-test-fixtures";
 import { entryToDoc } from "@/lib/analytics/cs-docs";
 import type { OfficialMatch } from "@/lib/analytics/match-breakdown";
@@ -80,6 +80,21 @@ describe("highAccuracyMatches", () => {
     const found = highAccuracyMatches(trio(undefined, 88), scheduleAlliances(matches), names);
     expect(found[0].alliances[0].alliance).toBe("red");
     expect(highAccuracyMatches(trio(undefined, 88), new Map(), names)).toEqual([]);
+  });
+
+  it("places an entry by a hand-entered score when the API does not list the match (T-363 / T-364)", () => {
+    const hand = new Map([["2026ARLI", [{ matchType: "Qualification" as const, matchNumber: 5, redTeams: [21, 22], blueTeams: [1, 2, 3] }]]]);
+    const found = highAccuracyMatches(trio(undefined, 100), withHandScoreAlliances(new Map(), hand), names);
+    expect(found).toHaveLength(1);
+    expect(found[0].alliances[0].alliance).toBe("blue");
+    expect(found[0].matchAccuracy).toBe(100);
+  });
+
+  it("keeps the API's teams over a hand-entered score's", () => {
+    const matches: OfficialMatch[] = [{ eventCode: "2026arli", matchType: "Qualification", matchNumber: 5, played: true, red: { teams: [1, 2, 3], score: 100, penaltyPoints: 0 }, blue: { teams: [11, 12, 13], score: 90, penaltyPoints: 0 } }];
+    const hand = new Map([["2026arli", [{ matchType: "Qualification" as const, matchNumber: 5, redTeams: [11, 12, 13], blueTeams: [1, 2, 3] }]]]);
+    const found = highAccuracyMatches(trio(undefined, 88), withHandScoreAlliances(scheduleAlliances(matches), hand), names);
+    expect(found[0].alliances[0].alliance).toBe("red");
   });
 
   it("orders by accuracy, then event, then later matches first", () => {

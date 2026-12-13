@@ -21,15 +21,16 @@ const TYPE_FILTERS: { value: TypeFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "Practice", label: "P" },
   { value: "Qualification", label: "Q" },
-  { value: "Playoff", label: "F" },
+  { value: "Playoff", label: "SF/F" },
 ];
 
 const TYPE_BY_PREFIX = Object.fromEntries(Object.entries(MATCH_TYPE_PREFIX).map(([type, prefix]) => [prefix, type])) as Record<string, MatchType>;
 
 /** "Q12" → Qualification 12 (the format Team Profile's links use); null if it isn't one. */
 function parseMatchLabel(label: string): { matchType: MatchType; matchNumber: number } | null {
-  const m = /^([PQF])(\d+)$/i.exec(label.trim());
-  return m ? { matchType: TYPE_BY_PREFIX[m[1].toUpperCase()], matchNumber: Number(m[2]) } : null;
+  // T-366: a playoff match may be labelled SF (the bracket) or F (the final series)
+  const m = /^(SF|[PQF])(\d+)$/i.exec(label.trim());
+  return m ? { matchType: m[1].toUpperCase() === "SF" ? "Playoff" : TYPE_BY_PREFIX[m[1].toUpperCase()], matchNumber: Number(m[2]) } : null;
 }
 
 export default function MatchBreakdownPage() {

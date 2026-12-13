@@ -14,14 +14,17 @@ import {
   DEFAULT_CONFIDENCE_TIER,
   PREDICTION_SOURCES,
   allianceObjectives,
+  formHasObjectives,
   isPredictionSource,
   predictTeams,
   predictionGame,
   predictionFactsSentence,
   predictionHistory,
   predictionShapeFor,
+  roleShares,
   scheduleMatches,
   teamsInSchedule,
+  withRobotShares,
   type ScheduleMatch,
 } from "@/lib/analytics/match-prediction";
 import { useEventMatches } from "@/lib/analytics/use-event-data";
@@ -53,10 +56,15 @@ export function MatchPredictionView() {
 
   const schedule = useMemo(() => scheduleMatches(official), [official]);
   const history = useMemo(() => predictionHistory(withoutTestEntries(data.allEntries), game.id, gamePlugins), [data.allEntries, game.id, gamePlugins]);
-  const predictions = useMemo(
-    () => predictTeams(teamsInSchedule(schedule), history.docs, source, tier, game.id, gamePlugins),
-    [schedule, history.docs, source, tier, game.id, gamePlugins]
+  // T-374: each robot's share of the alliance objectives (split by what each robot put in) is part of its estimate, as on every team page
+  const shares = useMemo(
+    () => (formHasObjectives(data.schema, shape) ? roleShares(withoutTestEntries(data.allEntries), data.schema, data.partnersOf, source) : null),
+    [data.schema, data.allEntries, data.partnersOf, shape, source]
   );
+  const predictions = useMemo(() => {
+    const base = predictTeams(teamsInSchedule(schedule), history.docs, source, tier, game.id, gamePlugins);
+    return shares ? withRobotShares(base, shares, shape) : base;
+  }, [schedule, history.docs, source, tier, game.id, gamePlugins, shares, shape]);
 
   const loading = !data.loaded || (single.code !== null && matchesLoading);
 
@@ -134,7 +142,7 @@ export function MatchPredictionView() {
       ) : (
         <ul className="flex flex-col gap-4">
           {schedule.map((match) => (
-            <MatchCard key={match.key} match={match} predictions={predictions} shape={shape} />
+            <MatchCard key={match.key} match={match} predictions={predictions} shape={shape} shared={shares !== null} />
           ))}
         </ul>
       )}
@@ -142,22 +150,22 @@ export function MatchPredictionView() {
   );
 }
 
-function MatchCard({ match, predictions, shape }: { match: ScheduleMatch; predictions: ReadonlyMap<string, TacticalPrediction>; shape: PredictionShape }) {
+function MatchCard({ match, predictions, shape, shared }: { match: ScheduleMatch; predictions: ReadonlyMap<string, TacticalPrediction>; shape: PredictionShape; shared: boolean }) {
   return (
     <li>
       <GlassPanel className="p-4">
         <h3 className="mb-3 text-base font-semibold">{match.title}</h3>
         <div className="grid gap-4 md:grid-cols-2">
-          <Alliance label="Red Alliance" tone="red" teams={match.red} predictions={predictions} shape={shape} />
-          <Alliance label="Blue Alliance" tone="blue" teams={match.blue} predictions={predictions} shape={shape} />
+          <Alliance label="Red Alliance" tone="red" teams={match.red} predictions={predictions} shape={shape} shared={shared} />
+          <Alliance label="Blue Alliance" tone="blue" teams={match.blue} predictions={predictions} shape={shape} shared={shared} />
         </div>
       </GlassPanel>
     </li>
   );
 }
 
-function Alliance({ label, tone, teams, predictions, shape }: { label: string; tone: "red" | "blue"; teams: string[]; predictions: ReadonlyMap<string, TacticalPrediction>; shape: PredictionShape }) {
-  const objectives = allianceObjectives(teams, predictions, shape);
+function Alliance({ label, tone, teams, predictions, shape, shared }: { label: string; tone: "red" | "blue"; teams: string[]; predictions: ReadonlyMap<string, TacticalPrediction>; shape: PredictionShape; shared: boolean }) {
+  const objectives = allianceObjectives(teams, predictions, shape, shared ? "sum" : "mean");
   return (
     <div>
       <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
@@ -178,7 +186,9 @@ function Alliance({ label, tone, teams, predictions, shape }: { label: string; t
             ))}
           </dl>
           <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-            Scored by the alliance, so shown here and not inside a robot&apos;s estimate: the mean over the matches where each was recorded.
+            {shared
+              ? "The robots' shares added up: each robot's average share (the alliance's total split by what each robot put in) is already in its Est. points."
+              : "Scored by the alliance, so shown here and not inside a robot's estimate: the mean over the matches where each was recorded."}
           </p>
         </div>
       )}

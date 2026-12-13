@@ -7,6 +7,7 @@ import { ftcLiveEntryPatch } from "@/lib/ftc/live";
 import type { LiveProgramStore } from "@/lib/live/program-store";
 import { ftcApiMissingNames } from "@/lib/server/env";
 import { PROGRAMS } from "@/config/programs";
+import { FTC_BUILTIN_FORMS } from "@/lib/ftc/games";
 
 /**
  * The FTC program's live and lobby data for the server resolvers (`lib/live/program-store.ts`): everything under `programs/ftc/` (its session, entry,
@@ -29,6 +30,7 @@ export const ftcLiveStore: LiveProgramStore = {
   entryPatch: ({ entry, result }) => ftcLiveEntryPatch(result.entryAccuracy, result.entryAutoFlags[entry.id] ?? []),
   readLibraryMatch: (id, data) => ftcDocToLibraryMatch(id, data),
   fetchMatches: (eventCode, matchType, season) => fetchMatchesForEventInternal(eventCode, matchType, season, "ftc"),
+  formFor: (formId) => FTC_BUILTIN_FORMS[formId] ?? null,
   // Names only, never values (vault/ENVIRONMENT section D).
   dataWarnings: () => {
     const missing = ftcApiMissingNames();

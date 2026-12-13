@@ -3,6 +3,7 @@ import type { LiveScoringPatch } from "@/lib/live/scoring";
 import type { LibraryMatch } from "@/lib/match-library";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { ProgramId } from "@/config/programs/types";
+import type { Form } from "@/lib/forms/types";
 
 /**
  * What the live-score poller (`resolve-pending.ts`) and the lobby resolver (`lib/lobby/resolve-results.ts`) need to know about a program's stored data, so
@@ -26,6 +27,8 @@ export type LiveProgramStore = {
   readLibraryMatch(id: string, data: Record<string, unknown>): LibraryMatch | null;
   /** The event's official matches of one type (this program's events API; throws when keys are missing or the call fails). */
   fetchMatches(eventCode: string, matchType: MatchType, season?: number): Promise<EventMatch[]>;
+  /** T-361: the built-in form an entry was scouted with (its `formId`), so alliance objectives count once in live accuracy; null when unknown. */
+  formFor(formId: string): Form | null;
   /** Problems with the program's events-API keys, as messages that name the variables (never a value); empty when the keys are set. */
   dataWarnings(): string[];
 };

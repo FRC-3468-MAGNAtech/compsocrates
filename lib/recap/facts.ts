@@ -1,4 +1,5 @@
 import { canonicalEventKey, type EventKeyShape } from "@/lib/events/event-key";
+import { playoffLabel } from "@/lib/events/finals-registry";
 import type { MatchType } from "@/lib/events/types";
 import type { FormEntry } from "@/lib/form-entries-model";
 import type { JudgeBookCard } from "@/lib/judge-book/model";
@@ -79,7 +80,7 @@ export function buildRecapFacts(input: RecapFactsInput): RecapFacts {
       perfectEntries: accuracies.filter((a) => a >= 100).length,
       meanAccuracy: mean(accuracies),
       bestAccuracy: best(accuracies),
-      bestMatch: bestEntry ? `${MATCH_PREFIX[bestEntry.matchType]}${bestEntry.matchNumber}` : null,
+      bestMatch: bestEntry ? (playoffLabel(bestEntry) ?? `${MATCH_PREFIX[bestEntry.matchType]}${bestEntry.matchNumber}`) : null,
     };
   }
 

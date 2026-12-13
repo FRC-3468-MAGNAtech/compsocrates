@@ -20,11 +20,11 @@ import { cn } from "@/lib/utils";
 export function PerformanceReliabilityView() {
   const { entries, loaded, filters, schema } = useAnalyticsEntries();
   const totalsNote = roleSplitNote(schema);
-  const { teamStats } = useTeamStats();
+  const { teamStats, robotScores } = useTeamStats();
   const [picked, setPicked] = useState<number | null>(null);
   const [search, setSearch] = useState("");
 
-  const teams = useMemo(() => buildTeamReliability(entries), [entries]);
+  const teams = useMemo(() => buildTeamReliability(entries, undefined, robotScores), [entries, robotScores]);
   const highlighted = useMemo(() => teamFromSearch(search, teams), [search, teams]);
   // A team that left the filtered list stops being selected; the first team stands in until one is picked (CS's behavior).
   const activeTeam = highlighted ?? (picked !== null && teams.some((t) => t.teamNumber === picked) ? picked : (teams[0]?.teamNumber ?? null));

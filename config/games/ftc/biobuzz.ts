@@ -123,10 +123,12 @@ export const BIOBUZZ_CONFIG = {
     // T-043: Bottom Nectar is worth 5 for EACH flower the scouted alliance owns that has it. `flowerOwnedCount` is how many flowers the alliance owns (no points).
     // T-290 (owner, 2026-12-11: "delete the old fields, we have nothing important"): an entry stored with the old on/off `flowerBottomNectar` is no longer read as
     // a count; the key is ignored.
-    field({ key: "flowerOwnedCount", kind: "counter", label: "Flowers Owned", section: "teleop", category: "Flower", group: "flower", max: BIOBUZZ_FLOWERS, unrealisticAbove: BIOBUZZ_FLOWERS }),
-    counter("flowerBottomNectarCount", "Bottom Nectar", 5, "teleop", "Flower", { group: "flower", max: BIOBUZZ_FLOWERS, unrealisticAbove: BIOBUZZ_FLOWERS }),
+    // T-357: the flower and garden objectives are split between the alliance's robots by what each put in (`shareBy`), like the hive tips
+    field({ key: "flowerOwnedCount", kind: "counter", label: "Flowers Owned", section: "teleop", category: "Flower", group: "flower", max: BIOBUZZ_FLOWERS, unrealisticAbove: BIOBUZZ_FLOWERS, shareBy: "flowerPlaced" }),
+    counter("flowerBottomNectarCount", "Bottom Nectar", 5, "teleop", "Flower", { group: "flower", max: BIOBUZZ_FLOWERS, unrealisticAbove: BIOBUZZ_FLOWERS, shareBy: "flowerPlaced" }),
     counter("flowerPollenNectar", "Pollen and Nectar", 2, "teleop", "Flower", {
       group: "flower",
+      shareBy: "flowerPlaced",
       unrealisticAbove: BIOBUZZ_UNREALISTIC.flowerPollenNectar,
       // T-043: the scout may record it per flower (1 to 4) with the owning alliance; only flowers owned by the scouted alliance add to this total, to the owned count
       // and (through each flower's own Bottom Nectar toggle) to the Bottom Nectar count. An entry submitted in pointers mode also stores each flower's owner, pollen and Bottom Nectar.
@@ -142,13 +144,15 @@ export const BIOBUZZ_CONFIG = {
         endSection: "endgame",
       },
     }),
-    counter("gardenPollenNectar", "In your Garden at the end", 1, "teleop", "Garden", { group: "garden", unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar }),
-    // T-311 (owner approved, 2026-12-12): POLLEN and NECTAR left in the alliance's upward-facing hive CELL at the end of the match, 2 each, TELEOP only
-    // (manual TU13 section 10.5, Table 10-2). An alliance count, recorded by the tip scout with the hive tips (allianceRoles "hive"; owner, 2026-12-12).
-    field({ key: "hiveCellPollenNectar", kind: "counter", label: "In your Hive cell at the end", section: "teleop", category: "Hive", group: "hive", points: perTally(2), helpText: "Pollen and nectar left in your alliance's upward-facing cell once everything stops.", unrealisticAbove: BIOBUZZ_UNREALISTIC.hiveCellPollenNectar }),
 
     // --- endgame ---
     toggle("endgamePark", "Park", 5, "endgame", "Park"),
+    // T-350 (owner, 2026-12-12, after checking 6b34060): the form is production's again, except the two end-of-match counts, which move here from Teleoperated.
+    // Their points still count in Teleop (`scorePhase`), as the manual and every stored entry have them.
+    // T-311 (owner approved, 2026-12-12): POLLEN and NECTAR left in the alliance's upward-facing hive CELL at the end of the match, 2 each, TELEOP only
+    // (manual TU13 section 10.5, Table 10-2). An alliance count, recorded by the tip scout with the hive tips (allianceRoles "hive"; owner, 2026-12-12).
+    field({ key: "hiveCellPollenNectar", kind: "counter", label: "In your Hive cell at the end", section: "endgame", scorePhase: "teleop", category: "Hive", points: perTally(2), helpText: "Pollen and nectar left in your alliance's upward-facing cell once everything stops.", unrealisticAbove: BIOBUZZ_UNREALISTIC.hiveCellPollenNectar, shareBy: "teleVolleys" }),
+    field({ key: "gardenPollenNectar", kind: "counter", label: "In your Garden at the end", section: "endgame", scorePhase: "teleop", category: "Garden", points: perTally(1), unrealisticAbove: BIOBUZZ_UNREALISTIC.gardenPollenNectar, shareBy: "gardenPushes" }),
 
     // --- general: incidents (yes/no, no points), then the comments ---
     incident("diedDuringMatch", "Died During Match", ["reliability", "died"]),

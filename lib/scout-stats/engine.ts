@@ -2,6 +2,7 @@ import { getStatus, rankWithTies } from "@/lib/accuracy/engine";
 import { formatMatch } from "@/lib/analytics/game-schema";
 import { FLAG_RULES_BY_ID } from "@/lib/analytics/flags";
 import { isRescoutExcluded } from "@/lib/analytics/rescout-flag";
+import { withoutLaterDuplicates } from "@/lib/analytics/duplicates";
 import type { EventAttendance } from "@/lib/event-attendance";
 import type { LibraryMatch } from "@/lib/match-library";
 import type { PracticeSession } from "@/lib/practice-sessions";
@@ -10,6 +11,7 @@ import type { ScoutEntry } from "@/lib/scout-entries";
 import { seasonIdForGame } from "@/data/cs/practice";
 import type { TeamMember } from "@/lib/team-members";
 import { computeRealEventEstimates, computeTeamAveragePrior, type RealEventObservation } from "./real-event-accuracy";
+import { accuracyRanges, allianceObservations, computeAdjustedAccuracy } from "./adjusted-accuracy";
 import type {
   PracticeSessionSummary,
   RankingBasisId,
@@ -49,17 +51,7 @@ function isRealEventEntry(entry: ScoutEntry): boolean {
  * FIRST API roster lookup is needed to resolve partners.
  */
 export function buildRealEventObservations(entries: ScoutEntry[], eventCode: string | null): RealEventObservation[] {
-  const scoped = entries.filter(
-    (e) =>
-      isRealEventEntry(e) &&
-      !e.excluded &&
-      // T-201: an alliance whose re-scout check failed (live, un-dismissed flag) no longer counts toward its scouts' accuracy.
-      !isRescoutExcluded(e) &&
-      e.accuracy?.status === "complete" &&
-      e.accuracy.value !== null &&
-      (eventCode === null || e.eventCode === eventCode)
-  );
-
+  const scoped = scopedRealEventEntries(entries, eventCode);
   const byMatch = new Map<string, ScoutEntry[]>();
   for (const e of scoped) {
     const key = `${e.eventCode}|${e.matchType}|${e.matchNumber}`;
@@ -79,6 +71,21 @@ export function buildRealEventObservations(entries: ScoutEntry[], eventCode: str
     }
   }
   return observations;
+}
+
+/** The real-event entries whose accuracy counts toward scouts (the current estimate and T-355's Adjusted figure read the same ones). */
+export function scopedRealEventEntries(entries: ScoutEntry[], eventCode: string | null): ScoutEntry[] {
+  // T-349: a later entry of a robot already scouted in the match is set aside (the oldest counts)
+  return withoutLaterDuplicates(entries).filter(
+    (e) =>
+      isRealEventEntry(e) &&
+      !e.excluded &&
+      // T-201: an alliance whose re-scout check failed (live, un-dismissed flag) no longer counts toward its scouts' accuracy.
+      !isRescoutExcluded(e) &&
+      e.accuracy?.status === "complete" &&
+      e.accuracy.value !== null &&
+      (eventCode === null || e.eventCode === eventCode)
+  );
 }
 
 /** A member's own average accuracy (0-100) in one practice mode — the prior the (Trial)/(Competitive) Real Event calculation variants use. Null if they have no completed, non-excluded sessions in that mode. */
@@ -275,12 +282,17 @@ export function computeScoutStats(input: ScoutStatsInput): ScoutStatsResult {
       }
     }
     const estimates = computeRealEventEstimates(observations, realEventScope.variant, teamAveragePrior, modePriors);
+    // T-355: the Adjusted figure, shown beside the estimate until the owner has compared them (same entries, same event scope)
+    const alliances = allianceObservations(scopedRealEventEntries(entries, realEventScope.eventCode));
+    const adjusted = computeAdjustedAccuracy(alliances).byScout;
     for (const member of members) {
       const estimate = estimates.get(member.uid);
-      detailsByUid.set(
-        member.uid,
-        computeRealEventDetail(member.uid, member.name, entries, realEventScope.eventCode, estimate !== undefined && estimate !== null ? estimate * 100 : null)
-      );
+      const adj = adjusted.get(member.uid);
+      detailsByUid.set(member.uid, {
+        ...computeRealEventDetail(member.uid, member.name, entries, realEventScope.eventCode, estimate !== undefined && estimate !== null ? estimate * 100 : null),
+        adjustedAccuracy: adj === undefined ? null : adj * 100,
+        accuracyRanges: adj === undefined ? [] : accuracyRanges(alliances, member.uid),
+      });
     }
   } else {
     for (const member of members) {
@@ -329,6 +341,7 @@ export function computeScoutStats(input: ScoutStatsInput): ScoutStatsResult {
       primaryRole: member.primaryRole,
       secondaryRoles: member.secondaryRoles,
       accuracy: detail.averageAccuracy,
+      ...(detail.adjustedAccuracy !== undefined ? { adjustedAccuracy: detail.adjustedAccuracy } : {}),
       status: detail.status,
       sessionsOrForms: detail.sessionsOrForms,
       totalEntries: detail.totalEntries,

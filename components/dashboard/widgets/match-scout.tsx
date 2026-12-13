@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { slotLabel } from "@/config/alliance";
 import { getPercentColor } from "@/lib/accuracy/engine";
-import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
+import { formatMatch } from "@/lib/analytics/game-schema";
 import { useDashboard } from "@/lib/dashboard/data";
 import { nextAssignment } from "@/lib/dashboard/insights";
 import { timeAgo } from "@/lib/dashboard/time";
@@ -43,7 +43,7 @@ export function NextAssignmentWidget() {
       {slot && (
         <>
           <KeyNumber
-            label={`${MATCH_TYPE_PREFIX[slot.matchType]}${slot.matchNumber} · ${slotLabel(slot.slot)}`}
+            label={`${formatMatch({ ...slot, eventCode: code })} · ${slotLabel(slot.slot)}`}
             value={<>Team {slot.teamNumber}</>}
             hint="Scout this robot next"
           />

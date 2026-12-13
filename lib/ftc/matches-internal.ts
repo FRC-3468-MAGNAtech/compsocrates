@@ -2,6 +2,7 @@ import "server-only";
 import { getDefaultSeason } from "./config";
 import { ftcFetch } from "./http";
 import type { EventMatch, MatchType } from "@/lib/events/types";
+import { lastSeries, sequenceNumber } from "./match-numbering";
 
 // Extracted from lib/ftc/actions.ts's getMatchesForEvent (P7) — that
 // function's own requireUser() gate only makes sense for a user-facing
@@ -40,18 +41,7 @@ const TOURNAMENT_LEVEL: Record<Exclude<MatchType, "Practice">, string> = {
   Playoff: "playoff",
 };
 
-/**
- * FIRST's API numbers matches inconsistently depending on tournament level:
- * for Qualification, `matchNumber` (1, 2, 3, ...) is the unique sequential
- * id and `series` is always 0. For Playoff, it's inverted — `matchNumber` is
- * always 1 (it identifies the game within a series) and `series` (1, 2,
- * 3, ...) is the actual sequential match slot shown in the match
- * description ("...Match 7"). Verified against real event data. This
- * resolves it to a single "which match is this" number regardless of type.
- */
-function sequenceNumber(type: MatchType, raw: { matchNumber: number; series?: number | null }): number {
-  return type === "Playoff" ? (raw.series ?? raw.matchNumber) : raw.matchNumber;
-}
+// How a row gets its one "which match is this" number (and why the Finals' games differ): `./match-numbering.ts` (T-360).
 
 /**
  * Builds one EventMatch from the two sources that can describe it: the
@@ -60,15 +50,15 @@ function sequenceNumber(type: MatchType, raw: { matchNumber: number; series?: nu
  * result (present only once the match has actually been played). At least
  * one of the two is always provided by the caller.
  */
-function toFtcMatch(type: MatchType, schedule: RawScheduleItem | null, match: RawMatch | null): EventMatch {
+function toFtcMatch(type: MatchType, schedule: RawScheduleItem | null, match: RawMatch | null, finalSeries: number): EventMatch {
   const source = schedule ?? match!;
   const teamsSource = schedule?.teams ?? match?.teams ?? [];
   const redTeams = teamsSource.filter((t) => t.station.startsWith("Red")).map((t) => t.teamNumber);
   const blueTeams = teamsSource.filter((t) => t.station.startsWith("Blue")).map((t) => t.teamNumber);
   const played = match?.scoreRedFinal !== null && match?.scoreRedFinal !== undefined;
   return {
-    id: `${type}-${sequenceNumber(type, source)}`,
-    matchNumber: sequenceNumber(type, source),
+    id: `${type}-${sequenceNumber(type, source, finalSeries)}`,
+    matchNumber: sequenceNumber(type, source, finalSeries),
     type,
     description: source.description ?? null,
     series: source.series ?? null,
@@ -97,13 +87,15 @@ export async function fetchMatchesForEventInternal(eventCode: string, matchType:
     ftcFetch<{ matches: RawMatch[] }>(`/${resolvedSeason}/matches/${eventCode}`, { tournamentLevel }),
   ]);
 
-  const resultsByKey = new Map(matchesRes.matches.map((m) => [sequenceNumber(matchType, m), m]));
-  const scheduledKeys = new Set(scheduleRes.schedule.map((s) => sequenceNumber(matchType, s)));
+  const finalSeries = lastSeries([...scheduleRes.schedule, ...matchesRes.matches]);
+  const num = (r: { matchNumber: number; series?: number | null }) => sequenceNumber(matchType, r, finalSeries);
+  const resultsByKey = new Map(matchesRes.matches.map((m) => [num(m), m]));
+  const scheduledKeys = new Set(scheduleRes.schedule.map(num));
 
-  const fromSchedule = scheduleRes.schedule.map((s) => toFtcMatch(matchType, s, resultsByKey.get(sequenceNumber(matchType, s)) ?? null));
+  const fromSchedule = scheduleRes.schedule.map((s) => toFtcMatch(matchType, s, resultsByKey.get(num(s)) ?? null, finalSeries));
   const unscheduledResults = matchesRes.matches
-    .filter((m) => !scheduledKeys.has(sequenceNumber(matchType, m)))
-    .map((m) => toFtcMatch(matchType, null, m));
+    .filter((m) => !scheduledKeys.has(num(m)))
+    .map((m) => toFtcMatch(matchType, null, m, finalSeries));
 
   return [...fromSchedule, ...unscheduledResults].sort((a, b) => a.matchNumber - b.matchNumber);
 }

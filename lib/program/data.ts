@@ -37,6 +37,7 @@ import type { LibraryEvent } from "@/lib/library/store";
 import type { EventFormInput } from "@/lib/library/event-form";
 import type { CreateEventResult, LibraryActor, LibraryImportOutcome, MatchScores, UpsertOptions, UpsertResult } from "@/lib/library/schedule";
 import type { ValidMatch } from "@/lib/library/manual-match";
+import type { HandAddedResult } from "@/lib/library/hand-added";
 import type { LibraryVideo } from "@/lib/match-library";
 import type { LibraryMatch } from "@/lib/match-library";
 import type { AllianceColor, PracticeSession, SessionKind, SessionMode } from "@/lib/practice-sessions";
@@ -209,6 +210,8 @@ export type ProgramData = {
      * A missing or rejected key, a rate limit or an unknown event comes back as `{ ok: false, message }` with nothing written.
      */
     importEvent(actor: LibraryActor, args: { eventCode: string; seasonId: string }): Promise<LibraryImportOutcome>;
+    /** T-364: adds one match from a hand-entered score under the library event with this code (the team's own doc, published). */
+    addHandScoredMatch(actor: LibraryActor, eventCode: string, match: ValidMatch): Promise<HandAddedResult>;
     /** Optional: how many completed practice sessions used a match (the edit warning); a program with none leaves it out and the warning is not shown. */
     countCompletedSessions?(teamId: string, matchId: string): Promise<number>;
   };

@@ -115,7 +115,7 @@ export function AccuracyCompareView() {
           <div>
             <h2 className="text-xl font-semibold tracking-tight">Accuracy Comparison</h2>
             <p className="text-sm text-[var(--muted-foreground)]">
-              <EventName eventKey={eventKey} /> · {formatMatchIdLong(matchKey)} · {alliance === "red" ? "Red" : "Blue"} Alliance{sessionId ? " · Practice session" : ""}
+              <EventName eventKey={eventKey} /> · {formatMatchIdLong(matchKey, eventKey)} · {alliance === "red" ? "Red" : "Blue"} Alliance{sessionId ? " · Practice session" : ""}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

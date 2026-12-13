@@ -38,7 +38,8 @@ import {
   type EventStatusFilter,
 } from "@/lib/events/event-status";
 import { useEventQuery } from "@/lib/events/use-event-query";
-import { getEvents, getMatchesForEvent, getTeamsForEvent } from "@/lib/events/actions";
+import { getEvents, getTeamsForEvent } from "@/lib/events/actions";
+import { getMatchesForEvent } from "@/lib/events/matches-client";
 import { useForms } from "@/lib/forms/forms-context";
 import { useProgram } from "@/lib/program/context";
 import { scopedKey } from "@/lib/program/paths";

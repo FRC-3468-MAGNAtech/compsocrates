@@ -17,6 +17,8 @@ export default function TeamAveragesPage() {
   const [sort, setSort] = useState<TeamTableSort>({ key: "avgTotal", direction: "desc" });
 
   const best = useMemo(() => Math.max(0, ...teamStats.map((t) => t.avgTotal)), [teamStats]);
+  // T-357: a game with alliance objectives shows each robot's share of them (hidden, never greyed out, when no team has one)
+  const hasShare = useMemo(() => teamStats.some((t) => t.allianceShare !== null), [teamStats]);
 
   const columns = useMemo<TeamTableColumn<TeamStats>[]>(
     () => [
@@ -49,8 +51,20 @@ export default function TeamAveragesPage() {
         sortValue: (t) => t.consistency,
         render: (t) => <span className="tabular-nums">{Math.round(t.consistency)}%</span>,
       },
+      ...(hasShare
+        ? [
+            {
+              key: "allianceShare",
+              label: "% of alliance",
+              width: 140,
+              align: "right" as const,
+              sortValue: (t: TeamStats) => t.allianceShare ?? -1,
+              render: (t: TeamStats) => <span className="tabular-nums" title="This robot's share of its alliances' objective points">{t.allianceShare === null ? "-" : `${Math.round(t.allianceShare)}%`}</span>,
+            },
+          ]
+        : []),
     ],
-    [best]
+    [best, hasShare]
   );
 
   const rows = useMemo(() => {
@@ -65,7 +79,7 @@ export default function TeamAveragesPage() {
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Team Averages</h2>
           <p className="text-sm text-[var(--muted-foreground)]">
-            Every scouted team, averaged across the entries the filters above let through. Tap a team for its full profile.
+            Every scouted team, averaged across the entries the filters above let through. Scores are each robot&apos;s own: its points plus its share of any alliance objective. Tap a team for its full profile.
           </p>
         </div>
         <div className="relative w-full sm:w-72">

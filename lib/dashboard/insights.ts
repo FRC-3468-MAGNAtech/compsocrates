@@ -105,25 +105,23 @@ export function assignmentStatus(assignments: AssignmentsDoc | null, attendingUi
 
 /**
  * A scout's next assignment: the first slot assigned to them, in match order,
- * that they haven't already submitted an entry for. `myEntries` is any list of
- * this scout's entries; only real-event ones for `eventCode` count.
- * (The Match Scout Form's "Next assignment" uses the same rule.)
+ * whose match is not over yet. T-347: a match is over as soon as the team has
+ * any real-event entry for it (any scout, any robot), or for a later match
+ * (matches are played in order), so a scout is never sent back to a match that
+ * has already been played. `entries` is the team's entries; only real-event
+ * ones for `eventCode` count. (The Match Scout Form's "Next assignment" and the
+ * dashboard widget use the same rule.)
  */
 export function nextAssignment(
   slots: ScheduleSlot[],
   uid: string,
   eventCode: string,
-  myEntries: Pick<ScoutEntry, "uid" | "source" | "eventCode" | "matchType" | "matchNumber" | "teamNumber">[]
+  entries: Pick<ScoutEntry, "source" | "eventCode" | "matchType" | "matchNumber">[]
 ): ScheduleSlot | null {
+  let lastPlayed = -1;
+  for (const e of entries) if (e.source === "event" && e.eventCode === eventCode) lastPlayed = Math.max(lastPlayed, matchSortValue(e));
   const mine = slots.filter((s) => s.scoutUid === uid).sort((a, b) => matchSortValue(a) - matchSortValue(b));
-  return (
-    mine.find(
-      (s) =>
-        !myEntries.some(
-          (e) => e.uid === uid && e.source === "event" && e.eventCode === eventCode && e.matchType === s.matchType && e.matchNumber === s.matchNumber && e.teamNumber === s.teamNumber
-        )
-    ) ?? null
-  );
+  return mine.find((s) => matchSortValue(s) > lastPlayed) ?? null;
 }
 
 /** Practice sessions (any kind) with a flag nobody has dismissed yet and not excluded from stats — the admin strip's "flagged sessions". */

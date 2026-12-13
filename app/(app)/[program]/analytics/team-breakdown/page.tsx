@@ -146,8 +146,32 @@ function TeamCard({ team, schema, phaseMax }: { team: TeamStats; schema: ScoutFo
 
         <PhaseMiniBars values={{ auto: team.avgAuto, teleop: team.avgTeleop, endgame: team.avgEndgame }} max={phaseMax} />
 
-        {(key.counters.length > 0 || key.rates.length > 0) && (
+        {(key.counters.length > 0 || key.rates.length > 0 || key.objectives.length > 0) && (
           <div className="mt-auto grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-[var(--glass-border)] pt-3 text-xs">
+            {/* T-373: this robot's share of each alliance objective, from the alliance's recorded total and what each robot put in */}
+            {key.objectives.map((o) => (
+              <div
+                key={o.element}
+                className="col-span-2 flex items-baseline justify-between gap-2"
+                title={
+                  o.matches === 0
+                    ? `No match yet where this robot's share of the ${o.element} could be worked out.`
+                    : `This robot's share of its alliance's ${o.element}, split by what each robot put in: ${o.avgPercent === null ? "" : `${Math.round(o.avgPercent)}% of the ${o.basis} on average, `}${(o.avgPoints ?? 0).toFixed(1)} points a match, over ${o.matches} match${o.matches === 1 ? "" : "es"}.`
+                }
+              >
+                <span className="truncate text-[var(--muted-foreground)]">Avg in {o.element}</span>
+                <span className="tabular-nums">
+                  {o.matches === 0 ? (
+                    <span className="text-[var(--muted-foreground)]">-</span>
+                  ) : (
+                    <>
+                      {o.avgPercent !== null && <span className="text-[var(--muted-foreground)]">{Math.round(o.avgPercent)}% · </span>}
+                      <span className="font-semibold">{(o.avgPoints ?? 0).toFixed(1)} pts</span>
+                    </>
+                  )}
+                </span>
+              </div>
+            ))}
             {key.counters.map((c) => (
               <div key={c.label} className="flex items-baseline justify-between gap-2">
                 <span className="truncate text-[var(--muted-foreground)]">Avg {c.label}</span>

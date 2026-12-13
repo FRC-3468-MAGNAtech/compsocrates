@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { getMatchesForEvent, getRankingsForEvent, getTeamsForEvent } from "@/lib/events/actions";
+import { getRankingsForEvent, getTeamsForEvent } from "@/lib/events/actions";
+import { getMatchesForEvent } from "@/lib/events/matches-client";
 import type { ProgramId } from "@/config/programs/types";
 import { useProgram } from "@/lib/program/context";
 import { scopedKey } from "@/lib/program/paths";

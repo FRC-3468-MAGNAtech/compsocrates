@@ -1,6 +1,7 @@
 import { rankWithTies } from "@/lib/accuracy/engine";
 import { formatMatch, matchSortValue } from "@/lib/analytics/game-schema";
 import type { AnalyticsEntry } from "@/lib/analytics/entries";
+import type { ScoutEntry } from "@/lib/scout-entries";
 import type { MatchType } from "@/lib/events/types";
 import type { Form } from "@/lib/forms/types";
 import { elementOf, formFieldMeta, hasRole, type FieldMeta } from "@/lib/forms/meta";
@@ -8,7 +9,7 @@ import { entryValues } from "@/lib/forms/entry-values";
 import { isRecorded } from "@/lib/forms/alliance-role";
 import { fieldPoints } from "@/lib/forms/scoring";
 import { tallyTotal } from "@/lib/forms/values";
-import { teamShares, type PartnersOf, type ShareSpec, type TeamShare } from "@/lib/analytics/alliance-share";
+import { entryShares, teamShares, type PartnersOf, type ShareSpec, type TeamShare } from "@/lib/analytics/alliance-share";
 
 // Pure team statistics for Team Profile, Team Averages and Rankings (P10).
 // Everything is driven by the form schema (P2, schema v2 in P21), never by a game's field
@@ -40,6 +41,8 @@ export type FieldStat = {
   allianceStat?: boolean;
   /** Entries that recorded this field (alliance stats only; the others are asked of every entry). */
   recorded?: number;
+  /** T-357, a robot's share row: its mean share as a percent (0-100) of the alliance's mean value in the same matches. */
+  shareOfAlliance?: number;
 };
 
 export type ElementStat = {
@@ -109,6 +112,13 @@ export type TeamStats = {
   elementBreakdown: ElementStat[];
   /** Mean alliance accuracy (0-100) over the entries that have one; null if none do. */
   avgAccuracy: number | null;
+  /**
+   * T-357: the robot's share (0-100) of the alliance objectives' points in the matches where a share could be worked out (its share points over the
+   * alliances' points). Null when the game has no alliance objectives or no share was found.
+   */
+  allianceShare: number | null;
+  /** T-373: each alliance objective element as this robot's share (Team Breakdown's cards); empty without alliance objectives or robot scores. */
+  objectives: ObjectiveStat[];
   trend: Trend;
 };
 
@@ -141,6 +151,79 @@ export function schemaFieldMeta(schema: Pick<Form, "sections">): FieldMeta[] {
   return formFieldMeta(schema);
 }
 
+// --- robot score (T-357) ------------------------------------------------
+
+/** One entry's score as this robot's own: its own points plus its share of each alliance objective (see `robotScores`). Rounded to 0.1. */
+export type RobotScore = {
+  auto: number;
+  teleop: number;
+  endgame: number;
+  total: number;
+  /** Points of the alliance objectives this robot was given a share of, and the alliances' points for those same objectives (for the "% of alliance"). */
+  sharePoints: number;
+  alliancePoints: number;
+  /** T-373: the same per objective field that has a share: this robot's points and its alliance's points. */
+  byField: Record<string, { sharePoints: number; alliancePoints: number }>;
+};
+
+/**
+ * T-373: one alliance objective (a game element such as Hive, Flower or Garden) as this robot's share, over the matches where a share was worked out:
+ * its mean points, and its mean percent of the alliance's (from the element's main scoring fields, such as the tips, when it has any). Null: no such match.
+ */
+export type ObjectiveStat = {
+  element: string;
+  /** What the percent is of: the main scoring fields' label ("Tip Hive") when the element has some, else the element's points ("Flower points"). */
+  basis: string;
+  avgPoints: number | null;
+  avgPercent: number | null;
+  matches: number;
+};
+
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+/**
+ * T-357: a robot score per entry. An entry's stored score holds the alliance objectives (Hive, Flower, Garden) only when its scout held that alliance role, so a
+ * team's average would depend on which job its scouts were given. Here an entry's alliance-objective points are taken out and the robot's share of each
+ * objective's points put in (`entryShares`: split by what each robot put in when the field names it with `shareBy`, otherwise evenly; split evenly when
+ * nothing is known of who put what). A counted objective without a share (its alliance not known, a partner not scouted and no event rate) adds nothing. Only
+ * counted objectives are split; any other alliance field keeps the recorded points. Pure; a game without alliance objectives gets an empty map (use the score).
+ */
+export function robotScores(entries: readonly ScoutEntry[], schema: Form, partnersOf: PartnersOf = () => null): Map<string, RobotScore> {
+  const out = new Map<string, RobotScore>();
+  const objectives = schemaFieldMeta(schema).filter((m) => m.field.allianceRole !== undefined && m.scored && (m.field.type === "counter" || m.field.type === "number"));
+  if (objectives.length === 0 || entries.length === 0) return out;
+  const named = new Map(shareSpecs(schema).map((s) => [s.key, s]));
+  const specs: ShareSpec[] = objectives.map((m) => named.get(m.field.key) ?? { key: m.field.key, contribution: () => 1 });
+  const withValues = entries.map((e) => ({ ...e, sessionId: e.sessionId ?? null, values: entryValues(e, schema) }));
+  const shares = entryShares(withValues, specs, partnersOf, { evenSplit: true });
+
+  for (const e of withValues) {
+    const phase: Record<string, number> = { auto: e.score.auto, teleop: e.score.teleop, endgame: e.score.endgame };
+    const other = e.score.total - (e.score.auto + e.score.teleop + e.score.endgame);
+    const own = shares.get(e.id) ?? {};
+    let sharePoints = 0;
+    let alliancePoints = 0;
+    const byField: RobotScore["byField"] = {};
+    for (const m of objectives) {
+      const recorded = isRecorded(e.values, m.field.key) ? fieldPoints(m.field, e.values[m.field.key]) : 0;
+      const s = own[m.field.key];
+      const shareP = s ? fieldPoints(m.field, s.share) : 0;
+      if (s) {
+        const allianceP = fieldPoints(m.field, s.allianceValue);
+        sharePoints += shareP;
+        alliancePoints += allianceP;
+        byField[m.field.key] = { sharePoints: shareP, alliancePoints: allianceP };
+      }
+      if (m.phase in phase) phase[m.phase] += shareP - recorded;
+    }
+    const auto = round1(Math.max(0, phase.auto));
+    const teleop = round1(Math.max(0, phase.teleop));
+    const endgame = round1(Math.max(0, phase.endgame));
+    out.set(e.id, { auto, teleop, endgame, total: round1(auto + teleop + endgame + other), sharePoints, alliancePoints, byField });
+  }
+  return out;
+}
+
 // --- buildTeamStats ------------------------------------------------------
 
 /**
@@ -152,11 +235,13 @@ export function schemaFieldMeta(schema: Pick<Form, "sections">): FieldMeta[] {
 export function buildTeamStats(
   entries: AnalyticsEntry[],
   schema: Form,
-  options: { teamNumber?: number; teamName?: string | null; shares?: Record<string, TeamShare> } = {}
+  options: { teamNumber?: number; teamName?: string | null; shares?: Record<string, TeamShare>; robotScores?: ReadonlyMap<string, RobotScore> } = {}
 ): TeamStats {
   const teamNumber = options.teamNumber ?? entries[0]?.teamNumber ?? 0;
   const n = entries.length;
-  const totals = entries.map((e) => e.score.total);
+  // T-357: every team figure reads the robot score when there is one (games with alliance objectives), else the entry's stored score
+  const scoreOf = (e: AnalyticsEntry): { auto: number; teleop: number; endgame: number; total: number } => options.robotScores?.get(e.id) ?? e.score;
+  const totals = entries.map((e) => scoreOf(e).total);
   const avgTotal = mean(totals);
   const stdDev = sampleStdDev(totals);
 
@@ -243,6 +328,7 @@ export function buildTeamStats(
         rate: null,
         avgPoints: scored ? share.avg * m.points! : null,
         recorded: share.matches,
+        ...(share.allianceAvg > 0 ? { shareOfAlliance: Math.min(100, (share.avg / share.allianceAvg) * 100) } : {}),
       };
     }
 
@@ -271,10 +357,10 @@ export function buildTeamStats(
       matchType: e.matchType,
       matchNumber: e.matchNumber,
       label: formatMatch(e),
-      auto: e.score.auto,
-      teleop: e.score.teleop,
-      endgame: e.score.endgame,
-      total: e.score.total,
+      auto: scoreOf(e).auto,
+      teleop: scoreOf(e).teleop,
+      endgame: scoreOf(e).endgame,
+      total: scoreOf(e).total,
       accuracy: e.allianceAccuracy,
       scoutName: e.scoutName,
       comments: e.comments,
@@ -284,6 +370,8 @@ export function buildTeamStats(
     .sort((a, b) => matchSortValue(a) - matchSortValue(b) || a.eventCode.localeCompare(b.eventCode) || a.submittedAt.localeCompare(b.submittedAt));
 
   const accuracies = entries.map((e) => e.allianceAccuracy).filter((a): a is number => a !== null);
+  const robot = options.robotScores ? entries.map((e) => options.robotScores!.get(e.id)).filter((r): r is RobotScore => !!r && r.alliancePoints > 0) : [];
+  const allianceShare = robot.length === 0 ? null : (sum(robot.map((r) => r.sharePoints)) / sum(robot.map((r) => r.alliancePoints))) * 100;
 
   return {
     teamNumber,
@@ -296,23 +384,53 @@ export function buildTeamStats(
     lowTotal: n === 0 ? 0 : Math.min(...totals),
     stdDev,
     consistency: consistencyOf(avgTotal, stdDev),
-    avgAuto: mean(entries.map((e) => e.score.auto)),
-    avgTeleop: mean(entries.map((e) => e.score.teleop)),
-    avgEndgame: mean(entries.map((e) => e.score.endgame)),
+    avgAuto: mean(entries.map((e) => scoreOf(e).auto)),
+    avgTeleop: mean(entries.map((e) => scoreOf(e).teleop)),
+    avgEndgame: mean(entries.map((e) => scoreOf(e).endgame)),
     fieldStats,
     incidentRates,
     reliability,
     elementBreakdown,
     avgAccuracy: accuracies.length === 0 ? null : mean(accuracies),
-    trend: computeTrend(entries, avgTotal),
+    allianceShare,
+    objectives: objectiveStats(meta, entries, options.robotScores),
+    trend: computeTrend(entries, avgTotal, scoreOf),
   };
 }
 
+/** T-373: the alliance objective fields grouped by element (their analytics category), in schema order, each as this robot's share (see `ObjectiveStat`). */
+function objectiveStats(meta: FieldMeta[], entries: AnalyticsEntry[], robot: ReadonlyMap<string, RobotScore> | undefined): ObjectiveStat[] {
+  if (!robot) return [];
+  const byElement = new Map<string, FieldMeta[]>();
+  for (const m of meta) {
+    if (m.field.allianceRole === undefined || !m.scored || (m.field.type !== "counter" && m.field.type !== "number")) continue;
+    const element = m.field.analytics?.category ?? elementOf(m);
+    byElement.set(element, [...(byElement.get(element) ?? []), m]);
+  }
+  return [...byElement.entries()].map(([element, fields]) => {
+    const main = fields.some((m) => hasRole(m.field, "primaryScoring")) ? fields.filter((m) => hasRole(m.field, "primaryScoring")) : fields;
+    const points: number[] = [];
+    const percents: number[] = [];
+    for (const e of entries) {
+      const r = robot.get(e.id);
+      if (!r) continue;
+      const got = fields.filter((m) => r.byField[m.field.key]);
+      if (got.length === 0) continue;
+      points.push(sum(got.map((m) => r.byField[m.field.key].sharePoints)));
+      const mainGot = main.filter((m) => r.byField[m.field.key]);
+      const alliance = sum(mainGot.map((m) => r.byField[m.field.key].alliancePoints));
+      if (alliance > 0) percents.push(Math.min(100, (sum(mainGot.map((m) => r.byField[m.field.key].sharePoints)) / alliance) * 100));
+    }
+    const basis = main.length < fields.length ? [...new Set(main.map((m) => m.field.label))].join(" and ") : `${element} points`;
+    return { element, basis, avgPoints: points.length > 0 ? mean(points) : null, avgPercent: percents.length > 0 ? mean(percents) : null, matches: points.length };
+  });
+}
+
 /** Recent entries (by submission time) against the overall average; needs at least one entry older than the recent window to mean anything. */
-function computeTrend(entries: AnalyticsEntry[], overallAvg: number): Trend {
+function computeTrend(entries: AnalyticsEntry[], overallAvg: number, scoreOf: (e: AnalyticsEntry) => { total: number } = (e) => e.score): Trend {
   if (entries.length <= TREND_RECENT_COUNT) return { direction: null, delta: 0, recentAvg: null, recentCount: 0 };
   const recent = [...entries].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt)).slice(-TREND_RECENT_COUNT);
-  const recentAvg = mean(recent.map((e) => e.score.total));
+  const recentAvg = mean(recent.map((e) => scoreOf(e).total));
   const delta = recentAvg - overallAvg;
   // Within 5% of the overall average (and at least a point) is noise, not a trend.
   const threshold = Math.max(1, Math.abs(overallAvg) * 0.05);
@@ -329,6 +447,11 @@ export function shareSpecs(schema: Pick<Form, "sections">): ShareSpec[] {
     const contribution = (values: Record<string, unknown>): number | null => {
       if (!(by.key in values)) return null;
       if (by.type === "tallyList") return tallyTotal(values, by);
+      // T-357: a field map (what a robot placed in each flower) counts every placement
+      if (by.type === "fieldMap") {
+        const v = values[by.key];
+        return Array.isArray(v) ? v.reduce((s: number, x) => s + (typeof x === "number" && Number.isFinite(x) && x > 0 ? x : 0), 0) : null;
+      }
       const v = Number(values[by.key]);
       return Number.isFinite(v) ? v : null;
     };
@@ -338,9 +461,16 @@ export function shareSpecs(schema: Pick<Form, "sections">): ShareSpec[] {
 
 /**
  * One `TeamStats` per team in `entries`, ordered by team number. `teamNames` fills in `teamName`. `partnersOf` (the official schedule) lets live entries
- * find their alliance for the split objectives; practice sessions are their own alliance.
+ * find their alliance for the split objectives; practice sessions are their own alliance. T-357: every figure uses the robot score (`robot`, worked out
+ * from the same entries unless the caller already has it).
  */
-export function buildAllTeamStats(entries: AnalyticsEntry[], schema: Form, teamNames: ReadonlyMap<number, string> = new Map(), partnersOf: PartnersOf = () => null): TeamStats[] {
+export function buildAllTeamStats(
+  entries: AnalyticsEntry[],
+  schema: Form,
+  teamNames: ReadonlyMap<number, string> = new Map(),
+  partnersOf: PartnersOf = () => null,
+  robot: ReadonlyMap<string, RobotScore> = robotScores(entries, schema, partnersOf)
+): TeamStats[] {
   const specs = shareSpecs(schema);
   const shares = specs.length > 0 ? teamShares(entries.map((e) => ({ ...e, sessionId: e.sessionId ?? null, values: entryValues(e, schema) })), specs, partnersOf) : new Map<number, Record<string, TeamShare>>();
   const byTeam = new Map<number, AnalyticsEntry[]>();
@@ -351,7 +481,7 @@ export function buildAllTeamStats(entries: AnalyticsEntry[], schema: Form, teamN
   }
   return [...byTeam.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([teamNumber, list]) => buildTeamStats(list, schema, { teamNumber, teamName: teamNames.get(teamNumber) ?? null, shares: shares.get(teamNumber) }));
+    .map(([teamNumber, list]) => buildTeamStats(list, schema, { teamNumber, teamName: teamNames.get(teamNumber) ?? null, shares: shares.get(teamNumber), robotScores: robot }));
 }
 
 // --- ranking -------------------------------------------------------------
