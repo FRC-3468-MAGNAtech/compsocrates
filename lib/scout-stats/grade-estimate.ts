@@ -1,14 +1,23 @@
 import { normalizeEventKey } from "@/config/event";
-import type { AllianceCheck } from "@/lib/analytics/rescout-checks";
+import { normalizeCsMatchId } from "@/data/cs/match-id";
+import { entryMatchId } from "@/lib/analytics/cs-docs";
 import { withoutLaterDuplicates } from "@/lib/analytics/duplicates";
+import { formatMatch } from "@/lib/analytics/game-schema";
+import type { AllianceCheck } from "@/lib/analytics/rescout-checks";
+import { buildMatchComparison, finishedRescouts } from "@/lib/analytics/rescout-compare";
+import type { ProgramGamePlugins } from "@/lib/analytics/rescout-docs";
+import type { Rescout } from "@/lib/analytics/rescouts";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { RoleId } from "@/lib/roles";
 import type { ScoutEntry } from "@/lib/scout-entries";
-import { scopedRealEventEntries } from "@/lib/scout-stats/engine";
+import { allianceObservations, computeAdjustedAccuracy } from "@/lib/scout-stats/adjusted-accuracy";
+import { buildRealEventObservations, scopedRealEventEntries } from "@/lib/scout-stats/engine";
+import { computeRealEventEstimates, computeTeamAveragePrior } from "@/lib/scout-stats/real-event-accuracy";
 
 // T-377: the Scout Grade Estimator (Scout Accuracy > Real Event > Grade). An estimate out of 100 for one competition, with a reason per criterion, from
 // data the page already has. Lenient by design (approved 2026-12-13): full points at a criterion's pass mark, in proportion below it but never under half,
-// and full points when a criterion has no data. It changes nothing stored and nothing in scoring or accuracy. Pure, so it is unit tested.
+// and full points when a criterion has no data. Matches the grader leaves out (for example a chaotic start) are left out of every accuracy criterion; they
+// still count as forms for "Did the job". It changes nothing stored and nothing in scoring or accuracy. Pure, so it is unit tested.
 
 export type GradeCriterionId = "job" | "high-accuracy" | "real-event" | "verification" | "growth" | "exemplar";
 
@@ -28,7 +37,7 @@ export const GRADE_PASS = {
   /** Share of the scout's scored entries on alliances at or above `highAccuracy`. */
   highAccuracyShare: 0.4,
   highAccuracy: 0.75,
-  /** The Real Event estimate, percent. */
+  /** The Real Event figure, percent. */
   realEventPercent: 60,
   /** Points the scout's accuracy may fall below the earlier event or practice. */
   growthAllowance: 5,
@@ -36,11 +45,6 @@ export const GRADE_PASS = {
   exemplarPercent: 75,
   /** The least share of a criterion's points a graded scout keeps. */
   floor: 0.5,
-  /**
-   * Points added to every graded scout's total, capped at 100 (the owner, 2026-12-13, after the first grades: the scouts at 95 and 94 deserve 100, the one at
-   * 91 does not). 94 and above become 100; 91 becomes 97.
-   */
-  allowance: 6,
 } as const;
 
 export type GradeCriterionResult = {
@@ -57,27 +61,22 @@ export type GradeCriterionResult = {
 export type ScoutGrade = {
   uid: string;
   name: string;
-  /** Whole number out of 100 (the criteria's points plus the allowance, capped at 100); null when the scout has no forms at the event ("not graded"). */
+  /** Whole number out of 100; null when the scout has no forms at the event ("not graded"). */
   grade: number | null;
-  /** The criteria's points before the allowance, one decimal; null when not graded. */
-  points: number | null;
   criteria: GradeCriterionResult[];
-};
-
-export type GradeScout = {
-  uid: string;
-  name: string;
-  /** The Real Event estimate for the event, 0-100 (the Adjusted figure when there is one), or null. */
-  estimate: number | null;
 };
 
 export type GradeInput = {
   eventCode: string;
-  scouts: readonly GradeScout[];
+  scouts: readonly { uid: string; name: string }[];
   entries: readonly ScoutEntry[];
   sessions: readonly Pick<PracticeSession, "uid" | "kind" | "status" | "excluded" | "accuracy" | "finishedAt" | "csLive">[];
   /** The team's re-scout checks (`rescoutChecks`); undefined or empty when there are none. */
   checks?: ReadonlyMap<string, AllianceCheck>;
+  /** Per scout uid, the similarity (percent) of each of their re-scouted robots in Accuracy Compare (`exemplarSimilarities`). */
+  exemplar?: ReadonlyMap<string, readonly number[]>;
+  /** Matches of this event left out of the grade, by `gradeMatchKey`. */
+  leftOut?: ReadonlySet<string>;
 };
 
 /** Admins and Team Coaches only (the owner, 2026-12-13): unlike the re-scout flags, not Team Mentors. */
@@ -92,6 +91,47 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 const whole = (n: number) => Math.round(n);
 const mean = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Number.NaN);
+const sameEvent = (a: string, b: string) => normalizeEventKey(a) === normalizeEventKey(b);
+const TYPE_ORDER = ["Practice", "Qualification", "Playoff"];
+
+/** A match of the event, as the grade's "Leave out" picker names it. */
+export const gradeMatchKey = (e: Pick<ScoutEntry, "matchType" | "matchNumber">): string => `${e.matchType}-${e.matchNumber}`;
+
+/** The event's scouted matches, in match order, for the "Leave out" picker. */
+export function gradeMatchOptions(entries: readonly ScoutEntry[], eventCode: string): { key: string; label: string }[] {
+  const seen = new Map<string, ScoutEntry>();
+  for (const e of entries) if (isRealEvent(e) && sameEvent(e.eventCode, eventCode) && !seen.has(gradeMatchKey(e))) seen.set(gradeMatchKey(e), e);
+  const rank = (t: string) => (TYPE_ORDER.indexOf(t) === -1 ? TYPE_ORDER.length : TYPE_ORDER.indexOf(t));
+  return [...seen.values()]
+    .sort((a, b) => rank(a.matchType) - rank(b.matchType) || a.matchNumber - b.matchNumber)
+    .map((e) => ({ key: gradeMatchKey(e), label: formatMatch(e) }));
+}
+
+/**
+ * Per original scout uid, the similarity (100 - the line-by-line difference, percent) of each robot of theirs that was re-scouted at the event, exactly as
+ * Accuracy Compare compares them. Every finished real-event re-scout counts, also one Accuracy Verification cannot confirm (T-099 rule 1).
+ */
+export function exemplarSimilarities(input: {
+  entries: readonly ScoutEntry[];
+  rescouts: readonly Rescout[];
+  eventCode: string;
+  allianceSize?: number;
+  plugins?: ProgramGamePlugins;
+  leftOut?: ReadonlySet<string>;
+}): Map<string, number[]> {
+  const { entries, rescouts, eventCode, allianceSize, plugins, leftOut } = input;
+  const leftOutIds = new Set(entries.filter((e) => isRealEvent(e) && sameEvent(e.eventCode, eventCode) && leftOut?.has(gradeMatchKey(e))).map((e) => entryMatchId(e)));
+  const out = new Map<string, number[]>();
+  for (const group of finishedRescouts(rescouts, allianceSize)) {
+    if (group.originalSessionId || !sameEvent(group.eventKey, eventCode) || leftOutIds.has(normalizeCsMatchId(group.matchKey))) continue;
+    const comparison = buildMatchComparison({ entries, rescouts, eventKey: group.eventKey, matchKey: group.matchKey, alliance: group.alliance, plugins });
+    for (const team of comparison.teams) {
+      if (!team.original || !team.diff || !team.original.uid) continue;
+      out.set(team.original.uid, [...(out.get(team.original.uid) ?? []), Math.max(0, 100 - team.diff.diffPercent)]);
+    }
+  }
+  return out;
+}
 
 function median(xs: readonly number[]): number {
   const s = [...xs].sort((a, b) => a - b);
@@ -115,23 +155,32 @@ function noData(id: GradeCriterionId, reason: string): GradeCriterionResult {
   return criterion(id, { points: def.points, state: "no-data" }, `${reason} Not counted against the scout.`);
 }
 
-const sameEvent = (a: string, b: string) => normalizeEventKey(a) === normalizeEventKey(b);
-
 /** The grades of the given scouts for one event, highest first (not graded last). */
 export function estimateGrades(input: GradeInput): ScoutGrade[] {
-  const { eventCode, scouts, entries, sessions, checks } = input;
+  const { eventCode, scouts, entries, sessions, checks, exemplar } = input;
+  const leftOut = input.leftOut ?? new Set<string>();
+  const isLeftOut = (e: ScoutEntry) => sameEvent(e.eventCode, eventCode) && leftOut.has(gradeMatchKey(e));
+  const kept = entries.filter((e) => !isLeftOut(e));
+  const leftOutIds = new Set(entries.filter(isLeftOut).map((e) => e.id));
+
+  // Did the job counts every form at the event, left-out matches included.
   const forms = withoutLaterDuplicates(entries).filter((e) => isRealEvent(e) && !e.excluded && sameEvent(e.eventCode, eventCode));
   const formsByUid = new Map<string, ScoutEntry[]>();
   for (const e of forms) formsByUid.set(e.uid, [...(formsByUid.get(e.uid) ?? []), e]);
   const teamMedian = formsByUid.size > 0 ? median([...formsByUid.values()].map((l) => l.length)) : 0;
 
-  const scoredAll = scopedRealEventEntries([...entries], null);
-  const eventChecks = [...(checks?.values() ?? [])].filter((c) => c.sessionId === null && sameEvent(c.group.eventKey, eventCode));
+  // The Real Event figures of the kept matches, the same way the table works them out: the Adjusted figure, else the estimate.
+  const eventScored = scopedRealEventEntries(kept, null).filter((e) => sameEvent(e.eventCode, eventCode));
+  const observations = buildRealEventObservations(eventScored, null);
+  const estimates = computeRealEventEstimates(observations, "plain", computeTeamAveragePrior(observations), new Map());
+  const adjusted = computeAdjustedAccuracy(allianceObservations(eventScored)).byScout;
+
+  const scoredAll = scopedRealEventEntries(kept, null);
+  const eventChecks = [...(checks?.values() ?? [])].filter((c) => c.sessionId === null && sameEvent(c.group.eventKey, eventCode) && !c.entryIds.some((id) => leftOutIds.has(id)));
 
   const grades = scouts.map((scout): ScoutGrade => {
     const own = formsByUid.get(scout.uid) ?? [];
-    const notGraded = (): ScoutGrade => ({ uid: scout.uid, name: scout.name, grade: null, points: null, criteria: [] });
-    if (own.length === 0) return notGraded();
+    if (own.length === 0) return { uid: scout.uid, name: scout.name, grade: null, criteria: [] };
 
     const criteria: GradeCriterionResult[] = [];
 
@@ -142,8 +191,8 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
     );
 
     // 75%+ entries
-    const ownScored = scoredAll.filter((e) => e.uid === scout.uid && sameEvent(e.eventCode, eventCode));
-    if (ownScored.length === 0) criteria.push(noData("high-accuracy", "No scored entries at this event yet."));
+    const ownScored = eventScored.filter((e) => e.uid === scout.uid);
+    if (ownScored.length === 0) criteria.push(noData("high-accuracy", "No scored entries at this event."));
     else {
       const high = ownScored.filter((e) => (e.accuracy?.value ?? 0) >= GRADE_PASS.highAccuracy).length;
       const share = high / ownScored.length;
@@ -153,14 +202,26 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
     }
 
     // Real Event accuracy
-    if (scout.estimate === null) criteria.push(noData("real-event", "No Real Event estimate for this event."));
-    else criteria.push(criterion("real-event", scored(15, scout.estimate / GRADE_PASS.realEventPercent), `Real Event estimate ${whole(scout.estimate)}% (full points from 60%).`));
+    const adj = adjusted.get(scout.uid);
+    const est = estimates.get(scout.uid);
+    const figure = adj !== undefined ? { value: adj * 100, name: "Adjusted Real Event accuracy" } : est !== undefined && est !== null ? { value: est * 100, name: "Real Event accuracy" } : null;
+    if (figure === null) criteria.push(noData("real-event", "No Real Event accuracy at this event."));
+    else criteria.push(criterion("real-event", scored(15, figure.value / GRADE_PASS.realEventPercent), `${figure.name} ${whole(figure.value)}% (full points from 60%).`));
 
     // Accuracy Verification
     const mine = eventChecks.filter((c) => c.scoutIds.includes(scout.uid));
     const passed = mine.filter((c) => c.verdict.status === "passed").length;
     const failed = mine.filter((c) => c.verdict.status === "failed").length;
-    if (passed + failed === 0) criteria.push(noData("verification", "No re-scout check at this event includes this scout."));
+    const unconfirmed = mine.filter((c) => c.verdict.status === "unconfirmed").length;
+    if (passed + failed === 0)
+      criteria.push(
+        noData(
+          "verification",
+          unconfirmed > 0
+            ? `${unconfirmed} re-scout check${unconfirmed === 1 ? " is" : "s are"} not confirmed (the re-scout was less accurate than the live scouting, or a robot has no score), so it neither passes nor fails.`
+            : "No re-scout check at this event includes this scout."
+        )
+      );
     else
       criteria.push(
         criterion("verification", scored(15, failed === 0 ? 1 : passed / failed), `${passed} re-scout check${passed === 1 ? "" : "s"} passed and ${failed} failed (full points when no more fail than pass).`)
@@ -195,18 +256,21 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
       );
     }
 
-    // Close to the exemplar: the scout's robots against the re-scouts (Accuracy Compare)
-    const similarities = eventChecks.flatMap((c) => c.verdict.robots.filter((r) => r.scoutId === scout.uid && r.similarity !== null).map((r) => r.similarity as number));
+    // Close to the exemplar: the scout's robots against the re-scouts, as Accuracy Compare compares them
+    const similarities = exemplar?.get(scout.uid) ?? [];
     if (similarities.length === 0) criteria.push(noData("exemplar", "No re-scouted robot of this scout at this event."));
     else {
       const sim = mean(similarities);
       criteria.push(
-        criterion("exemplar", scored(15, sim / GRADE_PASS.exemplarPercent), `${similarities.length} re-scouted robot${similarities.length === 1 ? "" : "s"}, on average ${whole(sim)}% similar to the re-scout (full points from 75%).`)
+        criterion(
+          "exemplar",
+          scored(15, sim / GRADE_PASS.exemplarPercent),
+          `${similarities.length} re-scouted robot${similarities.length === 1 ? "" : "s"}, ${round1(100 - sim)}% different from the re-scout in Accuracy Compare (full points up to 25%).`
+        )
       );
     }
 
-    const points = round1(criteria.reduce((sum, c) => sum + c.points, 0));
-    return { uid: scout.uid, name: scout.name, grade: Math.min(100, whole(points + GRADE_PASS.allowance)), points, criteria };
+    return { uid: scout.uid, name: scout.name, grade: whole(criteria.reduce((sum, c) => sum + c.points, 0)), criteria };
   });
 
   return grades.sort((a, b) => (b.grade ?? -1) - (a.grade ?? -1) || a.name.localeCompare(b.name));

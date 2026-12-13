@@ -29,7 +29,8 @@ import { GameSelect } from "@/components/scout-stats/game-select";
 import { useForms } from "@/lib/forms/forms-context";
 import { orderPrimaryFirst } from "@/lib/active-events";
 import { GradeTable } from "@/components/scout-stats/grade-table";
-import { canSeeGrades, estimateGrades } from "@/lib/scout-stats/grade-estimate";
+import { canSeeGrades, estimateGrades, exemplarSimilarities, gradeMatchOptions } from "@/lib/scout-stats/grade-estimate";
+import { useProgramData } from "@/lib/program/data";
 import { cn } from "@/lib/utils";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory } from "@/lib/scout-stats/types";
 
@@ -119,18 +120,33 @@ export default function ScoutAccuracyPage() {
   const [gradeOn, setGradeOn] = useState(false);
   const showGrades = gradesAllowed && gradeOn && category === "real-event";
   const gradeEvent = realEventScope.eventCode;
+  // Matches left out of the grade (for example a chaotic start), per event; picking another event starts with none left out.
+  const [leftOutPick, setLeftOutPick] = useState<{ event: string; keys: Set<string> }>({ event: "", keys: new Set() });
+  const leftOut = useMemo(() => (leftOutPick.event === gradeEvent ? leftOutPick.keys : new Set<string>()), [leftOutPick, gradeEvent]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const toggleLeftOut = (key: string) => {
+    if (!gradeEvent) return;
+    const next = new Set(leftOut);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setLeftOutPick({ event: gradeEvent, keys: next });
+  };
+  const gamePlugins = useProgramData()?.games.plugins;
+  const matchOptions = useMemo(() => (showGrades && gradeEvent ? gradeMatchOptions(sources.entries, gradeEvent) : []), [showGrades, gradeEvent, sources.entries]);
   const grades = useMemo(
     () =>
       showGrades && gradeEvent && result
         ? estimateGrades({
             eventCode: gradeEvent,
-            scouts: result.rows.map((r) => ({ uid: r.uid, name: r.name, estimate: r.adjustedAccuracy ?? r.accuracy })),
+            scouts: result.rows.map((r) => ({ uid: r.uid, name: r.name })),
             entries: sources.entries,
             sessions: sources.sessions,
             checks,
+            exemplar: exemplarSimilarities({ entries: sources.entries, rescouts: teamRescouts, eventCode: gradeEvent, allianceSize: programConfig.event.allianceSize, plugins: gamePlugins, leftOut }),
+            leftOut,
           })
         : [],
-    [showGrades, gradeEvent, result, sources.entries, sources.sessions, checks]
+    [showGrades, gradeEvent, result, sources.entries, sources.sessions, checks, teamRescouts, programConfig.event.allianceSize, gamePlugins, leftOut]
   );
 
   const selectedDetail = selectedUid ? (result?.detailsByUid.get(selectedUid) ?? null) : null;
@@ -215,12 +231,56 @@ export default function ScoutAccuracyPage() {
               >
                 Grade
               </button>
+              {showGrades && gradeEvent && (
+                <button
+                  type="button"
+                  aria-expanded={pickerOpen}
+                  onClick={() => setPickerOpen((o) => !o)}
+                  data-testid="grade-leave-out"
+                  className="glass-pill inline-flex min-h-11 items-center px-4 text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                >
+                  Leave out matches{leftOut.size > 0 ? ` (${leftOut.size})` : ""}
+                </button>
+              )}
               {showGrades && (
                 <span className="text-xs text-[var(--muted-foreground)]">
-                  An estimate out of 100 for one competition. Full points at each pass mark, never below half, plus a 6-point allowance (capped at 100); * means no data, not counted against.
+                  An estimate out of 100 for one competition. Full points at each pass mark, never below half; * means no data, not counted against.
                 </span>
               )}
             </div>
+          )}
+
+          {showGrades && gradeEvent && pickerOpen && (
+            <GlassPanel className="flex flex-col gap-3 text-sm" data-testid="grade-leave-out-panel">
+              <p className="text-[var(--muted-foreground)]">
+                Matches picked here are left out of the grade&apos;s accuracy, verification, growth and exemplar criteria (they still count as forms for &quot;Did the job&quot;). Nothing is changed or saved.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {matchOptions.map((m) => {
+                  const out = leftOut.has(m.key);
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      aria-pressed={out}
+                      onClick={() => toggleLeftOut(m.key)}
+                      className={cn(
+                        "min-h-11 min-w-11 rounded-full border px-3 text-xs font-medium",
+                        out ? "border-transparent text-[var(--color-primary-foreground)] line-through" : "border-[var(--glass-border)] text-[var(--foreground)]"
+                      )}
+                      style={out ? { background: "var(--theme-gradient)" } : undefined}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {leftOut.size > 0 && (
+                <button type="button" onClick={() => setLeftOutPick({ event: gradeEvent, keys: new Set() })} className="min-h-11 self-start text-xs text-[var(--muted-foreground)] underline">
+                  Put every match back
+                </button>
+              )}
+            </GlassPanel>
           )}
 
           <GlassPanel>
