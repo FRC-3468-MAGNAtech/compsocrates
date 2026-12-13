@@ -5,7 +5,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { getPercentColor } from "@/lib/accuracy/engine";
-import { GRADE_CRITERIA, type ScoutGrade } from "@/lib/scout-stats/grade-estimate";
+import { GRADE_CRITERIA, GRADE_PASS, type ScoutGrade } from "@/lib/scout-stats/grade-estimate";
 import { cn } from "@/lib/utils";
 
 /**
@@ -78,6 +78,10 @@ export function GradeTable({ grades }: { grades: ScoutGrade[] }) {
               {expanded && (
                 <TR className="hover:bg-transparent">
                   <TD colSpan={2 + GRADE_CRITERIA.length}>
+                    <p className="mb-2 text-sm font-medium">
+                      {g.points} points + {GRADE_PASS.allowance} allowance = {g.grade}
+                      {g.points !== null && g.points + GRADE_PASS.allowance > 100 ? " (capped at 100)" : ""}
+                    </p>
                     <ul className="flex flex-col gap-1.5 text-sm" data-testid="grade-reasons">
                       {g.criteria.map((c) => (
                         <li key={c.id}>

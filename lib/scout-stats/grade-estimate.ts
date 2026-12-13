@@ -36,6 +36,11 @@ export const GRADE_PASS = {
   exemplarPercent: 75,
   /** The least share of a criterion's points a graded scout keeps. */
   floor: 0.5,
+  /**
+   * Points added to every graded scout's total, capped at 100 (the owner, 2026-12-13, after the first grades: the scouts at 95 and 94 deserve 100, the one at
+   * 91 does not). 94 and above become 100; 91 becomes 97.
+   */
+  allowance: 6,
 } as const;
 
 export type GradeCriterionResult = {
@@ -52,8 +57,10 @@ export type GradeCriterionResult = {
 export type ScoutGrade = {
   uid: string;
   name: string;
-  /** Whole number out of 100; null when the scout has no forms at the event ("not graded"). */
+  /** Whole number out of 100 (the criteria's points plus the allowance, capped at 100); null when the scout has no forms at the event ("not graded"). */
   grade: number | null;
+  /** The criteria's points before the allowance, one decimal; null when not graded. */
+  points: number | null;
   criteria: GradeCriterionResult[];
 };
 
@@ -123,7 +130,7 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
 
   const grades = scouts.map((scout): ScoutGrade => {
     const own = formsByUid.get(scout.uid) ?? [];
-    const notGraded = (): ScoutGrade => ({ uid: scout.uid, name: scout.name, grade: null, criteria: [] });
+    const notGraded = (): ScoutGrade => ({ uid: scout.uid, name: scout.name, grade: null, points: null, criteria: [] });
     if (own.length === 0) return notGraded();
 
     const criteria: GradeCriterionResult[] = [];
@@ -198,7 +205,8 @@ export function estimateGrades(input: GradeInput): ScoutGrade[] {
       );
     }
 
-    return { uid: scout.uid, name: scout.name, grade: whole(criteria.reduce((sum, c) => sum + c.points, 0)), criteria };
+    const points = round1(criteria.reduce((sum, c) => sum + c.points, 0));
+    return { uid: scout.uid, name: scout.name, grade: Math.min(100, whole(points + GRADE_PASS.allowance)), points, criteria };
   });
 
   return grades.sort((a, b) => (b.grade ?? -1) - (a.grade ?? -1) || a.name.localeCompare(b.name));

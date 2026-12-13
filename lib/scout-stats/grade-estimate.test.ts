@@ -81,7 +81,20 @@ describe("estimateGrades (T-377)", () => {
       expect(c.state).toBe("partial");
       expect(c.points).toBe(c.max / 2);
     }
-    expect(g.grade).toBe(63); // job 25 + half of the other 75
+    expect(g.points).toBe(62.5); // job 25 + half of the other 75
+    expect(g.grade).toBe(69); // plus the 6-point allowance
+  });
+
+  it("adds the allowance and caps the grade at 100", () => {
+    // 3 of 10 at 75%+ (15 of 20), the rest full: 95 points becomes 100
+    const full = Array.from({ length: 10 }, (_, i) => entry({ uid: "a", acc: i < 3 ? 0.8 : 0.5 }));
+    const [g] = estimateGrades(input({ scouts: [{ uid: "a", name: "A", estimate: 60 }], entries: full }));
+    expect(g.points).toBe(95);
+    expect(g.grade).toBe(100);
+    // 92 points becomes 98: the same, with a Real Event estimate of 48% (12 of 15)
+    const [h] = estimateGrades(input({ scouts: [{ uid: "a", name: "A", estimate: 48 }], entries: full }));
+    expect(h.points).toBe(92);
+    expect(h.grade).toBe(98);
   });
 
   it("scales between the floor and the pass mark", () => {

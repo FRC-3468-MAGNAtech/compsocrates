@@ -217,7 +217,7 @@ export default function ScoutAccuracyPage() {
               </button>
               {showGrades && (
                 <span className="text-xs text-[var(--muted-foreground)]">
-                  An estimate out of 100 for one competition. Full points at each pass mark, never below half; * means no data, not counted against.
+                  An estimate out of 100 for one competition. Full points at each pass mark, never below half, plus a 6-point allowance (capped at 100); * means no data, not counted against.
                 </span>
               )}
             </div>
