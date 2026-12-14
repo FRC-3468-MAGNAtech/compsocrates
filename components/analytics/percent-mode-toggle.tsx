@@ -17,7 +17,7 @@ export function PercentModeToggle({ mode, onChange, className }: { mode: Percent
           onClick={() => onChange(m)}
           className={cn(
             "min-h-9 rounded-full px-3 text-xs font-medium transition-colors pointer-coarse:min-h-11",
-            mode === m ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            mode === m ? "bg-[var(--color-primary)] text-[var(--color-primary-foreground)]" : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
           )}
         >
           {percentModeName(m)}
