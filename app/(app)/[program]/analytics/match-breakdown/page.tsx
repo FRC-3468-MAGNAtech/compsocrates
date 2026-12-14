@@ -13,6 +13,8 @@ import { eventCodeIn, resolveEventCodes } from "@/lib/analytics/filters";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import { buildMatchBreakdowns, libraryMatchToOfficial, matchHasTeam, matchKey, type OfficialMatch } from "@/lib/analytics/match-breakdown";
 import { useEventMatches } from "@/lib/analytics/use-event-data";
+import { useMatchesWithHandScores } from "@/lib/analytics/use-hand-scores";
+import { useAuth } from "@/lib/auth";
 import type { MatchType } from "@/lib/events/types";
 
 type TypeFilter = "all" | MatchType;
@@ -54,7 +56,10 @@ export default function MatchBreakdownPage() {
     () => (practice ? [] : eventCodes.map((code) => ({ code, season: data.eventDirectory.get(code)?.season ?? data.season }))),
     [practice, eventCodes, data.eventDirectory, data.season]
   );
-  const { matches: eventMatches, loading: matchesLoading } = useEventMatches(requests);
+  const { matches: apiMatches, loading: matchesLoading } = useEventMatches(requests);
+  // T-369: a match the API has no score for takes the score typed in Admin Panel > Rescore.
+  const { profile } = useAuth();
+  const eventMatches = useMatchesWithHandScores(practice ? null : (profile?.teamId ?? null), practice ? [] : eventCodes, apiMatches);
 
   const officialMatches = useMemo<OfficialMatch[]>(() => {
     if (!practice) return eventMatches;
