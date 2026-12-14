@@ -120,3 +120,27 @@ describe("Best Scout standing (T-046)", () => {
     expect(renderToString(<AchievementsView items={items} noTeam={false} />)).not.toContain("achievements-showcase");
   });
 });
+
+describe("T-380: one page for every program", () => {
+  it("draws the program filter, the notice and each card's program tag", async () => {
+    const { ProgramAchievementsFilter } = await import("./program-parts");
+    const tagged = items.map((i) => ({ ...i, tag: "FRC + FTC" }));
+    const html = renderToString(
+      <AchievementsView
+        items={tagged}
+        noTeam={false}
+        programFilter={<ProgramAchievementsFilter programs={["frc", "ftc"]} value="frc" onChange={() => {}} label={(id) => id.toUpperCase()} />}
+        notice={<p data-testid="notice">Loading</p>}
+      />,
+    );
+    expect(html).toContain('data-testid="achievements-program-filter"');
+    expect(html).toContain(">All<");
+    expect(html).toContain(">FTC<");
+    expect(html).toContain('data-testid="notice"');
+    expect(html).toContain('data-testid="achievement-programs-first-session"');
+    expect(html).toContain("FRC + FTC");
+  });
+  it("one program alone draws no tag", () => {
+    expect(renderToString(<AchievementsView items={items} noTeam={false} />)).not.toContain("achievement-programs-");
+  });
+});

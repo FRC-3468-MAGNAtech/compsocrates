@@ -138,6 +138,8 @@ export type AuthContextValue = {
 };
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
+/** T-380: the root program's value as `AuthProvider` gave it, so a part of another program's page can show the root program's data (`ProgramAuth`). */
+export const RootAuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<FirebaseUser | null>(null);
@@ -371,9 +373,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await onSignedIn(current);
   };
 
-  return (
-    <AuthContext.Provider
-      value={{
+  const value: AuthContextValue = {
         user,
         profile,
         loading: !authLoaded || (!!user && !profileLoaded),
@@ -393,10 +393,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         pendingGoogleLink,
         completeGoogleLink,
         dismissGoogleLinkPrompt,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  };
+  return (
+    <RootAuthContext.Provider value={value}>
+      <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+    </RootAuthContext.Provider>
   );
 }
 

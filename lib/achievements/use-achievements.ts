@@ -19,6 +19,7 @@ import type { AchievementFacts } from "./metrics";
 import { personName } from "@/lib/people/display-name";
 import { SHOWCASE_LIMITS, parseShowcaseSettings, recommendableMembers, showcaseFor, showcaseStandings, type ShowcaseCandidate, type ShowcaseSettings, type ShowcaseStanding, type ShowcaseStandingRow, type ShowcaseWinner } from "./showcase";
 import { buildShowcaseCandidates } from "./showcase-data";
+import type { AchievementBasis } from "./combine";
 import { bestScoutGameName, bestScoutSeason, type BestScoutSeason } from "./showcase-season";
 import { buildStreakCards, type StreakCard } from "./streaks";
 import { buildItems, type AchievementItem } from "./view";
@@ -313,6 +314,9 @@ export type MyAchievements =
       recommend: RecommendTools | null;
       /** The seasons (games) this person was recorded as Best Scout, by game name. */
       titles: string[];
+      /** T-380: the person's work in this program, to add another program's to, and the team's settings. */
+      basis: AchievementBasis;
+      config: AchievementConfig;
     };
 
 /**
@@ -320,17 +324,55 @@ export type MyAchievements =
  * (the page explains what unlocks them). A failed scouting read is an error, never an empty list.
  */
 export function useMyAchievements(uid: string | null, teamId: string | null): MyAchievements {
-  const { event: eventRules } = useProgramConfig();
-  // T-215: a failed re-scout's alliance leaves the scouts' accuracy (Best Scout included), as on Scout Accuracy and My Scouting.
-  const rescouts = useOfferedTeamRescouts(teamId);
-  const sources = useScoutStatsSources(teamId, "include", rescouts);
-  const settings = useAchievementConfig(true);
-  const [nowMs] = useState(() => Date.now());
-  const hasTeam = !!teamId;
+  const { stats, sources, settings, sourceError, hasTeam } = useAchievementStats(uid, teamId, true);
   const { seasonId: bestScoutSeasonId } = useBestScoutSeason();
   const gameName = useBestScoutGameName();
   const recordsState = useShowcaseRecords(hasTeam, bestScoutSeasonId);
   const { records } = recordsState;
+
+  const showcase = useMyShowcaseStanding(uid, teamId, sources, recordsState);
+
+  const recommend = useRecommendTools(uid, teamId, sources.members, sources.loaded, recordsState);
+  const titles = useMemo(() => (uid ? records.winners.filter((w) => w.uid === uid).map((w) => gameName(w.seasonId)) : []), [uid, records.winners, gameName]);
+
+  const facts: AchievementFacts | null = stats?.achievementFacts ?? null;
+  const streaks = useMemo(() => (stats ? buildStreakCards({ practice: { current: stats.streak, longest: stats.longestStreak }, perfectTrial: stats.perfectTrialStreak }) : null), [stats]);
+  const items = useAchievementItems(facts, settings.config);
+  if (sourceError) return { status: "error", message: sourceError };
+  if (!items || !streaks || !stats || settings.status === "loading") return { status: "loading" };
+  return { status: "ready", items, streaks, settingsError: settings.status === "error" ? settings.error : null, noTeam: !hasTeam, showcase, recommend, titles, basis: stats.achievementBasis, config: settings.config };
+}
+
+/** T-380: one program's part of the combined Achievements page (its team's settings and the person's work there), for a program other than the page's own. */
+export type AchievementPartState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; config: AchievementConfig; basis: AchievementBasis; noTeam: boolean; settingsError: string | null };
+
+/**
+ * The same reads as `useMyAchievements` for the program in context, without Best Scout (it ranks inside one team and game, so it stays on its own program).
+ * Nothing is read until `enabled` (the page loads another program only when the person picks it).
+ */
+export function useAchievementPart(uid: string | null, teamId: string | null, enabled: boolean): AchievementPartState {
+  const { stats, settings, sourceError } = useAchievementStats(uid, teamId, enabled);
+  return useMemo<AchievementPartState>(() => {
+    if (!enabled) return { status: "loading" };
+    if (sourceError) return { status: "error", message: sourceError };
+    if (!stats || settings.status === "loading") return { status: "loading" };
+    return { status: "ready", config: settings.config, basis: stats.achievementBasis, noTeam: !teamId, settingsError: settings.status === "error" ? settings.error : null };
+  }, [enabled, sourceError, stats, settings.status, settings.config, settings.error, teamId]);
+}
+
+/** The person's stats and the team's achievement settings for the program in context. `enabled` false reads nothing. */
+function useAchievementStats(uid: string | null, teamIdIn: string | null, enabled: boolean) {
+  const teamId = enabled ? teamIdIn : null;
+  const { event: eventRules } = useProgramConfig();
+  // T-215: a failed re-scout's alliance leaves the scouts' accuracy (Best Scout included), as on Scout Accuracy and My Scouting.
+  const rescouts = useOfferedTeamRescouts(teamId);
+  const sources = useScoutStatsSources(teamId, "include", rescouts);
+  const settings = useAchievementConfig(enabled);
+  const [nowMs] = useState(() => Date.now());
+  const hasTeam = !!teamId;
   // "Events attended" follows Assignments and the attendance lists here exactly as it does on the profile (T-054, T-226), so the two pages never disagree.
   const { slotsByEvent, loaded: slotsLoaded } = useTeamAssignmentSlots(teamId);
   const { docs: teamAssignmentDocs, loaded: teamDocsLoaded } = useTeamAssignmentDocs(teamId);
@@ -355,16 +397,7 @@ export function useMyAchievements(uid: string | null, teamId: string | null): My
     });
   }, [uid, hasTeam, sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, nowMs, eventRules.seasonKind, eventRules.keyShape]);
 
-  const showcase = useMyShowcaseStanding(uid, teamId, sources, recordsState);
-
-  const recommend = useRecommendTools(uid, teamId, sources.members, sources.loaded, recordsState);
-  const titles = useMemo(() => (uid ? records.winners.filter((w) => w.uid === uid).map((w) => gameName(w.seasonId)) : []), [uid, records.winners, gameName]);
-
-  const facts: AchievementFacts | null = stats?.achievementFacts ?? null;
-  const streaks = useMemo(() => (stats ? buildStreakCards({ practice: { current: stats.streak, longest: stats.longestStreak }, perfectTrial: stats.perfectTrialStreak }) : null), [stats]);
-  const items = useAchievementItems(facts, settings.config);
-  const sourceError = hasTeam ? (sources.sourceErrors[0] ?? null) : null;
-  if (sourceError) return { status: "error", message: `${sourceError.title}. Check your connection and reload the page.` };
-  if (!items || !streaks || settings.status === "loading") return { status: "loading" };
-  return { status: "ready", items, streaks, settingsError: settings.status === "error" ? settings.error : null, noTeam: !hasTeam, showcase, recommend, titles };
+  const failure = hasTeam ? (sources.sourceErrors[0] ?? null) : null;
+  const sourceError = failure ? `${failure.title}. Check your connection and reload the page.` : null;
+  return { stats, sources, settings, sourceError, hasTeam };
 }

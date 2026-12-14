@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertTriangle, Award, Flame, Trophy } from "lucide-react";
 import Link from "@/components/program/link";
 import { AchievementCard } from "@/components/achievements/achievement-card";
@@ -36,8 +36,11 @@ export function AchievementsView({
   showcase,
   recommend,
   titles,
+  programFilter,
+  notice,
 }: {
-  items: AchievementItem[];
+  /** T-380: `tag` names the programs an achievement belongs to (their short labels joined) on the page for every program. */
+  items: (AchievementItem & { tag?: string })[];
   noTeam: boolean;
   streaks?: StreakCard[];
   showcase?: ShowcaseStanding | null;
@@ -45,6 +48,10 @@ export function AchievementsView({
   recommend?: RecommendTools | null;
   /** T-046: the games this person was recorded as Best Scout. */
   titles?: string[];
+  /** T-380: the program filter (All / one program), drawn above everything else. */
+  programFilter?: ReactNode;
+  /** T-380: a line under the filter (another program still loading, or what counts on a shared achievement). */
+  notice?: ReactNode;
 }) {
   const [filter, setFilter] = useState<AchievementFilter>("all");
   const shown = filterAndSort(items, filter);
@@ -53,6 +60,8 @@ export function AchievementsView({
 
   return (
     <div className="flex flex-col gap-5" data-testid="achievements-view">
+      {programFilter}
+      {notice}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-[var(--muted-foreground)]" data-testid="achievements-count" aria-live="polite">
           {earned} of {total} earned
@@ -96,7 +105,7 @@ export function AchievementsView({
           <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{g.category}</h2>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {g.items.map((i) => (
-              <AchievementCard key={i.id} def={i.def} progress={i.progress} earned={i.progress.earned} />
+              <AchievementCard key={i.id} def={i.def} progress={i.progress} earned={i.progress.earned} tag={i.tag} />
             ))}
           </ul>
         </section>

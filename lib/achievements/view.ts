@@ -20,7 +20,7 @@ export function buildItems(config: AchievementConfig, facts: AchievementFacts, p
 }
 
 /** The filter, then "Next up": unearned first, the closest to done first (no data last), then the earned ones in their display order. */
-export function filterAndSort(items: AchievementItem[], filter: AchievementFilter): AchievementItem[] {
+export function filterAndSort<T extends AchievementItem>(items: T[], filter: AchievementFilter): T[] {
   const kept = items.filter((i) => (filter === "earned" ? i.progress.earned : filter === "in-progress" ? !i.progress.earned : true));
   const position = new Map(items.map((i, n) => [i.id, n]));
   return [...kept].sort((a, b) => {
@@ -32,7 +32,7 @@ export function filterAndSort(items: AchievementItem[], filter: AchievementFilte
 
 export const CATEGORY_ORDER: readonly MetricCategory[] = ["Practice", "Accuracy", "Practice Scouting", "Events and scouting"];
 
-export function groupByCategory(items: AchievementItem[]): { category: MetricCategory; items: AchievementItem[] }[] {
+export function groupByCategory<T extends AchievementItem>(items: T[]): { category: MetricCategory; items: T[] }[] {
   return CATEGORY_ORDER.map((category) => ({ category, items: items.filter((i) => i.category === category) })).filter((g) => g.items.length > 0);
 }
 

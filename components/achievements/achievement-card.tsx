@@ -17,7 +17,7 @@ export function progressText(def: AchievementDefinition, progress: AchievementPr
  * One achievement: icon, name, description, earned state and (only for the person it belongs to) a progress bar. `progress` null draws the card
  * the way other people see it: earned, no numbers.
  */
-export function AchievementCard({ def, progress, earned }: { def: AchievementDefinition; progress: AchievementProgress | null; earned: boolean }) {
+export function AchievementCard({ def, progress, earned, tag }: { def: AchievementDefinition; progress: AchievementProgress | null; earned: boolean; /** T-380: the programs it belongs to, by their short labels. */ tag?: string }) {
   const metric = METRICS[def.metric];
   return (
     <li data-testid={`achievement-${def.id}`} data-earned={earned} className={cn("glass-card flex flex-col gap-3 p-4", !earned && "border border-dashed border-[var(--glass-border)]")}>
@@ -34,6 +34,11 @@ export function AchievementCard({ def, progress, earned }: { def: AchievementDef
             {earned && (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
                 <Check className="h-3.5 w-3.5" aria-hidden /> Earned
+              </span>
+            )}
+            {tag && (
+              <span className="rounded-full border border-[var(--glass-border)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted-foreground)]" data-testid={`achievement-programs-${def.id}`}>
+                {tag}
               </span>
             )}
           </div>
