@@ -126,9 +126,9 @@ export const SHARED_ENTRIES: readonly RegistryEntry[] = [
   { id: "users", collection: "users", action: "delete", fields: ["email", "name", "preferredName", "displayName", "photoURL", "avatar", "avatarUrl", "avatarBlobPath", "avatarSource", "fcmTokens", "bio", "profileVisibility"], finders: [{ kind: "docId" }], note: "the account document: profile, email, push tokens and avatar fields" },
   { id: "profiles", collection: "profiles", action: "delete", fields: ["displayName", "bio", "pronouns", "avatar"], finders: [{ kind: "docId" }], note: "public/private profile" },
   {
-    id: "memberships", collection: "memberships", action: "rewrite", fields: ["uid", "name", "verifiedBy"],
+    id: "memberships", collection: "memberships", action: "rewrite", fields: ["uid", "name", "preferredName", "verifiedBy"],
     finders: [{ kind: "equals", field: "uid" }, { kind: "equals", field: "verifiedBy" }],
-    rewrite: { pairs: [{ uid: "uid", name: "name" }, { uid: "verifiedBy" }] }, customStep: "memberships",
+    rewrite: { pairs: [{ uid: "uid", name: "name" }, { uid: "verifiedBy" }], deleteFields: ["preferredName"], deleteWhen: "uid" }, customStep: "memberships",
     note: "ended as `deleted`, kept with role and dates; the document is COPIED to {teamId}_{opaque} because the id holds the uid. `teamNumber` and `teamName` (build 5) are the TEAM's identity snapshot, not personal data: kept as they are",
   },
   { id: "notifications", collection: "notifications", action: "delete", fields: ["uid"], finders: [{ kind: "equals", field: "uid" }], note: "score-ready notifications addressed to the person" },

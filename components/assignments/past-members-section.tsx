@@ -148,7 +148,7 @@ function PastList({ teamId, rows }: { teamId: string; rows: MembershipDoc[] }) {
         return (
           <li key={m.uid} className="glass-card flex flex-col gap-2 p-4" data-testid={`past-member-${m.uid}`}>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">{m.name || "Former member"}</span>
+              <span className="text-sm font-medium">{m.preferredName || m.name || "Former member"}</span>
               <Badge className={role.className}>{role.label}</Badge>
               <Badge variant="glass" className="text-[10px]">
                 {m.endedBy === "admin" ? MEMBERSHIP_TEXT.past.removedByAdmin : MEMBERSHIP_TEXT.past.leftBySelf}

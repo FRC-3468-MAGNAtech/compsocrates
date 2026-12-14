@@ -95,6 +95,16 @@ export async function syncIdentity(db: Firestore, input: IdentitySyncInput): Pro
       batch.update(d.ref, { preferredName: wanted === "" ? FieldValue.delete() : wanted, ...rosterStamp() });
       fields.push(`${d.program}.preferredName`);
     }
+    // T-394: the person's membership snapshots (the memberships switch) carry the preferred name too; the legal `name` on them is unchanged.
+    for (const program of PROGRAM_IDS) {
+      const mems = await db.collection(programPath(program, "memberships")).where("uid", "==", input.uid).limit(50).get();
+      for (const m of mems.docs) {
+        const stored = text(m.data().preferredName).trim();
+        if (stored === wanted && (wanted !== "" || m.data().preferredName === undefined)) continue;
+        batch.update(m.ref, { preferredName: wanted === "" ? FieldValue.delete() : wanted });
+        fields.push(`${program}.memberships.preferredName`);
+      }
+    }
   }
   if (fields.length === 0) return { changed: false, fields };
   await batch.commit();
