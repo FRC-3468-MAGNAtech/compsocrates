@@ -15,6 +15,9 @@ import type { RescoutVerdict } from "@/lib/analytics/rescout-verdict";
 import { getEntriesForSession, type ScoutEntry } from "@/lib/scout-entries";
 import { describeFirestoreError, type FirestoreFailure } from "@/lib/firestore-errors";
 import type { ProgramId } from "@/config/programs/types";
+import { Stat as Tile } from "@/components/practice/comparison-row";
+import { PercentModeToggle } from "@/components/analytics/percent-mode-toggle";
+import { percentIn, percentModeName, usePercentMode } from "@/lib/analytics/percent-mode";
 
 const percent = (n: number | null): string => (n === null ? "-" : `${n}%`);
 
@@ -24,20 +27,12 @@ const VERDICT_BADGE: Partial<Record<RescoutVerdict["status"], { label: string; v
   unconfirmed: { label: "Not confirmed", variant: "outline" },
 };
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-2xl border border-[var(--glass-border)] p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{label}</p>
-      <p className="text-2xl font-semibold tabular-nums">{value}</p>
-      {hint && <p className="text-xs text-[var(--muted-foreground)]">{hint}</p>}
-    </div>
-  );
-}
-
 /**
  * T-254: what a finished re-scout shows at once: its accuracy against the official score and, for a practice session's re-scout, the similarity check against that
  * session (the same verdict as Accuracy Verification), robot by robot, with a link to the field-by-field breakdown. A practice re-scout reads the verified session's
  * entries once (one entry per robot); a real-event re-scout reads nothing here (its live entries would need the whole event), so its check stays on Accuracy Verification.
+ * T-387 (owner, 2026-12-14): laid out like the practice result screen: the headline figure, then a Comparison of each robot's Exemplar score (this re-scout) and
+ * Scout score (the session's), with each robot's similarity or difference (T-388 toggle).
  */
 export function RescoutResult({ target, rows, allianceSize, program }: { target: RescoutTarget; rows: readonly Rescout[]; allianceSize: number; program: ProgramId }) {
   const sessionId = target.originalSessionId;
@@ -65,6 +60,14 @@ export function RescoutResult({ target, rows, allianceSize, program }: { target:
   const badge = verdict ? VERDICT_BADGE[verdict.status] : undefined;
   const loading = !!sessionId && originals === null && !failure;
   const showRobots = verdict !== null && verdict.robots.length > 0;
+  const [mode, setMode] = usePercentMode();
+  // A robot's similarity is a whole percent; the toggle shows it or 100 less it.
+  const shown = (similarity: number | null): string => (similarity === null ? "-" : `${percentIn(mode, 100 - similarity)}%`);
+  const total = (pick: (r: { score: number | null; rescoutScore: number | null }) => number | null): number | null => {
+    const values = (verdict?.robots ?? []).map(pick).filter((v): v is number => v !== null);
+    return values.length ? values.reduce((a, b) => a + b, 0) : null;
+  };
+  const headline = sessionId ? (loading ? "…" : shown(verdict?.similarity ?? null)) : percent(result.rescoutAccuracy);
 
   return (
     <GlassPanel className="flex flex-col gap-4" data-testid="rescout-done">
@@ -77,11 +80,18 @@ export function RescoutResult({ target, rows, allianceSize, program }: { target:
         Your re-scout of the {target.alliance === "blue" ? "blue" : "red"} alliance is saved. It was graded against the official alliance score and counts as a practice session in your practice accuracy.
       </p>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Re-scout accuracy" value={percent(result.rescoutAccuracy)} hint="Against the official alliance score" />
-        <Stat label={sessionId ? "Session accuracy" : "Live accuracy"} value={percent(target.originalAccuracy)} hint={sessionId ? "The practice session you verified" : "The live scouting you verified"} />
-        {sessionId && <Stat label="Similarity" value={loading ? "…" : percent(verdict?.similarity ?? null)} hint={verdict?.required != null ? `Needed ${verdict.required}%` : "Robot scores against the session's"} />}
-      </div>
+      <GlassPanel strong className="flex flex-col items-center gap-2 py-8 text-center" data-testid="rescout-headline">
+        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{sessionId ? percentModeName(mode) : "Re-scout accuracy"}</span>
+        <span className="text-6xl font-bold tabular-nums">{headline}</span>
+        <span className="text-xs text-[var(--muted-foreground)]">
+          {sessionId
+            ? verdict?.required != null
+              ? `Robot scores against the session's · ${percentIn(mode, 100 - verdict.required)}% ${mode === "similarity" ? "needed" : "allowed"}`
+              : "Robot scores against the session's"
+            : "Against the official alliance score"}
+        </span>
+        {sessionId && <PercentModeToggle mode={mode} onChange={setMode} className="mt-2" />}
+      </GlassPanel>
 
       {failure && <LoadError failure={failure} />}
       {loading && (
@@ -91,32 +101,44 @@ export function RescoutResult({ target, rows, allianceSize, program }: { target:
       )}
 
       {showRobots && (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[26rem] text-sm">
-            <caption className="sr-only">Robot by robot similarity</caption>
-            <thead>
-              <tr className="text-left text-xs uppercase tracking-wide text-[var(--muted-foreground)]">
-                <th scope="col" className="px-3 py-2 font-medium">Robot</th>
-                <th scope="col" className="px-3 py-2 font-medium">Original scout</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Their score</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Your score</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Similarity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {verdict.robots.map((r) => (
-                <tr key={r.teamNumber} className="border-t border-[var(--glass-border)]">
-                  <th scope="row" className="px-3 py-2 text-left font-normal tabular-nums">Team {r.teamNumber}</th>
-                  <td className="px-3 py-2">{r.scoutName || "Unknown"}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{r.score ?? "-"}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{r.rescoutScore ?? "-"}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{percent(r.similarity)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <section className="flex flex-col gap-3" aria-labelledby="rescout-comparison">
+          <h2 id="rescout-comparison" className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Comparison</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="rescout-robots">
+            {verdict.robots.map((r) => (
+              <div key={r.teamNumber} className="glass-card flex flex-col gap-2 p-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-semibold tabular-nums">Team {r.teamNumber}</span>
+                  <span className="text-sm tabular-nums" data-testid="rescout-robot-percent">
+                    {shown(r.similarity)} <span className="text-[var(--muted-foreground)]">{mode === "similarity" ? "similar" : "different"}</span>
+                  </span>
+                </div>
+                <dl className="grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <dt className="text-[11px] text-[var(--muted-foreground)]">Exemplar score</dt>
+                    <dd className="text-lg font-semibold tabular-nums">{r.rescoutScore ?? "-"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-[var(--muted-foreground)]">Scout score</dt>
+                    <dd className="text-lg font-semibold tabular-nums">{r.score ?? "-"}</dd>
+                  </div>
+                </dl>
+                <span className="text-xs text-[var(--muted-foreground)]">Scouted by {r.scoutName || "Unknown"}</span>
+              </div>
+            ))}
+          </div>
+          <div className="my-1 h-px bg-[var(--glass-border)]" />
+          <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+            <Tile label="Exemplar score" value={total((r) => r.rescoutScore) ?? "-"} emphasize />
+            <Tile label="Scout score" value={total((r) => r.score) ?? "-"} />
+            <Tile label={percentModeName(mode)} value={shown(verdict.similarity)} />
+          </div>
+        </section>
       )}
+
+      <div className="grid grid-cols-2 gap-3 text-sm">
+        <Tile label="Re-scout accuracy" value={percent(result.rescoutAccuracy)} />
+        <Tile label={sessionId ? "Session accuracy" : "Live accuracy"} value={percent(target.originalAccuracy)} />
+      </div>
 
       {verdict && !loading && <VerdictNote verdict={verdict} practice={!!sessionId} />}
       {!sessionId && <p className="text-sm text-[var(--muted-foreground)]">The similarity check against the live scouting is on Accuracy Verification.</p>}
