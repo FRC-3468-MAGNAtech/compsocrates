@@ -118,3 +118,19 @@ describe("events attended: FTC (season-code keys, start-year season)", () => {
     expect(run({ assignedEventCodes: ["2025-USCALAB", "2025-uscalab"], eventScope: FTC_2025 }).events).toEqual([{ eventCode: "2025-USCALAB", entries: 0 }]);
   });
 });
+
+describe("T-405: an attendance-list event counts where the team scouted for real or published assignments", () => {
+  const attendance: EventAttendance[] = ["2026arli", "2026lake", "2026okok"].map((eventCode) => ({ id: `t_${eventCode}`, teamId: "t", eventCode, uids: ["me"], updatedAt: null }));
+
+  it("counts an event with a teammate's real entry, with no published schedule (Arkansas 2026)", () => {
+    const entries = [entry("q1", "2026arli", { uid: "someone-else" })];
+    const s = run({ attendance, entries, teamAssignedEventCodes: ["2026lake"], eventScope: FRC_2026 });
+    expect(s.events.map((e) => e.eventCode).sort()).toEqual(["2026arli", "2026lake"]);
+  });
+
+  it("leaves out an event imported for practice scouting (only practice entries, no schedule)", () => {
+    const entries = [entry("p1", "2026okok", { source: "practice" })];
+    const s = run({ attendance, entries, teamAssignedEventCodes: [], eventScope: FRC_2026 });
+    expect(s.events).toEqual([]);
+  });
+});
