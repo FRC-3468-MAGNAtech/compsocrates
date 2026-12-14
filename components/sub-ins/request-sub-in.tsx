@@ -8,10 +8,11 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Label } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MatchType } from "@/lib/events/types";
-import { useProgram } from "@/lib/program/context";
+import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { notifySubIns, requestSubIn } from "@/lib/sub-ins/store";
 import { activeRequestFor, parseRange, slotsInRange, subInMatchKey, subInMatchLabel, type SubInActor, type SubInRequest, type SubInTarget } from "@/lib/sub-ins/model";
 import type { ScheduleSlot } from "@/lib/scheduler/types";
+import { keepPlayedTypes } from "@/lib/events/match-types";
 
 const TYPES: { value: MatchType; label: string }[] = [
   { value: "Practice", label: "Practice" },
@@ -44,6 +45,8 @@ export function RequestSubIn({
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"choice" | "one" | "range">("choice");
   const [type, setType] = useState<MatchType>(defaultType);
+  // T-320: no Practice level for a program that plays no practice matches at events.
+  const types = keepPlayedTypes(TYPES, useProgramConfig().event, (t) => t.value);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [busy, setBusy] = useState(false);
@@ -197,7 +200,7 @@ export function RequestSubIn({
                       <SelectValue>{TYPES.find((t) => t.value === type)?.label}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {TYPES.map((t) => (
+                      {types.map((t) => (
                         <SelectItem key={t.value} value={t.value}>
                           {t.label}
                         </SelectItem>

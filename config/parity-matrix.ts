@@ -30,6 +30,7 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
 
   // ---- event rules and data source ----
   d("event.allianceSize", "FTC alliances have 2 robots, FRC alliances have 3."),
+  d("event.practiceMatches", "T-320: FTC teams play no practice matches at competitions, so FTC shows no Practice match level; FRC events have a practice schedule (scores entered by hand)."),
   d("event.seasonKind", "FRC names a season for the calendar year of its game; FTC names it for the year the season starts in."),
   d("event.unspecifiedGameId", "Old CS (FRC) records with no game field count as one game; FTC has no such legacy data."),
   d("event.keyShape", "FRC event keys come from The Blue Alliance (2026lake); FTC event codes are the season, a hyphen and the code (2025-USCALAB)."),

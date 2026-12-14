@@ -28,6 +28,8 @@ export type ProgramBrand = {
 
 export type ProgramEventRules = {
   allianceSize: number;
+  /** T-320: does the program play practice matches at events? False hides the Practice match level everywhere (match picker, Assignments, Match List, Scout Status, Match Breakdown, Rescore, sub-ins, the event page). */
+  practiceMatches: boolean;
   /** "calendar": the season is the game's calendar year; "start-year": named for the year the season starts in. */
   seasonKind: "calendar" | "start-year";
   /** The season id a stored record with no `game` field counts as (old CS data). Absent: the program's default game. */

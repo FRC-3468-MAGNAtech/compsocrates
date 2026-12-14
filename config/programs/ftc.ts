@@ -30,6 +30,8 @@ export const FTC_PROGRAM: ProgramConfig = {
   },
   event: {
     allianceSize: 2,
+    // T-320: FTC teams play no practice matches at competitions (a deliberate difference).
+    practiceMatches: false,
     seasonKind: "start-year",
     hasEpa: true,
     // T-234: the 2025-26 season ended with the shared FIRST Championship on 2026-05-02 (owner's default, 2026-12-08), so Best Scout counts BIOBUZZ from then.

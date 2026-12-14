@@ -12,6 +12,8 @@ import type { TeamMember } from "@/lib/team-members";
 import { manualMatchProblem, manualRowsFor, withRowEdits, type ManualMatchInput, type ManualRow, type ManualRowEdits } from "@/lib/scheduler/manual";
 import type { MatchInput, ScheduleSlot, SlotId } from "@/lib/scheduler/types";
 import { cn } from "@/lib/utils";
+import { keepPlayedTypes } from "@/lib/events/match-types";
+import { useProgramConfig } from "@/lib/program/context";
 
 const MATCH_TYPES: { value: MatchType; label: string }[] = [
   { value: "Practice", label: "Practice" },
@@ -59,6 +61,8 @@ export function AddAssignmentDialog({
   onSave: (input: ManualMatchInput) => Promise<void>;
 }) {
   const [matchType, setMatchType] = useState<MatchType>("Qualification");
+  // T-320: no Practice level for a program that plays no practice matches at events.
+  const matchTypes = keepPlayedTypes(MATCH_TYPES, useProgramConfig().event, (t) => t.value);
   const [matchText, setMatchText] = useState("");
   // T-346: what was typed, kept across a change of the match type or number (cleared after a save, or when the dialog closes)
   const [edits, setEdits] = useState<ManualRowEdits>({});
@@ -133,7 +137,7 @@ export function AddAssignmentDialog({
                 <SelectValue>{MATCH_TYPES.find((t) => t.value === matchType)?.label}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {MATCH_TYPES.map((t) => (
+                {matchTypes.map((t) => (
                   <SelectItem key={t.value} value={t.value}>
                     {t.label}
                   </SelectItem>

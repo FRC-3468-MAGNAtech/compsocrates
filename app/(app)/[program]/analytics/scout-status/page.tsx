@@ -1,5 +1,6 @@
 "use client";
 
+import { keepPlayedTypes } from "@/lib/events/match-types";
 import { useMemo, useState } from "react";
 import { ChevronDown, Lock } from "lucide-react";
 import { CoverageList } from "@/components/scout-status/coverage-list";
@@ -13,7 +14,7 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import { Shimmer } from "@/components/ui/shimmer";
 import { useAuth } from "@/lib/auth";
 import { useAnalyticsData } from "@/lib/analytics/data-context";
-import { useProgram } from "@/lib/program/context";
+import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { usePermissions } from "@/lib/permissions";
 import { CATEGORY_IDS, STATUS_CATEGORIES, type StatusCategory } from "@/lib/scout-status/categories";
 import { DEFAULT_FORM_TYPE, scoutStatusFormType, scoutStatusFormTypes, type ScoutStatusFormTypeId } from "@/lib/scout-status/form-types";
@@ -51,7 +52,9 @@ export default function ScoutStatusPage() {
   const formType = scoutStatusFormType(formTypeId);
   const matchBased = formType.unit === "robot-match" || formType.unit === "match-alliance";
 
-  const [enabledList, setEnabledList] = useState<StatusCategory[]>(CATEGORY_IDS);
+  // T-320: no Practice category for a program that plays no practice matches at events.
+  const playedCategories = keepPlayedTypes(STATUS_CATEGORIES, useProgramConfig().event, (c) => (c.id === "practice" ? "Practice" : c.id));
+  const [enabledList, setEnabledList] = useState<StatusCategory[]>(() => playedCategories.map((c) => c.id));
   const enabled = useMemo(() => new Set(enabledList), [enabledList]);
   // T-372: count only the matches each scout was assigned (or took as a sub-in).
   const [onlyAssigned, setOnlyAssigned] = useState(false);
@@ -110,7 +113,7 @@ export default function ScoutStatusPage() {
         {/* 3. Match category filter */}
         {matchBased && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Match categories">
-          {STATUS_CATEGORIES.map((c) => {
+          {playedCategories.map((c) => {
             const on = enabled.has(c.id);
             return (
               <button key={c.id} type="button" aria-pressed={on} disabled={on && enabledList.length === 1} onClick={() => toggleCategory(c.id)} className={cn("rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed", on ? "border-transparent bg-white/15 text-[var(--foreground)]" : "border-[var(--glass-border)] text-[var(--muted-foreground)] hover:bg-white/6")}>
