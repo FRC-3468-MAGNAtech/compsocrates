@@ -5,13 +5,13 @@ import { isRecapDay, RECAP_LIMITS, type RecapAward, type RecapConfig, type Recap
 
 export type AwardDraft = { id: string; title: string; /** "" = no event: a banquet award. */ eventKey: string; /** "" = none. */ judgeAwardId: string; people: string[] };
 /** One game's row: its end day ("" = keep the Championship date) and the games whose practice counts as prescouting for it. */
-export type SeasonDraft = { end: string; prescout: string[] };
+export type SeasonDraft = { end: string; prescout: string[]; /** T-253: "" (or absent) opens the recap with the season end. */ opens?: string };
 export type RecapDraft = { awards: AwardDraft[]; seasons: Record<string, SeasonDraft> };
 export type RecapPayload = { awards: RecapAward[]; recapDates: Record<string, string>; seasons: Record<string, RecapSeason> };
 
 export const draftFromConfig = (config: RecapConfig): RecapDraft => ({
   awards: config.awards.map((a) => ({ id: a.id, title: a.title, eventKey: a.eventKey ?? "", judgeAwardId: a.judgeAwardId ?? "", people: [...a.people] })),
-  seasons: Object.fromEntries(Object.entries(config.seasons).map(([gameId, v]) => [gameId, { end: v.end ?? "", prescout: [...v.prescout] }])),
+  seasons: Object.fromEntries(Object.entries(config.seasons).map(([gameId, v]) => [gameId, { end: v.end ?? "", prescout: [...v.prescout], opens: v.opens ?? "" }])),
 });
 
 /** A fresh award id (letters, digits, `_` and `-`, at most the route's limit). */
@@ -31,6 +31,7 @@ export function draftProblems(draft: RecapDraft): string[] {
   if (draft.awards.length > RECAP_LIMITS.awardsMax) out.push(`A team can have at most ${RECAP_LIMITS.awardsMax} awards.`);
   if (draft.awards.some((a) => a.people.length > RECAP_LIMITS.peopleMax)) out.push(`An award can name at most ${RECAP_LIMITS.peopleMax} people.`);
   if (Object.values(draft.seasons).some((v) => v.end !== "" && !isRecapDay(v.end))) out.push("A season end must be a real day.");
+  if (Object.values(draft.seasons).some((v) => (v.opens ?? "") !== "" && !isRecapDay(v.opens))) out.push("A recap opening must be a real day.");
   if (Object.values(draft.seasons).some((v) => v.prescout.length > RECAP_LIMITS.prescoutMax)) out.push(`A season can count at most ${RECAP_LIMITS.prescoutMax} prescouting games.`);
   return out;
 }
@@ -47,7 +48,8 @@ export function draftToPayload(draft: RecapDraft): RecapPayload {
   const seasons: Record<string, RecapSeason> = {};
   for (const [gameId, v] of Object.entries(draft.seasons)) {
     const prescout = [...new Set(v.prescout)].filter((g) => g !== gameId);
-    if (v.end !== "" || prescout.length > 0) seasons[gameId] = { end: v.end === "" ? null : v.end, prescout };
+    const opens = v.opens ?? "";
+    if (v.end !== "" || opens !== "" || prescout.length > 0) seasons[gameId] = { end: v.end === "" ? null : v.end, prescout, ...(opens !== "" ? { opens } : {}) };
   }
   return { awards, recapDates: {}, seasons };
 }

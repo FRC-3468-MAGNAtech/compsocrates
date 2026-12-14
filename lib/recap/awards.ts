@@ -34,7 +34,8 @@ export type RecapConfig = {
   updatedBy: string | null;
 };
 
-export type RecapSeason = { end: string | null; prescout: string[] };
+/** `opens` (T-253): the day the recap opens when it is not the season end (after a banquet, say); null opens it with the season end. `end` only bounds prescouting then. */
+export type RecapSeason = { end: string | null; prescout: string[]; opens?: string | null };
 
 export const RECAP_LIMITS = { seasonsMax: 40, prescoutMax: 20, awardsMax: 100, titleMax: 80, idMax: 40, peopleMax: 30, personIdMax: 128, datesMax: 40, eventKeyMax: 60, judgeAwardIdMax: 100 } as const;
 export const EMPTY_RECAP_CONFIG: RecapConfig = { version: 0, awards: [], recapDates: {}, seasons: {}, updatedAt: null, updatedBy: null };
@@ -90,8 +91,9 @@ export function parseRecapConfig(raw: unknown, canon: (key: string) => string = 
     for (const [gameId, v] of Object.entries(raw.seasons)) {
       if (!GAME_ID.test(gameId) || !isRecord(v) || Object.keys(seasons).length >= RECAP_LIMITS.seasonsMax) continue;
       const end = isRecapDay(v.end) ? v.end : null;
+      const opens = isRecapDay(v.opens) ? v.opens : null;
       const prescout = [...new Set((Array.isArray(v.prescout) ? v.prescout : []).filter((g): g is string => typeof g === "string" && GAME_ID.test(g) && g !== gameId))].slice(0, RECAP_LIMITS.prescoutMax);
-      if (end || prescout.length > 0) seasons[gameId] = { end, prescout };
+      if (end || opens || prescout.length > 0) seasons[gameId] = { end, prescout, ...(opens ? { opens } : {}) };
     }
   }
   return {
@@ -179,6 +181,11 @@ export function validateRecapInput(
         if (!isRecapDay(v.end)) return fail("invalid_date", "Pick a real day for each season end.");
         end = v.end;
       }
+      let opens: string | null = null;
+      if (v.opens !== undefined && v.opens !== null && v.opens !== "") {
+        if (!isRecapDay(v.opens)) return fail("invalid_date", "Pick a real day for each recap opening.");
+        opens = v.opens;
+      }
       const raw = v.prescout === undefined || v.prescout === null ? [] : v.prescout;
       if (!Array.isArray(raw)) return fail("invalid_prescout", "The prescouting games are not valid.");
       const prescout: string[] = [];
@@ -187,7 +194,7 @@ export function validateRecapInput(
         if (!prescout.includes(g)) prescout.push(g);
       }
       if (prescout.length > RECAP_LIMITS.prescoutMax) return fail("too_many_prescout", `At most ${RECAP_LIMITS.prescoutMax} prescouting games per season.`);
-      if (end || prescout.length > 0) seasons[gameId] = { end, prescout };
+      if (end || opens || prescout.length > 0) seasons[gameId] = { end, prescout, ...(opens ? { opens } : {}) };
     }
   }
   return { ok: true, awards, recapDates, seasons };
