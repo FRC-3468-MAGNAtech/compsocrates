@@ -33,13 +33,12 @@ describe("isDeletedAccountId", () => {
   });
 });
 
-describe("T-324 shownName", () => {
-  it("shows the preferred name when set, else the legal name", () => {
-    expect(shownName({ name: "Alexandra Kim", preferredName: "Alex" })).toBe("Alex");
-    expect(shownName({ name: "Alexandra Kim", preferredName: "  " })).toBe("Alexandra Kim");
+describe("shownName (T-324 preferred name removed for now, owner 2026-12-14)", () => {
+  it("shows the legal name, even when a preferred name is stored", () => {
+    expect(shownName({ name: "Alexandra Kim", preferredName: "Alex" })).toBe("Alexandra Kim");
     expect(shownName({ name: "Alexandra Kim" })).toBe("Alexandra Kim");
   });
   it("personName uses it", () => {
-    expect(personName("u1", [{ uid: "u1", name: "Alexandra Kim", preferredName: "Alex" }])).toBe("Alex");
+    expect(personName("u1", [{ uid: "u1", name: "Alexandra Kim", preferredName: "Alex" }])).toBe("Alexandra Kim");
   });
 });

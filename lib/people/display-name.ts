@@ -8,12 +8,11 @@ export const FORMER_MEMBER_NAME = "Former member";
  * roster cannot resolve shows `fallback`. It NEVER returns the uid or an opaque id, because both identify a row to anyone who sees them.
  */
 /**
- * T-324: the name shown for a person: their preferred name when they set one, else their (legal) name. The legal `name` stays what is stored and matched (entries'
- * `scoutName`, assignments), so only what is SHOWN changes. Admins see the legal name where it matters (Team Management, exports).
+ * The name shown for a person. T-324 showed a preferred name here; the owner (2026-12-14) removed it for now: the input is gone and every person shows their
+ * (legal) name again. A preferred name already stored stays on the documents, unused, so bringing it back is this one function and the Account Settings input.
  */
 export function shownName(person: { name: string; preferredName?: string | null }): string {
-  const preferred = typeof person.preferredName === "string" ? person.preferredName.trim() : "";
-  return preferred || person.name;
+  return person.name;
 }
 
 export function personName(uid: string | null | undefined, members: readonly { uid: string; name: string; preferredName?: string | null }[], fallback: string = FORMER_MEMBER_NAME): string {
