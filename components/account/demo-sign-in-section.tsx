@@ -9,19 +9,22 @@ import { Badge } from "@/components/ui/badge";
 import { authedApi } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth";
 import { useProgram } from "@/lib/program/context";
-import { demoTimeLeft, normalizeDemoCode } from "@/lib/demo/demo-sign-in";
+import { demoTimeLeft, formatDemoCode, normalizeDemoCode } from "@/lib/demo/demo-sign-in";
 
-type Answer = { active?: boolean; demoUntil?: number | null };
+type Prepared = { code: string; expiresAt: number };
+type Answer = { active?: boolean; demoUntil?: number | null; prepared?: Prepared | null };
 
 /**
  * T-393: Account Settings > Demo sign-in (team admins). Type the code shown on the demo computer's `/demo` page to sign it in as the team's Demo account
  * (Test Account role: every page but the Admin Panel, its saves kept out of real numbers) for at most an hour; End now stops it at once.
+ * Or (owner, 2026-12-14) Prepare a code ahead of time: typed once on the demo computer's `/demo` page, it signs in with no phone step (one use, 36 hours at most).
  */
 export function DemoSignInSection() {
   const { profile, demoUntil: ownDemo } = useAuth();
   const program = useProgram();
   const [code, setCode] = useState("");
   const [until, setUntil] = useState<number | null>(null);
+  const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -34,6 +37,7 @@ export function DemoSignInSection() {
       try {
         const res = await authedApi<Answer>("/api/demo/admin", { method: "POST", body: { program, ...body } });
         setUntil(res.active && typeof res.demoUntil === "number" ? res.demoUntil : null);
+        if ("prepared" in res) setPrepared(res.prepared ?? null);
         return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -51,7 +55,9 @@ export function DemoSignInSection() {
     let cancelled = false;
     authedApi<Answer>("/api/demo/admin", { method: "POST", body: { program, action: "status" } })
       .then((res) => {
-        if (!cancelled) setUntil(res.active && typeof res.demoUntil === "number" ? res.demoUntil : null);
+        if (cancelled) return;
+        setUntil(res.active && typeof res.demoUntil === "number" ? res.demoUntil : null);
+        setPrepared(res.prepared ?? null);
       })
       .catch(() => undefined);
     return () => {
@@ -106,6 +112,27 @@ export function DemoSignInSection() {
           </Button>
         </form>
       )}
+      <div className="flex flex-col gap-2 border-t border-[var(--glass-border)] pt-3" data-testid="demo-prepared">
+        <p className="text-sm text-[var(--muted-foreground)]">
+          No phone at hand when you present? Prepare a code now and type it on the demo computer&apos;s <strong>/demo</strong> page (or use the Konami code on the login
+          page). It works once, for up to an hour of demo, and expires on its own if it&apos;s never used.
+        </p>
+        {prepared ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="rounded-xl border border-[var(--glass-border)] px-3 py-2 font-mono text-lg tracking-widest" data-testid="demo-prepared-code">
+              {formatDemoCode(prepared.code)}
+            </span>
+            <span className="text-xs text-[var(--muted-foreground)]">Works until {new Date(prepared.expiresAt).toLocaleString()}</span>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void call({ action: "cancel-prepared" })}>
+              Cancel code
+            </Button>
+          </div>
+        ) : (
+          <Button variant="glass" className="min-h-11 self-start" disabled={busy} onClick={() => void call({ action: "prepare" })} data-testid="demo-prepare">
+            Prepare a demo code
+          </Button>
+        )}
+      </div>
       {error && (
         <p role="alert" className="text-xs text-amber-400">
           {error}

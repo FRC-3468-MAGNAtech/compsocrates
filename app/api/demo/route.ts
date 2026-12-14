@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminFirestore } from "@/lib/firebase/admin";
 import { clientIp } from "@/lib/server/client-ip";
-import { pollDemoRequest, startDemoRequest } from "@/lib/server/demo-sign-in";
+import { pollDemoRequest, redeemPreparedCode, startDemoRequest } from "@/lib/server/demo-sign-in";
 import { readJsonBody } from "@/lib/server/route-helpers";
 
 /**
  * T-393: the demo computer's side of the demo sign-in. No sign-in needed. Body `{ action: "request" }` gets a code to show (rate limited by address), and
  * `{ action: "poll", requestId, secret }` asks whether a team admin approved it; the one "ready" answer carries a one-time sign-in token. See
- * `lib/server/demo-sign-in.ts`.
+ * `lib/server/demo-sign-in.ts`. `{ action: "redeem", code }` types a code an admin prepared ahead of time; a valid one answers with the token at once.
  */
 export const maxDuration = 15;
 
@@ -22,7 +22,9 @@ export async function POST(request: Request) {
         ? await startDemoRequest(db, clientIp(request))
         : body.action === "poll"
           ? await pollDemoRequest(db, adminAuth, body)
-          : { status: 400, body: { ok: false, code: "invalid_action", error: "Unknown action." } };
+          : body.action === "redeem"
+            ? await redeemPreparedCode(db, adminAuth, clientIp(request), body)
+            : { status: 400, body: { ok: false, code: "invalid_action", error: "Unknown action." } };
     return NextResponse.json(result.body, { status: result.status });
   } catch (err) {
     console.error("demo route failed:", err instanceof Error ? err.message : "unknown error");

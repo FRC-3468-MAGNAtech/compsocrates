@@ -20,26 +20,33 @@ export const DEMO_CLAIM = "demoUntil";
 /** Letters and digits that cannot be confused when read off a projector (no 0/O, 1/I/L, 5/S, 2/Z, 8/B). */
 export const DEMO_CODE_ALPHABET = "ACDEFGHJKMNPQRTUVWXY34679";
 export const DEMO_CODE_LENGTH = 6;
+/**
+ * T-393 follow-up (owner, 2026-12-14: "having to do a verification code would take longer"): a code an admin PREPARES ahead of time, typed once on the demo
+ * computer, no phone step. Longer (8 characters: about 150 billion combinations, against rate-limited guesses), one use, and it lasts at most 36 hours.
+ */
+export const DEMO_PREPARED_CODE_LENGTH = 8;
+export const DEMO_PREPARED_MS = 36 * 60 * 60 * 1000;
 
 /** A code from random bytes (one byte per character; the small bias of `% 25` does not matter for a 10-minute, one-time code an admin must approve). */
-export function demoCodeFromBytes(bytes: ArrayLike<number>): string {
-  if (bytes.length < DEMO_CODE_LENGTH) throw new Error("Not enough random bytes.");
+export function demoCodeFromBytes(bytes: ArrayLike<number>, length: number = DEMO_CODE_LENGTH): string {
+  if (bytes.length < length) throw new Error("Not enough random bytes.");
   let code = "";
-  for (let i = 0; i < DEMO_CODE_LENGTH; i++) code += DEMO_CODE_ALPHABET[bytes[i] % DEMO_CODE_ALPHABET.length];
+  for (let i = 0; i < length; i++) code += DEMO_CODE_ALPHABET[bytes[i] % DEMO_CODE_ALPHABET.length];
   return code;
 }
 
 /** The code as typed (any case, spaces or a dash), or null when it cannot be a code. */
-export function normalizeDemoCode(input: unknown): string | null {
+export function normalizeDemoCode(input: unknown, length: number = DEMO_CODE_LENGTH): string | null {
   if (typeof input !== "string") return null;
   const code = input.toUpperCase().replace(/[\s-]/g, "");
-  if (code.length !== DEMO_CODE_LENGTH) return null;
+  if (code.length !== length) return null;
   for (const ch of code) if (!DEMO_CODE_ALPHABET.includes(ch)) return null;
   return code;
 }
 
 /** The code as shown: `ABC-DEF`. */
 export function formatDemoCode(code: string): string {
+  if (code.length === DEMO_PREPARED_CODE_LENGTH) return `${code.slice(0, 4)}-${code.slice(4)}`;
   return code.length === DEMO_CODE_LENGTH ? `${code.slice(0, 3)}-${code.slice(3)}` : code;
 }
 
@@ -48,7 +55,7 @@ export function demoUidFor(approverUid: string): string {
   return `demo_${approverUid}`.slice(0, 128);
 }
 
-export type DemoRequestStatus = "pending" | "approved" | "claimed";
+export type DemoRequestStatus = "pending" | "approved" | "claimed" | "prepared" | "cancelled";
 export type DemoRequestDoc = { code: string; status: DemoRequestStatus; createdAt: number; expiresAt: number; demoUntil?: number };
 
 /** What the demo computer is told when it asks about its request. */
@@ -57,6 +64,7 @@ export type DemoPollState = "pending" | "ready" | "used" | "expired";
 export function demoPollState(doc: DemoRequestDoc | null, nowMs: number): DemoPollState {
   if (!doc) return "expired";
   if (doc.status === "claimed") return "used";
+  if (doc.status === "prepared" || doc.status === "cancelled") return "expired";
   if (doc.status === "approved") return typeof doc.demoUntil === "number" && nowMs < doc.demoUntil ? "ready" : "expired";
   return nowMs < doc.expiresAt ? "pending" : "expired";
 }
@@ -64,6 +72,11 @@ export function demoPollState(doc: DemoRequestDoc | null, nowMs: number): DemoPo
 /** Can an admin approve this request now? */
 export function demoRequestApprovable(doc: DemoRequestDoc | null, nowMs: number): boolean {
   return !!doc && doc.status === "pending" && nowMs < doc.expiresAt;
+}
+
+/** Can a prepared code be typed in now? */
+export function demoPreparedRedeemable(doc: DemoRequestDoc | null, nowMs: number): boolean {
+  return !!doc && doc.status === "prepared" && nowMs < doc.expiresAt;
 }
 
 /** The end time a token or claim set carries, or null when it is not a demo sign-in. */

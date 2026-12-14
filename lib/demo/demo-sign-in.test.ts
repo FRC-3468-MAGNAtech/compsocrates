@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   DEMO_CODE_ALPHABET,
   DEMO_CODE_LENGTH,
+  DEMO_PREPARED_CODE_LENGTH,
   KONAMI_SEQUENCE,
   demoCodeFromBytes,
   demoExpired,
   demoPollState,
+  demoPreparedRedeemable,
   demoRequestApprovable,
   demoTimeLeft,
   demoUidFor,
@@ -84,5 +86,23 @@ describe("Konami code", () => {
     expect(konamiStep(3, "x")).toEqual({ progress: 0, done: false });
     expect(konamiStep(3, "ArrowUp")).toEqual({ progress: 1, done: false });
     expect(konamiStep(9, "A")).toEqual({ progress: 0, done: true }); // caps lock
+  });
+});
+
+describe("prepared demo codes (owner, 2026-12-14)", () => {
+  const base = { code: "ACDEFGHJ", createdAt: 0, expiresAt: 1000 };
+  it("are 8 characters, shown as two groups of 4, typed in any case or spacing", () => {
+    expect(demoCodeFromBytes(new Uint8Array(8), DEMO_PREPARED_CODE_LENGTH)).toHaveLength(8);
+    expect(formatDemoCode("ACDEFGHJ")).toBe("ACDE-FGHJ");
+    expect(normalizeDemoCode("acde fghj", DEMO_PREPARED_CODE_LENGTH)).toBe("ACDEFGHJ");
+    expect(normalizeDemoCode("ACD-EFG", DEMO_PREPARED_CODE_LENGTH)).toBeNull();
+  });
+  it("work once and only until they expire; they are never approved or polled", () => {
+    expect(demoPreparedRedeemable({ ...base, status: "prepared" }, 999)).toBe(true);
+    expect(demoPreparedRedeemable({ ...base, status: "prepared" }, 1000)).toBe(false);
+    expect(demoPreparedRedeemable({ ...base, status: "claimed" }, 1)).toBe(false);
+    expect(demoPreparedRedeemable({ ...base, status: "cancelled" }, 1)).toBe(false);
+    expect(demoRequestApprovable({ ...base, status: "prepared" }, 1)).toBe(false);
+    expect(demoPollState({ ...base, status: "prepared" }, 1)).toBe("expired");
   });
 });

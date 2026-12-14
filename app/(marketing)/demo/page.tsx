@@ -6,10 +6,11 @@ import { MonitorSmartphone, RefreshCw } from "lucide-react";
 import { useRouter } from "@/lib/program/navigation";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { cardEntranceVariants } from "@/lib/motion";
 import { BRAND } from "@/config/brand";
-import { DEMO_POLL_MS, formatDemoCode } from "@/lib/demo/demo-sign-in";
+import { DEMO_POLL_MS, DEMO_PREPARED_CODE_LENGTH, formatDemoCode, normalizeDemoCode } from "@/lib/demo/demo-sign-in";
 
 type Phase =
   | { kind: "loading" }
@@ -28,12 +29,32 @@ async function postDemo(body: Record<string, unknown>): Promise<Record<string, u
 /**
  * T-393: demo sign-in for a computer that is not yours. This page shows a short code; a team admin types it in Account Settings > Demo sign-in on their
  * own phone, and this tab is signed in as the team's Demo account for at most an hour. No password is typed here. Reached directly at `/demo`, or by
- * typing the Konami code on the login page.
+ * typing the Konami code on the login page. Or (owner, 2026-12-14) type a code an admin prepared ahead of time: signed in at once, no phone step.
  */
 export default function DemoSignInPage() {
   const router = useRouter();
   const { user, profile, loading, signInWithDemoToken, firebaseReady } = useAuth();
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const [prepared, setPrepared] = useState("");
+  const [redeeming, setRedeeming] = useState(false);
+  const [redeemError, setRedeemError] = useState<string | null>(null);
+  const preparedCode = normalizeDemoCode(prepared, DEMO_PREPARED_CODE_LENGTH);
+
+  const redeem = async () => {
+    if (!preparedCode) return;
+    setRedeeming(true);
+    setRedeemError(null);
+    try {
+      const res = await postDemo({ action: "redeem", code: preparedCode });
+      if (typeof res.token !== "string") throw new Error("That demo code isn't valid.");
+      setPhase({ kind: "signing-in" });
+      await signInWithDemoToken(res.token);
+      router.replace("/dashboard");
+    } catch (err) {
+      setRedeemError(err instanceof Error ? err.message : "That demo code isn't valid.");
+      setRedeeming(false);
+    }
+  };
 
   const requestCode = useCallback(async () => {
     setPhase({ kind: "loading" });
@@ -101,6 +122,42 @@ export default function DemoSignInPage() {
 
           {!firebaseReady && <p className="rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-300">Sign-in isn&apos;t configured on this server.</p>}
 
+          {phase.kind !== "signing-in" && (
+            <form
+              className="flex w-full flex-col items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void redeem();
+              }}
+              data-testid="demo-redeem"
+            >
+              <Label htmlFor="demo-prepared-code">Have a demo code from Account Settings?</Label>
+              <div className="flex w-full flex-wrap justify-center gap-2">
+                <Input
+                  id="demo-prepared-code"
+                  value={prepared}
+                  onChange={(e) => setPrepared(e.target.value)}
+                  placeholder="ABCD-EFGH"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  autoFocus
+                  maxLength={10}
+                  className="w-44 text-center font-mono uppercase tracking-widest"
+                />
+                <Button type="submit" className="min-h-11" disabled={redeeming || !preparedCode}>
+                  {redeeming ? "Signing in…" : "Sign in"}
+                </Button>
+              </div>
+              {redeemError && (
+                <p role="alert" className="text-xs text-amber-400">
+                  {redeemError}
+                </p>
+              )}
+              <p className="mt-2 text-xs text-[var(--muted-foreground)]">Or have a team admin approve the code below from their phone.</p>
+            </form>
+          )}
+
           {phase.kind === "loading" && <p className="text-sm text-[var(--muted-foreground)]">Getting a code…</p>}
 
           {phase.kind === "waiting" && (
@@ -115,7 +172,7 @@ export default function DemoSignInPage() {
             </>
           )}
 
-          {phase.kind === "signing-in" && <p className="text-sm">Approved. Signing in…</p>}
+          {phase.kind === "signing-in" && <p className="text-sm">Signing in…</p>}
 
           {(phase.kind === "expired" || phase.kind === "error") && (
             <>
