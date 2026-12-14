@@ -4,6 +4,7 @@ import type { DecodedIdToken } from "firebase-admin/auth";
 import { firebaseAdminProblem, getAdminAuth } from "@/lib/firebase/admin";
 import { SESSION_COOKIE_NAME } from "@/lib/server/session-cookie";
 import type { ActionError } from "@/lib/events/types";
+import { demoExpired } from "@/lib/demo/demo-sign-in";
 
 /**
  * The outcome of a session check, with the reason a check failed. `not-configured` means the server's Admin SDK
@@ -33,6 +34,8 @@ export async function checkSession(): Promise<SessionCheck> {
 
   try {
     const decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
+    // T-393: a demo sign-in ends at its `demoUntil`, whatever the cookie's own lifetime.
+    if (demoExpired(decoded, Date.now())) return { ok: false, reason: "not-signed-in", message: "The demo has ended." };
     return { ok: true, uid: decoded.uid };
   } catch {
     return { ok: false, reason: "not-signed-in", message: "Your session has expired. Sign in again." };
@@ -68,7 +71,8 @@ export async function verifyBearerToken(request: Request): Promise<DecodedIdToke
   if (!match) return null;
 
   try {
-    return await adminAuth.verifyIdToken(match[1]);
+    const decoded = await adminAuth.verifyIdToken(match[1]);
+    return demoExpired(decoded, Date.now()) ? null : decoded;
   } catch {
     return null;
   }

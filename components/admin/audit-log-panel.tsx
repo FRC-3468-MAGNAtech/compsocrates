@@ -66,6 +66,8 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "clear-showcase-winner": "Clear Best Scout Winner",
   "remove-member-photo": "Remove Member Photo",
   "switch-team": "Switch Team",
+  "start-demo": "Start Demo Sign-in",
+  "end-demo": "End Demo Sign-in",
   "decide-page-access-request": "Decide Page Access Request",
   "edit-sidebar": "Edit Sidebar",
   "edit-form-entry": "Edit Form Entry",

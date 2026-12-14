@@ -14,6 +14,7 @@ import { SignedOutOnly } from "@/components/marketing/auth-actions";
 import { cardEntranceVariants } from "@/lib/motion";
 import { BRAND } from "@/config/brand";
 import { DELETION_TEXT } from "@/lib/deletion/strings";
+import { konamiStep } from "@/lib/demo/demo-sign-in";
 
 function authErrorMessage(err: unknown): string {
   const code = (err as { code?: string })?.code;
@@ -53,6 +54,20 @@ export default function LoginPage() {
   const [resetSent, setResetSent] = useState(false);
   const [linkPassword, setLinkPassword] = useState("");
   const [linkSubmitting, setLinkSubmitting] = useState(false);
+
+  // T-393: typing the Konami code on this page opens the demo sign-in (a code an admin approves on their phone; no password typed here).
+  useEffect(() => {
+    let progress = 0;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      const step = konamiStep(progress, e.key);
+      progress = step.progress;
+      if (step.done) router.push("/demo");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [router]);
 
   useEffect(() => {
     if (loading || !user) return;

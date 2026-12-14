@@ -33,8 +33,13 @@ service cloud.firestore {
     // ---------------------------------------------------------------------------------------------------------------
     // CS helpers (verbatim from the production rules)
     // ---------------------------------------------------------------------------------------------------------------
+    // T-393: a demo sign-in carries its end time (`demoUntil`, epoch ms) in the token; after it, the account counts as signed out everywhere.
+    function demoTimeLeft() {
+      return !('demoUntil' in request.auth.token) || request.time < timestamp.value(request.auth.token.demoUntil);
+    }
+
     function signedIn() {
-      return request.auth != null;
+      return request.auth != null && demoTimeLeft();
     }
 
     // CS hardcodes ONE owner uid. It is kept as this single explicit constant (never add others here without the
@@ -1161,7 +1166,7 @@ service cloud.firestore {
     match /programs/ftc {
 
       function ftc_isSignedIn() {
-        return request.auth != null;
+        return request.auth != null && demoTimeLeft();
       }
 
       // Beta release: a client may start a NEW team here only while the platform owner has public team creation switched on, `appSettings/global.teamCreationEnabled`

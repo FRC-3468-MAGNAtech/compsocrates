@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { SESSION_COOKIE_NAME, SESSION_MAX_AGE_MS } from "@/lib/server/session-cookie";
+import { demoUntilOf } from "@/lib/demo/demo-sign-in";
 
 /**
  * Exchanges a fresh Firebase ID token (minted client-side, short-lived) for
@@ -25,15 +26,19 @@ export async function POST(request: Request) {
   }
 
   try {
-    await adminAuth.verifyIdToken(idToken);
-    const sessionCookie = await adminAuth.createSessionCookie(idToken, { expiresIn: SESSION_MAX_AGE_MS });
+    const decoded = await adminAuth.verifyIdToken(idToken);
+    // T-393: a demo sign-in's cookie lasts no longer than the demo (at least 5 minutes: Firebase's minimum); an ended demo gets none.
+    const demoUntil = demoUntilOf(decoded);
+    if (demoUntil !== null && Date.now() >= demoUntil) return NextResponse.json({ error: "The demo has ended." }, { status: 401 });
+    const lifetimeMs = demoUntil === null ? SESSION_MAX_AGE_MS : Math.max(5 * 60 * 1000, demoUntil - Date.now());
+    const sessionCookie = await adminAuth.createSessionCookie(idToken, { expiresIn: lifetimeMs });
     const cookieStore = await cookies();
     cookieStore.set(SESSION_COOKIE_NAME, sessionCookie, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: SESSION_MAX_AGE_MS / 1000,
+      maxAge: Math.floor(lifetimeMs / 1000),
     });
     return NextResponse.json({ ok: true });
   } catch {

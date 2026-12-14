@@ -17,6 +17,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { PageTransition } from "@/components/layout/page-transition";
 import { VerifyEmailBanner } from "@/components/layout/verify-email-banner";
+import { DemoBanner } from "@/components/layout/demo-banner";
 import { LibraryBackfill } from "@/components/admin/library-backfill";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { LiveMatchPill } from "@/components/layout/live-match-pill";
@@ -126,6 +127,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
         <div className="min-w-0 flex-1">
           {!immersive && <Topbar onMenuClick={() => setMobileNavOpen(true)} />}
           <main className="min-w-0">
+            <DemoBanner className="mb-4" />
             <VerifyEmailBanner className="mb-4" />
             <OwnershipTransferBanner className="mb-4" />
             <QuotaBanner className="mb-4" />

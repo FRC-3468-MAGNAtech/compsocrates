@@ -7,6 +7,7 @@ import { clearLegacyCache } from "@/lib/legacy-cache";
 import { clearCsImportCache } from "@/lib/cs-import-cache";
 import { clearTeamLabelCache } from "@/lib/team-label-cache";
 import {
+  browserSessionPersistence,
   createUserWithEmailAndPassword,
   getRedirectResult,
   GoogleAuthProvider,
@@ -15,6 +16,8 @@ import {
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
+  setPersistence,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -34,6 +37,7 @@ import { clearSignInSyncMarker, syncRolesThrottled } from "@/lib/sign-in-sync";
 import type { RoleId } from "@/lib/roles";
 import type { AvatarChoice } from "@/lib/profile/config";
 import type { CustomTheme } from "@/lib/custom-themes";
+import { demoUntilOf } from "@/lib/demo/demo-sign-in";
 
 const googleProvider = new GoogleAuthProvider();
 
@@ -138,6 +142,10 @@ export type AuthContextValue = {
   /** Signs in with the given password for pendingGoogleLink's email, then links the Google credential that triggered it. Clears pendingGoogleLink on success or failure. */
   completeGoogleLink: (password: string) => Promise<void>;
   dismissGoogleLinkPrompt: () => void;
+  /** T-393: when this is a demo sign-in, the time (epoch ms) it ends; the provider signs out at that time. Null for a normal sign-in. */
+  demoUntil: number | null;
+  /** T-393: signs this browser tab in with the one-time token of an approved demo code. The sign-in is kept for this browser session only. */
+  signInWithDemoToken: (token: string) => Promise<void>;
 };
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
@@ -161,6 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const profileOwner = useRef<string | null>(null);
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [ownerPendingVerification, setOwnerPendingVerification] = useState(false);
+  const [demoUntil, setDemoUntil] = useState<number | null>(null);
 
   // `restore`: a session found again on page load (not a person signing in just now): the sync runs at most once per 10 minutes per browser session (lib/sign-in-sync.ts).
   const onSignedIn = async (signedInUser: FirebaseUser, opts: { restore?: boolean } = {}) => {
@@ -269,6 +278,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (retry) clearTimeout(retry);
     };
   }, [user, profileAttempt]);
+
+  // T-393: a demo sign-in ends at its `demoUntil` claim: read it from the token, then sign out on time (the rules and the server refuse it after that anyway).
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDemoUntil(null);
+      return;
+    }
+    void user
+      .getIdTokenResult()
+      .then((result) => {
+        if (cancelled) return;
+        const until = demoUntilOf(result.claims);
+        setDemoUntil(until);
+        if (until !== null) timer = setTimeout(() => void signOut(auth), Math.max(0, until - Date.now()));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [user]);
+
+  const signInWithDemoToken = async (token: string) => {
+    // This tab only: closing the browser on the demo computer signs the Demo account out.
+    await setPersistence(auth, browserSessionPersistence);
+    const credential = await signInWithCustomToken(auth, token);
+    await onSignedIn(credential.user);
+  };
 
   const login = async (email: string, password: string) => {
     const credential = await signInWithEmailAndPassword(auth, email, password);
@@ -396,6 +436,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         pendingGoogleLink,
         completeGoogleLink,
         dismissGoogleLinkPrompt,
+        demoUntil,
+        signInWithDemoToken,
   };
   return (
     <RootAuthContext.Provider value={value}>

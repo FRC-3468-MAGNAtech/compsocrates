@@ -14,6 +14,7 @@ import { MyTeamsSection } from "@/components/team/my-teams-section";
 import { DeleteAccountSection } from "@/components/account/delete-account-section";
 import { RelinkSection } from "@/components/account/relink-section";
 import { NotificationsSection } from "@/components/account/notifications-section";
+import { DemoSignInSection } from "@/components/account/demo-sign-in-section";
 import { useAuth } from "@/lib/auth";
 import { requestIdentitySync } from "@/lib/profile/identity-sync-client";
 import { DISPLAY_NAME_MAX } from "@/lib/profile/config";
@@ -231,6 +232,9 @@ export default function AccountSettingsPage() {
 
       {/* T-371 follow-up: push for this device (sub-in requests, Live practice scores) without going through Live practice. */}
       <NotificationsSection />
+
+      {/* T-393: team admins let a presentation computer in without a password, for up to an hour. */}
+      <DemoSignInSection />
 
       <GlassPanel className="flex flex-col gap-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">

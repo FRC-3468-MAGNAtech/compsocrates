@@ -116,6 +116,7 @@ const SHARED_RATE_LIMIT_PREFIXES = [
   "account-delete_",
   "account-requests_",
   "identity-sync_",
+  "demo-approve_",
 ] as const;
 export { SHARED_RATE_LIMIT_PREFIXES };
 
@@ -168,6 +169,8 @@ export const SHARED_ENTRIES: readonly RegistryEntry[] = [
     finders: [{ kind: "equals", field: "actorUid" }, { kind: "equals", field: "details.applicantUid" }],
     rewrite: { pairs: [{ uid: "actorUid", name: "actorName" }, { uid: "details.applicantUid" }] }, note: "the owner's own log",
   },
+  { id: "demoRequests", collection: "demoRequests", scope: "site", action: "delete", fields: ["approverUid", "demoUid"], finders: [{ kind: "equals", field: "approverUid" }], note: "T-393: demo sign-in codes (10 minutes to approve) and who approved them" },
+  { id: "demoSessions", collection: "demoSessions", scope: "site", action: "delete", fields: ["demoUid"], finders: [{ kind: "docId" }], note: "T-393: an admin's current demo (the id is the admin's uid); the Demo account itself (`demo_<uid>`, no email) is disabled when a demo ends" },
   { id: "rateLimits", collection: "rateLimits", scope: "site", action: "delete", fields: ["key"], finders: [{ kind: "idPrefix", prefixes: SHARED_RATE_LIMIT_PREFIXES }], note: "counters whose id embeds the uid (hashed ip/email counters hold no uid and expire)" },
   {
     id: "forms", collection: "forms", action: "rewrite", fields: ["createdBy", "updatedBy"],
