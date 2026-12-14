@@ -83,6 +83,8 @@ export type ScoutLeaderboardRow = {
 
 export type ScoutStatsSummary = {
   membersWithData: number;
+  /** T-391: the shown members who hold a scouting role (`SCOUT_ROLE_IDS`), whether or not they have scouted yet: the top of the scout-to-member ratio. */
+  scouts: number;
   totalMembers: number;
   /** 0-100, mean of the currently-shown scouts' accuracy. */
   averageAccuracy: number | null;

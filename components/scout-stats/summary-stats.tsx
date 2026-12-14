@@ -9,7 +9,7 @@ export function SummaryStats({ category, summary }: { category: ScoutCategory; s
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
         label="Scout-to-member ratio"
-        value={`${summary.membersWithData} / ${summary.totalMembers}`}
+        value={`${summary.scouts} / ${summary.totalMembers}`}
         icon={Users}
         index={0}
       />

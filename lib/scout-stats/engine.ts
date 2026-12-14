@@ -1,3 +1,4 @@
+import { isScoutMember } from "@/lib/scout-stats/scout-roles";
 import { getStatus, rankWithTies } from "@/lib/accuracy/engine";
 import { formatMatch } from "@/lib/analytics/game-schema";
 import { FLAG_RULES_BY_ID } from "@/lib/analytics/flags";
@@ -358,6 +359,7 @@ export function computeScoutStats(input: ScoutStatsInput): ScoutStatsResult {
   const withData = rows.filter((r) => r.accuracy !== null);
   const summary: ScoutStatsSummary = {
     membersWithData: withData.length,
+    scouts: rows.filter((r) => isScoutMember(r)).length,
     totalMembers: rows.length,
     averageAccuracy: withData.length > 0 ? mean(withData.map((r) => r.accuracy!)) : null,
     sessionsOrFormsCompleted: rows.reduce((sum, r) => sum + r.sessionsOrForms, 0),
