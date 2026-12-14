@@ -64,6 +64,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { BatGlyph, BeeGlyph } from "@/components/ui/custom-glyphs";
 
 /** The glyph for each stored icon id (lib/profile/config.ts AVATAR_ICONS). `avatar-icons.test.ts` checks every listed id has one. */
 export const AVATAR_ICON_GLYPHS: Record<string, LucideIcon> = {
@@ -91,6 +92,8 @@ export const AVATAR_ICON_GLYPHS: Record<string, LucideIcon> = {
   snail: Snail,
   rat: Rat,
   bug: Bug,
+  bat: BatGlyph,
+  bee: BeeGlyph,
   shell: Shell,
   feather: Feather,
   bone: Bone,
