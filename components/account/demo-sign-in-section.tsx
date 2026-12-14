@@ -6,17 +6,20 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { authedApi } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth";
 import { useProgram } from "@/lib/program/context";
 import { demoTimeLeft, formatDemoCode, normalizeDemoCode } from "@/lib/demo/demo-sign-in";
 
 type Prepared = { code: string; expiresAt: number };
-type Answer = { active?: boolean; demoUntil?: number | null; prepared?: Prepared | null };
+type Mode = { canUse: boolean; until: number | null };
+type Answer = { active?: boolean; demoUntil?: number | null; prepared?: Prepared | null; mode?: Mode | null };
 
 /**
  * T-393: Account Settings > Demo sign-in (team admins). Type the code shown on the demo computer's `/demo` page to sign it in as the team's Demo account
  * (Test Account role: every page but the Admin Panel, its saves kept out of real numbers) for at most an hour; End now stops it at once.
+ * Demo mode (owner, 2026-12-14, the platform owner only): while it is on, clicking the sparkle in the home page tagline signs in as the Demo account.
  * Or (owner, 2026-12-14) Prepare a code ahead of time: typed once on the demo computer's `/demo` page, it signs in with no phone step (one use, 36 hours at most).
  */
 export function DemoSignInSection() {
@@ -25,6 +28,7 @@ export function DemoSignInSection() {
   const [code, setCode] = useState("");
   const [until, setUntil] = useState<number | null>(null);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const [mode, setMode] = useState<Mode | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -38,6 +42,7 @@ export function DemoSignInSection() {
         const res = await authedApi<Answer>("/api/demo/admin", { method: "POST", body: { program, ...body } });
         setUntil(res.active && typeof res.demoUntil === "number" ? res.demoUntil : null);
         if ("prepared" in res) setPrepared(res.prepared ?? null);
+        if ("mode" in res) setMode(res.mode ?? null);
         return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -58,6 +63,7 @@ export function DemoSignInSection() {
         if (cancelled) return;
         setUntil(res.active && typeof res.demoUntil === "number" ? res.demoUntil : null);
         setPrepared(res.prepared ?? null);
+        setMode(res.mode ?? null);
       })
       .catch(() => undefined);
     return () => {
@@ -111,6 +117,20 @@ export function DemoSignInSection() {
             Approve
           </Button>
         </form>
+      )}
+      {mode?.canUse && (
+        <div className="flex items-center justify-between gap-4 border-t border-[var(--glass-border)] pt-3" data-testid="demo-mode">
+          <div>
+            <div className="text-sm font-medium">Demo mode</div>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              While it&apos;s on, clicking the sparkle next to the tagline on the home page 5 times within 3 seconds signs that computer in as your Demo account, with nothing to type. A second
+              click (anyone&apos;s) joins the same demo and never signs you out.{" "}
+              {mode.until !== null ? <>Turns off by itself {new Date(mode.until).toLocaleString()}.</> : <>Turns off by itself 36 hours after you turn it on.</>} Turn it off
+              when you&apos;re done.
+            </p>
+          </div>
+          <Switch checked={mode.until !== null} disabled={busy} onCheckedChange={(on) => void call({ action: on ? "mode-on" : "mode-off" })} aria-label="Demo mode" />
+        </div>
       )}
       <div className="flex flex-col gap-2 border-t border-[var(--glass-border)] pt-3" data-testid="demo-prepared">
         <p className="text-sm text-[var(--muted-foreground)]">

@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   DEMO_CODE_ALPHABET,
   DEMO_CODE_LENGTH,
+  DEMO_JOIN_MIN_MS,
   DEMO_PREPARED_CODE_LENGTH,
   KONAMI_SEQUENCE,
   demoCodeFromBytes,
   demoExpired,
+  demoModeJoins,
+  demoModeOn,
   demoPollState,
   demoPreparedRedeemable,
   demoRequestApprovable,
@@ -104,5 +107,22 @@ describe("prepared demo codes (owner, 2026-12-14)", () => {
     expect(demoPreparedRedeemable({ ...base, status: "cancelled" }, 1)).toBe(false);
     expect(demoRequestApprovable({ ...base, status: "prepared" }, 1)).toBe(false);
     expect(demoPollState({ ...base, status: "prepared" }, 1)).toBe("expired");
+  });
+});
+
+describe("demo mode (the home page sparkle)", () => {
+  it("is on only until its end time", () => {
+    expect(demoModeOn(2000, 1000)).toBe(true);
+    expect(demoModeOn(1000, 1000)).toBe(false);
+    expect(demoModeOn(null, 1000)).toBe(false);
+    expect(demoModeOn(undefined, 1000)).toBe(false);
+  });
+
+  it("joins a running demo with time left, so a second click never signs the presenter out", () => {
+    const now = 1_000_000;
+    expect(demoModeJoins({ demoUntil: now + DEMO_JOIN_MIN_MS }, now)).toBe(true);
+    expect(demoModeJoins({ demoUntil: now + DEMO_JOIN_MIN_MS - 1 }, now)).toBe(false);
+    expect(demoModeJoins({ demoUntil: now + DEMO_JOIN_MIN_MS * 3, endedAt: now - 1 }, now)).toBe(false);
+    expect(demoModeJoins(null, now)).toBe(false);
   });
 });

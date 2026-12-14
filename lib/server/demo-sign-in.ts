@@ -16,10 +16,13 @@ import { consumeRateLimit } from "@/lib/server/rate-limit";
 import {
   DEMO_CLAIM,
   DEMO_PREPARED_CODE_LENGTH,
+  DEMO_MODE_MS,
   DEMO_PREPARED_MS,
   DEMO_REQUEST_MS,
   DEMO_SESSION_MS,
   demoCodeFromBytes,
+  demoModeJoins,
+  demoModeOn,
   demoPollState,
   demoPreparedRedeemable,
   demoRequestApprovable,
@@ -159,6 +162,7 @@ async function endSession(db: Firestore, adminAuth: Auth, actor: Actor, session:
 }
 
 type AdminInput = { program?: unknown; action?: unknown; code?: unknown };
+const ACTIONS = ["status", "approve", "end", "prepare", "cancel-prepared", "mode-on", "mode-off"] as const;
 
 /** Account Settings > Demo sign-in: `status`, `approve` (with the code from the demo computer) or `end`. Team admins only. */
 export async function demoAdminFlow(db: Firestore, adminAuth: Auth, actor: Actor, input: AdminInput, nowMs: number = Date.now()): Promise<FlowResult> {
@@ -166,20 +170,29 @@ export async function demoAdminFlow(db: Firestore, adminAuth: Auth, actor: Actor
     const parsed = parseProgram(input.program);
     if (!parsed.ok) return flowFail(parsed.status, parsed.code, parsed.error);
     const action = input.action;
-    if (action !== "status" && action !== "approve" && action !== "end" && action !== "prepare" && action !== "cancel-prepared") return flowFail(400, "invalid_action", "Unknown action.");
+    if (!(ACTIONS as readonly unknown[]).includes(action)) return flowFail(400, "invalid_action", "Unknown action.");
     const myDoc = (await db.doc(`${programPath(parsed.program, "users")}/${actor.uid}`).get()).data();
     if (!pointerOf(myDoc) || !userIsAdmin(parsed.program, myDoc)) return flowFail(403, "not_admin", "Only a team admin can start a demo sign-in.");
 
     const sessionRef = db.collection(SESSIONS).doc(actor.uid);
-    const session = readSession((await sessionRef.get()).data());
+    const sessionData = (await sessionRef.get()).data();
+    const session = readSession(sessionData);
     const live = session && !session.endedAt ? session : null;
+    // Demo mode (owner, 2026-12-14): the platform owner only, because the home page sparkle is one switch for the whole site.
+    const modeOf = (until: unknown) => (actor.isPlatformOwner ? { canUse: true, until: demoModeOn(until, nowMs) ? until : null } : null);
     // A demo whose time is up is tidied away the next time its admin looks (the rules and the server already refuse it).
     if (live && nowMs >= live.demoUntil) await endSession(db, adminAuth, actor, live, "time-up", nowMs);
     const active = live && nowMs < live.demoUntil ? live : null;
 
     if (action === "status") {
       const prepared = await preparedOf(db, actor.uid, nowMs);
-      return ok({ active: !!active, demoUntil: active?.demoUntil ?? null, prepared: prepared ? { code: prepared.code, expiresAt: prepared.expiresAt } : null });
+      return ok({ active: !!active, demoUntil: active?.demoUntil ?? null, prepared: prepared ? { code: prepared.code, expiresAt: prepared.expiresAt } : null, mode: modeOf(sessionData?.modeUntil) });
+    }
+    if (action === "mode-on" || action === "mode-off") {
+      if (!actor.isPlatformOwner) return flowFail(403, "not_owner", "Only the site owner can turn on demo mode.");
+      const modeUntil = action === "mode-on" ? nowMs + DEMO_MODE_MS : null;
+      await sessionRef.set({ modeUntil, modeProgram: parsed.program }, { merge: true });
+      return ok({ active: !!active, demoUntil: active?.demoUntil ?? null, mode: modeOf(modeUntil) });
     }
     if (action === "prepare" || action === "cancel-prepared") {
       // One prepared code per admin: a new one (or Cancel) retires the old one.
@@ -250,7 +263,8 @@ async function beginDemo(
     batch.set(db.doc(`${programPath(t.program, "users")}/${demoUid}`), { ...demoUserDoc(t.program, t.teamId), ...rosterStamp() }, { merge: true });
     batch.set(db.collection(programPath(t.program, "auditLog")).doc(), teamAuditDoc(t.teamId, actor.uid, actor.name, "start-demo", { demoUntil }, null, null));
   }
-  batch.set(db.collection(SESSIONS).doc(actor.uid), { demoUid, demoUntil, teams: teams.map(({ program, teamId }) => ({ program, teamId })), startedAt: nowMs, requestId: requestRef.id, endedAt: null });
+  // Merged, so the demo mode switch on the same doc is kept.
+  batch.set(db.collection(SESSIONS).doc(actor.uid), { demoUid, demoUntil, teams: teams.map(({ program, teamId }) => ({ program, teamId })), startedAt: nowMs, requestId: requestRef.id, endedAt: null }, { merge: true });
   // stamps rosterChangedAt: not a user or membership doc (the demo request)
   batch.update(requestRef, requestPatch(demoUid, demoUntil));
   await batch.commit();
@@ -301,6 +315,42 @@ export async function redeemPreparedCode(db: Firestore, adminAuth: Auth, ip: str
     const session = readSession((await db.collection(SESSIONS).doc(actor.uid).get()).data());
     const live = session && !session.endedAt ? session : null;
     const { demoUid, demoUntil } = await beginDemo(db, adminAuth, actor, parsed.program, approverDoc, live, target.ref, (uid, until) => ({ demoUid: uid, demoUntil: until }), nowMs);
+    const token = await adminAuth.createCustomToken(demoUid, { [DEMO_CLAIM]: demoUntil });
+    return ok({ state: "ready", token, demoUntil });
+  });
+}
+
+/**
+ * Demo mode (owner, 2026-12-14): the home page sparkle, with no code and no phone. Anonymous, so it is rate limited like a typed code. It works only while
+ * the platform owner's switch is on (36 hours at most). A click while a demo is running joins it (same Demo account and end time), so a second click,
+ * by anyone, never signs the presenter out; otherwise it starts a fresh hour.
+ */
+export async function redeemDemoMode(db: Firestore, adminAuth: Auth, ip: string, nowMs: number = Date.now()): Promise<FlowResult> {
+  return runFlow(async () => {
+    const perIp = await consumeRateLimit(db, `demo-redeem_${sha(`demo:${ip}`).slice(0, 32)}`, DEMO_REDEEMS_PER_IP_HOUR, HOUR_MS, nowMs);
+    if (!perIp.allowed) return flowFail(429, "rate_limited", "Too many tries from here. Try again later.");
+    const total = await consumeRateLimit(db, "demo-redeem_all", DEMO_REDEEMS_PER_HOUR, HOUR_MS, nowMs);
+    if (!total.allowed) return flowFail(429, "rate_limited", "Too many tries right now. Try again later.");
+    const off = flowFail(404, "demo_off", "Demo mode is off.");
+    const on = await db.collection(SESSIONS).where("modeUntil", ">", nowMs).limit(2).get();
+    if (on.size !== 1) return off;
+    const modeDoc = on.docs[0];
+    const data = modeDoc.data();
+    if (!demoModeOn(data.modeUntil, nowMs)) return off;
+    const parsed = parseProgram(data.modeProgram);
+    if (!parsed.ok) return off;
+    const approverUid = modeDoc.id;
+    const approverDoc = (await db.doc(`${programPath(parsed.program, "users")}/${approverUid}`).get()).data();
+    if (!pointerOf(approverDoc) || !userIsAdmin(parsed.program, approverDoc)) return off;
+    const session = readSession(data);
+    const live = session && !session.endedAt ? session : null;
+    if (live && demoModeJoins(live, nowMs)) {
+      const token = await adminAuth.createCustomToken(live.demoUid, { [DEMO_CLAIM]: live.demoUntil });
+      return ok({ state: "ready", token, demoUntil: live.demoUntil });
+    }
+    const nameField = PROGRAMS[parsed.program].membership.nameFields[0];
+    const actor: Actor = { uid: approverUid, name: (nameField && typeof approverDoc?.[nameField] === "string" ? (approverDoc[nameField] as string) : "") || "A team admin", isPlatformOwner: false };
+    const { demoUid, demoUntil } = await beginDemo(db, adminAuth, actor, parsed.program, approverDoc, live, modeDoc.ref, () => ({ modeUsedAt: nowMs }), nowMs);
     const token = await adminAuth.createCustomToken(demoUid, { [DEMO_CLAIM]: demoUntil });
     return ok({ state: "ready", token, demoUntil });
   });

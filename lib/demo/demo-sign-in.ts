@@ -26,6 +26,20 @@ export const DEMO_CODE_LENGTH = 6;
  */
 export const DEMO_PREPARED_CODE_LENGTH = 8;
 export const DEMO_PREPARED_MS = 36 * 60 * 60 * 1000;
+/** Demo mode (owner, 2026-12-14): the home page sparkle signs in while it is on. It turns itself off after this long. */
+export const DEMO_MODE_MS = DEMO_PREPARED_MS;
+/** A sparkle click joins the running demo when at least this much of it is left; otherwise it starts a fresh hour. */
+export const DEMO_JOIN_MIN_MS = 10 * 60 * 1000;
+
+/** Whether a sparkle click joins the running demo (same Demo account, same end time) instead of starting a new one. Joining never signs anyone out. */
+export function demoModeJoins(session: { demoUntil: number; endedAt?: number } | null, nowMs: number): boolean {
+  return !!session && session.endedAt === undefined && session.demoUntil - nowMs >= DEMO_JOIN_MIN_MS;
+}
+
+/** Demo mode is on until `modeUntil` (a number in the future); anything else is off. */
+export function demoModeOn(modeUntil: unknown, nowMs: number): modeUntil is number {
+  return typeof modeUntil === "number" && modeUntil > nowMs;
+}
 
 /** A code from random bytes (one byte per character; the small bias of `% 25` does not matter for a 10-minute, one-time code an admin must approve). */
 export function demoCodeFromBytes(bytes: ArrayLike<number>, length: number = DEMO_CODE_LENGTH): string {
