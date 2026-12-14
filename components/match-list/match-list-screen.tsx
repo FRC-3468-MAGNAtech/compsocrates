@@ -1,5 +1,7 @@
 "use client";
 
+import { keepPlayedTypes } from "@/lib/events/match-types";
+import { useProgramConfig } from "@/lib/program/context";
 import { formatScheduled } from "@/lib/dashboard/time";
 import { resolveEventTimeZone } from "@/lib/events/event-timezone";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -67,6 +69,8 @@ export function MatchListScreen({ events, eventsLoaded, matches, loading, error,
   );
   const shownRows = useMemo(() => shownEvents.flatMap((e) => rowsByEvent.get(e.code) ?? []), [shownEvents, rowsByEvent]);
   const tab = pickedTab ?? defaultTab(shownRows);
+  // T-320: no Practice tab for a program that plays no practice matches at events.
+  const programEvent = useProgramConfig().event;
   const counts = tabCounts(shownRows);
   const filtersOn = ourOnly || search.trim() !== "";
 
@@ -114,7 +118,7 @@ export function MatchListScreen({ events, eventsLoaded, matches, loading, error,
 
       <Tabs value={tab} onValueChange={(v) => setPickedTab(v as MatchListTab)}>
         <TabsList className="max-w-full overflow-x-auto" aria-label="Match type" data-testid="match-tabs">
-          {MATCH_LIST_TABS.map((t) => (
+          {keepPlayedTypes(MATCH_LIST_TABS, programEvent, (t) => (t.id === "practice" ? "Practice" : t.id)).map((t) => (
             <TabsTrigger key={t.id} value={t.id} className="shrink-0 whitespace-nowrap" data-testid={`tab-${t.id}`}>
               {t.label}
               <span className="ml-1.5 text-xs opacity-70 tabular-nums">{counts[t.id]}</span>

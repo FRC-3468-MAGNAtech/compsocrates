@@ -33,8 +33,13 @@ service cloud.firestore {
     // ---------------------------------------------------------------------------------------------------------------
     // CS helpers (verbatim from the production rules)
     // ---------------------------------------------------------------------------------------------------------------
+    // T-393: a demo sign-in carries its end time (`demoUntil`, epoch ms) in the token; after it, the account counts as signed out everywhere.
+    function demoTimeLeft() {
+      return !('demoUntil' in request.auth.token) || request.time < timestamp.value(request.auth.token.demoUntil);
+    }
+
     function signedIn() {
-      return request.auth != null;
+      return request.auth != null && demoTimeLeft();
     }
 
     // CS hardcodes ONE owner uid. It is kept as this single explicit constant (never add others here without the
@@ -163,7 +168,9 @@ service cloud.firestore {
 
     function myRoleList() {
       let d = myUserDoc().data;
-      let roles = [d.get('role', '')].concat(d.get('roles', [])).concat(d.get('secondaryRoles', []));
+      let listed = [d.get('role', '')].concat(d.get('roles', [])).concat(d.get('secondaryRoles', []));
+      // T-288: a Test Account has everything a Team Coach has (owner decision 2026-12-13); lib/roles.ts withCoachPowers is the twin.
+      let roles = listed.hasAny(['test-account']) ? listed.concat(['team-coach']) : listed;
       return roles.hasAny(['team-mentor']) && myCoachPowersOff() ? roles.removeAll(['team-mentor']).concat(['match-scout']) : roles;
     }
 
@@ -188,6 +195,8 @@ service cloud.firestore {
     function pageAccessAllowed(pageId, defaultRoles) {
       return myUserDocExists() && (
         isAdmin()
+        // T-288: a Test Account opens every restricted page.
+        || hasAnyRoleOf(['test-account'])
         || (exists(pageAccessPath())
           ? (((get(pageAccessPath()).data.get('pageRoles', {}).get(pageId, null) == null
                 ? hasAnyRoleOf(defaultRoles)
@@ -535,11 +544,11 @@ service cloud.firestore {
     }
 
     // Session G: readable by the member; by the platform owner (any team); by a teammate when the profile is public; and by an
-    // ADMIN OF THE SAME TEAM whatever the member chose, while the owner's switch appSettings/global.adminsSeeAllProfiles is on
-    // (missing means on; only `false` turns it off, then admins are treated like members). Admins may set their own profile private.
-    function adminsSeeAllProfiles() {
-      return !exists(/databases/$(database)/documents/appSettings/global)
-        || get(/databases/$(database)/documents/appSettings/global).data.get('adminsSeeAllProfiles', true) != false;
+    // ADMIN OF THE SAME TEAM whatever the member chose, while THAT TEAM's switch teams/{teamId}.adminsSeeAllProfiles is on
+    // (T-289: a team setting its admins control; missing means on; only `false` turns it off, then admins are treated like members).
+    // Admins may set their own profile private.
+    function teamAdminsSeeAllProfiles(teamId) {
+      return get(/databases/$(database)/documents/teams/$(teamId)).data.get('adminsSeeAllProfiles', true) != false;
     }
 
     // T-050: ONE profile per person for both programs. This root document is read and written by the FRC AND the FTC pages
@@ -603,7 +612,7 @@ service cloud.firestore {
         || (resource == null
           ? profileTeammate(uid, '')
           : (profileTeammate(uid, resource.data.teamId)
-            && (resource.data.visibility == 'public' || (profileAdmin(uid, resource.data.teamId) && adminsSeeAllProfiles())))));
+            && (resource.data.visibility == 'public' || (profileAdmin(uid, resource.data.teamId) && teamAdminsSeeAllProfiles(resource.data.teamId))))));
 
       allow create: if signedIn() && request.auth.uid == uid
         && myTeamInEitherProgram(request.resource.data.teamId)
@@ -765,6 +774,25 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // siteTime/{id} (T-345): time on the site, one record per person per team per day (id `{teamId}_{uid}_{day}`), added to by the person's own
+    // device with increments (lib/site-time/). Admins of the team read; a person writes only their own record in their own team, and the totals only grow.
+    function validSiteTime(id, d) {
+      return d.keys().hasOnly(['teamId', 'uid', 'day', 'month', 'activeMs', 'pages', 'updatedAt'])
+        && d.uid == request.auth.uid
+        && d.day is string && d.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && id == d.teamId + '_' + d.uid + '_' + d.day
+        && d.month == d.teamId + '_' + d.day.split('-')[0] + '-' + d.day.split('-')[1]
+        && d.activeMs is int && d.activeMs >= 0 && d.activeMs <= 86400000
+        && d.pages is int && d.pages >= 0 && d.pages <= 100000;
+    }
+    match /siteTime/{id} {
+      allow read: if isAdmin() && sameTeam(resource.data.teamId);
+      allow create: if signedIn() && sameTeam(request.resource.data.teamId) && validSiteTime(id, request.resource.data);
+      allow update: if sameTeam(request.resource.data.teamId) && validSiteTime(id, request.resource.data)
+        && request.resource.data.activeMs >= resource.data.activeMs && request.resource.data.pages >= resource.data.pages;
+      allow delete: if false;
+    }
+
     // auditLog/{id}: write-once record of admin actions. Admins of the team read; any teammate creates an entry as
     // themselves, but a non-admin only for `edit-pick-list` (pick-list editors) or `edit-form-entry` (editing your own
     // entry). Never updated or deleted by anyone.
@@ -784,7 +812,7 @@ service cloud.firestore {
     function validFormEntry(d) {
       return d.keys().hasAll(['teamId', 'uid', 'scoutName', 'formId', 'formVersion', 'formType', 'eventCode', 'values', 'stickyNotes', 'excluded', 'flags', 'createdAt', 'updatedAt'])
         && d.keys().hasOnly(['teamId', 'uid', 'scoutName', 'formId', 'formVersion', 'formType', 'eventCode', 'matchKey', 'alliance', 'teamNumber', 'values',
-                             'stickyNotes', 'linkedEntryId', 'planDifferences', 'flags', 'excluded', 'createdAt', 'updatedAt'])
+                             'stickyNotes', 'linkedEntryId', 'planDifferences', 'flags', 'excluded', 'isTest', 'createdAt', 'updatedAt'])
         && d.formId is string && d.formId.matches('^[A-Za-z0-9_-]{1,40}$')
         && d.formVersion is int && d.formVersion >= 0
         && d.formType == 'custom'
@@ -1138,7 +1166,7 @@ service cloud.firestore {
     match /programs/ftc {
 
       function ftc_isSignedIn() {
-        return request.auth != null;
+        return request.auth != null && demoTimeLeft();
       }
 
       // Beta release: a client may start a NEW team here only while the platform owner has public team creation switched on, `appSettings/global.teamCreationEnabled`
@@ -1330,7 +1358,9 @@ service cloud.firestore {
       }
 
       function ftc_myRoleList() {
-        let roles = [ftc_myProfile().primaryRole].concat(ftc_myProfile().get('secondaryRoles', []));
+        let listed = [ftc_myProfile().primaryRole].concat(ftc_myProfile().get('secondaryRoles', []));
+        // T-288: a Test Account has everything a Team Coach has (same as the root block).
+        let roles = listed.hasAny(['test-account']) ? listed.concat(['team-coach']) : listed;
         return roles.hasAny(['team-mentor']) && ftc_myCoachPowersOff() ? roles.removeAll(['team-mentor']).concat(['match-scout']) : roles;
       }
 
@@ -1341,6 +1371,8 @@ service cloud.firestore {
       function ftc_pageAccessAllowed(pageId, defaultRoles) {
         return ftc_isSignedIn() && (
           ftc_myProfile().isAdmin == true
+          // T-288: a Test Account opens every restricted page.
+          || ftc_hasAnyRoleOf(['test-account'])
           || (exists(ftc_pageAccessPath())
             ? (((get(ftc_pageAccessPath()).data.get('pageRoles', {}).get(pageId, null) == null
                   ? ftc_hasAnyRoleOf(defaultRoles)
@@ -1630,7 +1662,7 @@ service cloud.firestore {
 
       // P25: profiles/{uid} — a member's public/private profile (display name, bio, pronouns, avatar, visibility).
       // Readable by (Session G): the member themself; a teammate when the profile is public; a same-team admin while
-      // appSettings/global.adminsSeeAllProfiles is on; the platform owner. Admins may set their own profile private.
+      // team's adminsSeeAllProfiles switch is on (T-289); the platform owner. Admins may set their own profile private.
       // A teammate who may not read it gets "permission denied" (the page shows the limited "This profile is private"
       // card from the account's own user doc: name, role, avatar). `resource == null` is allowed for a teammate so
       // "has no profile yet" isn't an error. Only the member writes their own profile; an admin can only CLEAR a
@@ -1663,14 +1695,14 @@ service cloud.firestore {
 
       match /profiles/{uid} {
         // Session G: same rule as the root block: a same-team admin reads any profile of their team while the owner's
-        // appSettings/global.adminsSeeAllProfiles switch is on (missing means on); the platform owner reads any; an admin may set their own private.
+        // FTC team's adminsSeeAllProfiles switch is on (T-289; missing means on); the platform owner reads any; an admin may set their own private.
         allow get: if ftc_isSignedIn() && (
           request.auth.uid == uid
           || ftc_isPlatformOwner()
           || (resource == null
             ? ftc_sameTeam(ftc_userDocOf(uid).teamId)
             : (ftc_sameTeam(resource.data.teamId)
-              && (resource.data.visibility == 'public' || (ftc_isAdmin() && adminsSeeAllProfiles())))));
+              && (resource.data.visibility == 'public' || (ftc_isAdmin() && get(/databases/$(database)/documents/programs/ftc/teams/$(resource.data.teamId)).data.get('adminsSeeAllProfiles', true) != false)))));
 
         allow create: if ftc_isSignedIn() && request.auth.uid == uid
           && ftc_hasTeam()
@@ -1792,9 +1824,12 @@ service cloud.firestore {
         // own owner (an admin yanking a session out from under someone
         // actively scouting it was never asked for, and P4's own test for
         // that stays intact below).
+        //
+        // T-178: admins may also delete a session left in progress or paused (Admin Panel > Sessions > Delete Unfinished Session, behind a
+        // confirmation that warns it may be in use), so a stuck session can be cleared. Any status is therefore deletable by an admin of the team.
         allow delete: if ftc_sameTeam(resource.data.teamId) && (
           (resource.data.uid == request.auth.uid && resource.data.status in ["in-progress", "paused"])
-          || (ftc_isAdmin() && resource.data.status == "completed")
+          || (ftc_isAdmin() && resource.data.status in ["completed", "in-progress", "paused"])
         );
       }
 
@@ -1963,6 +1998,25 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // siteTime/{id} (T-345): time on the site, one record per person per team per day (id `{teamId}_{uid}_{day}`), added to by the person's own
+      // device with increments (lib/site-time/). Admins of the team read; a person writes only their own record in their own team, and the totals only grow.
+      function ftc_validSiteTime(id, d) {
+        return d.keys().hasOnly(['teamId', 'uid', 'day', 'month', 'activeMs', 'pages', 'updatedAt'])
+          && d.uid == request.auth.uid
+          && d.day is string && d.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && id == d.teamId + '_' + d.uid + '_' + d.day
+          && d.month == d.teamId + '_' + d.day.split('-')[0] + '-' + d.day.split('-')[1]
+          && d.activeMs is int && d.activeMs >= 0 && d.activeMs <= 86400000
+          && d.pages is int && d.pages >= 0 && d.pages <= 100000;
+      }
+      match /siteTime/{id} {
+        allow read: if ftc_isAdmin() && ftc_sameTeam(resource.data.teamId);
+        allow create: if ftc_isSignedIn() && ftc_sameTeam(request.resource.data.teamId) && ftc_validSiteTime(id, request.resource.data);
+        allow update: if ftc_sameTeam(request.resource.data.teamId) && ftc_validSiteTime(id, request.resource.data)
+          && request.resource.data.activeMs >= resource.data.activeMs && request.resource.data.pages >= resource.data.pages;
+        allow delete: if false;
+      }
+
       // P5: auditLog/{id} — one entry per admin-only scout-data action (Hard
       // Reset, Dismiss Flag, Exclude/Include). Write-once: never updated or
       // deleted by anyone, including admins, so it stays a trustworthy
@@ -2001,7 +2055,7 @@ service cloud.firestore {
       function ftc_validFormEntry(d) {
         return d.keys().hasAll(['teamId', 'uid', 'scoutName', 'formId', 'formVersion', 'formType', 'eventCode', 'values', 'stickyNotes', 'excluded', 'flags', 'createdAt', 'updatedAt'])
           && d.keys().hasOnly(['teamId', 'uid', 'scoutName', 'formId', 'formVersion', 'formType', 'eventCode', 'matchKey', 'alliance', 'teamNumber', 'values',
-                               'stickyNotes', 'linkedEntryId', 'planDifferences', 'flags', 'excluded', 'createdAt', 'updatedAt'])
+                               'stickyNotes', 'linkedEntryId', 'planDifferences', 'flags', 'excluded', 'isTest', 'createdAt', 'updatedAt'])
           && d.formId is string && d.formId.matches('^[A-Za-z0-9_-]{1,40}$')
           && d.formVersion is int && d.formVersion >= 0
           && d.formType in ['lead-scout', 'pit-scout', 'team-strategy', 'match-strategy', 'drive-reflection', 'helper', 'custom']

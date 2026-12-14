@@ -22,6 +22,8 @@ const SIDE = {
 } as const;
 
 /** DOM id a deep link (`?event=&match=`) scrolls to. */
+import { VerifiedCheck } from "@/components/analytics/verified-check";
+
 export function matchRowId(key: string): string {
   return `match-${key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 }
@@ -37,12 +39,15 @@ export function MatchRow({
   expanded,
   onToggle,
   showEvent,
+  verifiedEntryIds,
 }: {
   breakdown: MatchBreakdown;
   schema: ScoutFormSchema;
   expanded: boolean;
   onToggle: () => void;
   showEvent: boolean;
+  /** T-368: entries of alliances a re-scout verified. */
+  verifiedEntryIds?: ReadonlySet<string>;
 }) {
   const { match, red, blue } = breakdown;
   const detailId = `${matchRowId(breakdown.key)}-detail`;
@@ -93,7 +98,7 @@ export function MatchRow({
             transition={springSoft}
             className="overflow-hidden"
           >
-            <MatchDetail breakdown={breakdown} schema={schema} />
+            <MatchDetail breakdown={breakdown} schema={schema} verifiedEntryIds={verifiedEntryIds} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -159,7 +164,8 @@ function TeamLinks({ teams, side, align }: { teams: number[]; side: AllianceColo
 
 // --- detail ----------------------------------------------------------------------
 
-function MatchDetail({ breakdown, schema }: { breakdown: MatchBreakdown; schema: ScoutFormSchema }) {
+function MatchDetail({ breakdown, schema, verifiedEntryIds }: { breakdown: MatchBreakdown; schema: ScoutFormSchema; verifiedEntryIds?: ReadonlySet<string> }) {
+  const verified = (a: AllianceBreakdown) => !!verifiedEntryIds && a.teams.some((t) => t.entry !== null && verifiedEntryIds.has(t.entry.id));
   const { match } = breakdown;
   const shownTotals = [...breakdown.red.teams, ...breakdown.blue.teams].map((t) => t.entry?.score.total ?? 0);
   // One scale for all four robots, so their bars compare with each other.
@@ -168,8 +174,8 @@ function MatchDetail({ breakdown, schema }: { breakdown: MatchBreakdown; schema:
   return (
     <div className="flex flex-col gap-4 border-t border-[var(--glass-border)] p-4">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <AllianceCard side="red" alliance={breakdown.red} winner={breakdown.winner === "red"} scaleMax={scaleMax} schema={schema} />
-        <AllianceCard side="blue" alliance={breakdown.blue} winner={breakdown.winner === "blue"} scaleMax={scaleMax} schema={schema} />
+        <AllianceCard side="red" alliance={breakdown.red} verified={verified(breakdown.red)} winner={breakdown.winner === "red"} scaleMax={scaleMax} schema={schema} />
+        <AllianceCard side="blue" alliance={breakdown.blue} verified={verified(breakdown.blue)} winner={breakdown.winner === "blue"} scaleMax={scaleMax} schema={schema} />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -199,9 +205,11 @@ function AllianceCard({
   winner,
   scaleMax,
   schema,
+  verified,
 }: {
   side: AllianceColor;
   alliance: AllianceBreakdown;
+  verified: boolean;
   winner: boolean;
   scaleMax: number;
   schema: ScoutFormSchema;
@@ -236,7 +244,7 @@ function AllianceCard({
         <div className="text-right">
           <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Accuracy</div>
           <div className={cn("text-xl font-semibold tabular-nums", alliance.accuracy !== null && getPercentColor(alliance.accuracy))}>
-            {alliance.accuracy === null ? "—" : `${Math.round(alliance.accuracy)}%`}
+            {alliance.accuracy === null ? "—" : `${Math.round(alliance.accuracy)}%`} <VerifiedCheck accuracy={alliance.accuracy} verified={verified} />
           </div>
         </div>
       </div>

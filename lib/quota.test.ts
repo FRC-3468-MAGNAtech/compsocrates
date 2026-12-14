@@ -18,7 +18,7 @@ vi.mock("@/lib/team-roster", () => ({ loadRosterExtras: async () => ({ members: 
 vi.mock("@/lib/personal/scope", () => ({ personalScopeUid: () => null }));
 vi.mock("@/lib/auth", async () => {
   const { createContext } = await vi.importActual<typeof import("react")>("react");
-  return { AuthContext: createContext(null), useAuth: () => ({ user: h.user, loading: false, profile: null }) };
+  return { AuthContext: createContext(null), RootAuthContext: createContext(null), useAuth: () => ({ user: h.user, loading: false, profile: null }) };
 });
 
 import * as fake from "@/test-stubs/fake-firestore";

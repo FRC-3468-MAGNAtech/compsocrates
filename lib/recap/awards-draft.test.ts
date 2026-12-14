@@ -46,3 +46,14 @@ describe("recap draft", () => {
     expect(eventChoices([{ key: "e1", name: "One" }], draft, (k) => `Name ${k}`)).toEqual([{ key: "e1", name: "One" }, { key: "old", name: "Name old" }]);
   });
 });
+
+describe("T-253 recap opening day", () => {
+  it("round-trips through the draft and is checked", async () => {
+    const { draftFromConfig, draftToPayload, draftProblems } = await import("@/lib/recap/awards-draft");
+    const { EMPTY_RECAP_CONFIG } = await import("@/lib/recap/awards");
+    const draft = draftFromConfig({ ...EMPTY_RECAP_CONFIG, seasons: { rebuilt: { end: null, prescout: [], opens: "2026-06-20" } } });
+    expect(draft.seasons.rebuilt.opens).toBe("2026-06-20");
+    expect(draftToPayload(draft).seasons.rebuilt).toEqual({ end: null, prescout: [], opens: "2026-06-20" });
+    expect(draftProblems({ ...draft, seasons: { rebuilt: { end: "", prescout: [], opens: "nope" } } })).toContain("A recap opening must be a real day.");
+  });
+});

@@ -153,6 +153,59 @@ export function summarizeAssignments(ctx: EventContext, slots: ScheduleSlot[] | 
   return { counts, slots: slotKeys, hasSchedule: (slots?.length ?? 0) > 0 };
 }
 
+/** A sub-in request as Scout Status needs it (`lib/sub-ins/model.ts`): the robot, who asked, who took it, and its status right now. */
+export type StatusSubIn = { matchType: MatchType; matchNumber: number; teamNumber: number; requestedById: string; requestedByName: string; claimedById: string | null; claimedByName: string | null; status: "open" | "claimed" };
+
+/**
+ * T-370 / T-372: a claimed sub-in moves its robot from the scout who asked to the scout who took it (CS: the claimer is treated as assigned to
+ * that match and team). T-396 (owner, 2026-12-14): the match moves in the targets (counts) too, so the scout who asked is not missing it and the
+ * one who took it is not over their target. Open requests change nothing here.
+ */
+export function withClaimedSubIns(ctx: EventContext, assigned: AssignedSummary, subIns: readonly StatusSubIn[]): AssignedSummary {
+  const claimed = subIns.filter((s) => s.status === "claimed" && s.claimedById && ctx.includes(s.matchType, s.matchNumber));
+  if (claimed.length === 0) return assigned;
+  const slots = new Map([...assigned.slots].map(([uid, set]) => [uid, new Set(set)]));
+  const counts = new Map([...assigned.counts].map(([uid, row]) => [uid, { ...row }]));
+  const hasMatch = (uid: string, matchKey: string) => [...(slots.get(uid) ?? [])].some((slot) => matchKeyOfSlot(slot) === matchKey);
+  const bump = (uid: string, category: StatusCategory, by: number) => {
+    const row = counts.get(uid) ?? perCategory(() => 0);
+    row[category] = Math.max(0, row[category] + by);
+    counts.set(uid, row);
+  };
+  for (const s of claimed) {
+    const matchKey = matchKeyOf(ctx.eventCode, s.matchType, s.matchNumber);
+    const slot = `${matchKey}|${s.teamNumber}`;
+    const category = ctx.categoryOf(s.matchType, s.matchNumber);
+    const requester = slots.get(s.requestedById);
+    if (requester?.delete(slot) && !hasMatch(s.requestedById, matchKey)) bump(s.requestedById, category, -1);
+    const takerHadMatch = hasMatch(s.claimedById!, matchKey);
+    const mine = slots.get(s.claimedById!) ?? new Set<string>();
+    mine.add(slot);
+    slots.set(s.claimedById!, mine);
+    if (!takerHadMatch) bump(s.claimedById!, category, 1);
+  }
+  return { ...assigned, slots, counts };
+}
+
+/** `${matchKey}|${teamNumber}` -> the scouts assigned to that robot (after claimed sub-ins), for the coverage tooltips (T-370). */
+export function assigneesBySlot(assignedSlots: ReadonlyMap<string, ReadonlySet<string>>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const [uid, set] of assignedSlots) for (const slot of set) out.set(slot, [...(out.get(slot) ?? []), uid]);
+  return out;
+}
+
+const matchKeyOfSlot = (slot: string): string => slot.slice(0, slot.lastIndexOf("|"));
+
+/**
+ * T-372: only the entries of matches the scout was assigned (any robot of that match, so a swapped robot still counts), so matches scouted
+ * without an assignment (on a lunch break, say) do not make a scout look as if they met their goal.
+ */
+export function assignedEntriesOnly<E extends Pick<AnalyticsEntry, "uid" | "eventCode" | "matchType" | "matchNumber">>(entries: readonly E[], assignedSlots: ReadonlyMap<string, ReadonlySet<string>>): E[] {
+  const matchesByUid = new Map<string, Set<string>>();
+  for (const [uid, set] of assignedSlots) matchesByUid.set(uid, new Set([...set].map(matchKeyOfSlot)));
+  return entries.filter((e) => matchesByUid.get(e.uid)?.has(matchKeyOf(e.eventCode, e.matchType, e.matchNumber)) ?? false);
+}
+
 export type TargetCell = { value: number | null; source: "assignments" | "manual" | "none" };
 
 /**
@@ -257,6 +310,10 @@ export function buildScoutRows(input: {
     const last = mine.reduce<Counted | null>((best, m) => (best === null || m.entry.submittedAt > best.entry.submittedAt ? m : best), null);
     const scoutedSlots = new Set(mine.map((m) => `${m.matchKey}|${m.entry.teamNumber}`));
     const assigned = input.assignedSlots.get(scout.uid);
+    // T-395 (owner, 2026-12-14): with a published schedule the Status grade counts only the assigned matches the scout scouted (any robot of the
+    // match), so forms filled for matches nobody assigned them don't make them look done. A scout with no assignment keeps the plain count.
+    const assignedMatches = input.hasAssignments && assigned && assigned.size > 0 ? new Set([...assigned].map(matchKeyOfSlot)) : null;
+    const graded = assignedMatches ? new Set(mine.filter((m) => assignedMatches.has(m.matchKey)).map((m) => m.matchKey)).size : mine.length;
 
     return {
       uid: scout.uid,
@@ -271,7 +328,7 @@ export function buildScoutRows(input: {
       avgAccuracy: scoredAccuracies.length > 0 ? scoredAccuracies.reduce((a, b) => a + b, 0) / scoredAccuracies.length : null,
       flagged: mine.filter((m) => entryFlagged(m.entry)).length,
       missingAssigned: input.hasAssignments ? [...(assigned ?? [])].filter((slot) => !scoutedSlots.has(slot)).length : null,
-      status: scoutStatusPill({ entries: mine.length, target: totalTarget, playedFraction: input.playedFraction }),
+      status: scoutStatusPill({ entries: graded, target: totalTarget, playedFraction: input.playedFraction }),
     };
   });
 }
@@ -297,7 +354,15 @@ export function playedFractionOf(events: EventContext[]): number | null {
 
 // --- coverage --------------------------------------------------------------------------------
 
-export type RobotCoverage = { teamNumber: number; alliance: "red" | "blue"; scouts: { uid: string; name: string }[] };
+export type RobotCoverage = {
+  teamNumber: number;
+  alliance: "red" | "blue";
+  scouts: { uid: string; name: string }[];
+  /** T-370: who Assignments (after claimed sub-ins) gave this robot to; empty when nobody. */
+  assignedTo: { uid: string; name: string }[];
+  /** T-370: a sub-in request standing for this robot (open or claimed), if any. */
+  subIn: { status: "open" | "claimed"; requestedByName: string; claimedByName: string | null } | null;
+};
 
 export type MatchCoverage = {
   match: StatusMatch;
@@ -313,7 +378,25 @@ export type MatchCoverage = {
  * who scouted it (two scouts on one robot = two checks). Uses the same filtered entries
  * as the table, so the accuracy filter and exclusions apply to the ticks too.
  */
-export function buildCoverage(input: { events: EventContext[]; entries: AnalyticsEntry[]; practiceDataset: boolean }): MatchCoverage[] {
+export function buildCoverage(input: {
+  events: EventContext[];
+  entries: AnalyticsEntry[];
+  practiceDataset: boolean;
+  /** T-370: `${matchKey}|${teamNumber}` -> assigned uids (`assigneesBySlot`). */
+  assignees?: ReadonlyMap<string, readonly string[]>;
+  /** T-370: sub-in requests by event code. */
+  subIns?: ReadonlyMap<string, readonly StatusSubIn[]>;
+  nameFor?: (uid: string) => string;
+}): MatchCoverage[] {
+  const nameOf = input.nameFor ?? ((uid: string) => uid);
+  const subInBySlot = new Map<string, StatusSubIn>();
+  for (const [eventCode, list] of input.subIns ?? []) {
+    for (const s of list) {
+      const key = `${matchKeyOf(eventCode, s.matchType, s.matchNumber)}|${s.teamNumber}`;
+      // A claimed request wins over an open one for the same robot.
+      if (!subInBySlot.has(key) || s.status === "claimed") subInBySlot.set(key, s);
+    }
+  }
   const scoutsBySlot = new Map<string, Map<string, string>>();
   for (const entry of input.entries) {
     const key = `${matchKeyOf(entry.eventCode, entry.matchType, entry.matchNumber)}|${entry.teamNumber}`;
@@ -323,11 +406,17 @@ export function buildCoverage(input: { events: EventContext[]; entries: Analytic
   }
   return input.events.flatMap((ctx) =>
     ctx.matches.map((match) => {
-      const robot = (teamNumber: number, alliance: "red" | "blue"): RobotCoverage => ({
-        teamNumber,
-        alliance,
-        scouts: [...(scoutsBySlot.get(`${match.key}|${teamNumber}`) ?? new Map<string, string>()).entries()].map(([uid, name]) => ({ uid, name })),
-      });
+      const robot = (teamNumber: number, alliance: "red" | "blue"): RobotCoverage => {
+        const slot = `${match.key}|${teamNumber}`;
+        const sub = subInBySlot.get(slot);
+        return {
+          teamNumber,
+          alliance,
+          scouts: [...(scoutsBySlot.get(slot) ?? new Map<string, string>()).entries()].map(([uid, name]) => ({ uid, name })),
+          assignedTo: (input.assignees?.get(slot) ?? []).map((uid) => ({ uid, name: nameOf(uid) })),
+          subIn: sub ? { status: sub.status, requestedByName: sub.requestedByName, claimedByName: sub.claimedByName } : null,
+        };
+      };
       const robots = [...match.red.map((t) => robot(t, "red")), ...match.blue.map((t) => robot(t, "blue"))];
       return { match, robots, scoutedCount: robots.filter((r) => r.scouts.length > 0).length, state: input.practiceDataset || match.played ? ("played" as const) : ("upcoming" as const) };
     })

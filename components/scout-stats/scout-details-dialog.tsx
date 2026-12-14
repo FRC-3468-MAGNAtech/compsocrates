@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { VerifiedCheck } from "@/components/analytics/verified-check";
 import Link from "@/components/program/link";
 import { AlertTriangle, ArrowUpRight, Eye, EyeOff, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +34,8 @@ export function ScoutDetailsDialog({
   actorName,
   allSessionsForScout,
   rescoutLines,
+  bestScout,
+  verifiedEntryIds,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -47,6 +50,10 @@ export function ScoutDetailsDialog({
   allSessionsForScout: PracticeSession[];
   /** T-099 (Real Event, for Team Mentors, Team Coaches and admins): one line per alliance whose re-scout check failed with this scout among its live scouts. */
   rescoutLines?: string[];
+  /** T-378: the scout's Best Scout ranking and the Recommend button, shown below the figures. */
+  bestScout?: React.ReactNode;
+  /** T-368: entries of alliances a re-scout verified (a check beside a 75%+ accuracy). */
+  verifiedEntryIds?: ReadonlySet<string>;
 }) {
   const [showAll, setShowAll] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -139,6 +146,8 @@ export function ScoutDetailsDialog({
             <Stat label="Last scouted" value={formatDate(detail.lastScoutedAt)} />
           </div>
 
+          {bestScout}
+
           {!isPractice && <AccuracyRanges rows={detail.accuracyRanges ?? []} />}
 
           {isPractice ? (
@@ -230,7 +239,7 @@ export function ScoutDetailsDialog({
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="glass" className="font-mono">{e.matchLabel}</Badge>
                       <span className={`ml-auto font-semibold tabular-nums ${e.excluded ? "line-through text-[var(--muted-foreground)]" : e.accuracy !== null ? getPercentColor(e.accuracy) : ""}`}>
-                        {e.accuracy === null ? "?" : `${Math.round(e.accuracy)}%`}
+                        {e.accuracy === null ? "?" : `${Math.round(e.accuracy)}%`} {!e.excluded && <VerifiedCheck accuracy={e.accuracy} verified={verifiedEntryIds?.has(e.entryId) ?? false} />}
                       </span>
                     </div>
                     {(e.activeAutoFlagTitles.length > 0 || e.manualFlagReasons.length > 0) && (

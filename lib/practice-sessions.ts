@@ -36,6 +36,7 @@ import type { SnapshotDoc } from "@/lib/snapshot/model";
 import { applySessionOverlay, noteSessionWrite, pendingSessionTouches, subscribeSessionWrites, touchKey } from "@/lib/snapshot/session-overlay";
 import type { Difficulty } from "@/lib/difficulty";
 import type { MatchType } from "@/lib/events/types";
+import { testStamp } from "@/lib/test-account";
 
 export type SessionKind = "solo" | "live" | "lobby";
 export type SessionStatus = "in-progress" | "paused" | "completed";
@@ -74,6 +75,8 @@ export type PracticeSession = {
   platform: Platform;
   flags: SessionFlag[];
   excluded: boolean;
+  /** T-288: saved by a Test Account: left out of every real analytics view, stat, leaderboard and achievement. Absent on real data. */
+  isTest?: boolean;
   /** Set only on a session read from CS's own `practiceSessions` docs that was a live-practice snapshot (`isLivePracticeScouting`). Accuracy stats skip these, as old CS did. */
   csLive?: boolean;
   lobbyId: string | null;
@@ -156,8 +159,10 @@ export async function claimSessionId(teamId: string, uid: string, kind: SessionK
   const personalUid = personalScopeUid();
   if (personalUid) return claimPersonalSession(program, personalUid, maxAttempts);
   const port = programData(program)?.practice;
+  // T-288: a Test Account's session is test data.
+  const stamp = testStamp(program);
   if (port) {
-    const id = await port.claimSession(teamId, uid, kind);
+    const id = await port.claimSession(teamId, uid, kind, stamp);
     noteSessionWrite(program, id);
     return id;
   }
@@ -175,6 +180,7 @@ export async function claimSessionId(teamId: string, uid: string, kind: SessionK
       startedAt: Date.now(),
       timestamp: Date.now(),
       createdAt: serverTimestamp(),
+      ...stamp,
     },
     maxAttempts
   );

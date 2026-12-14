@@ -16,6 +16,7 @@ import { useProgramConfig } from "@/lib/program/context";
 import { parseTeamNumber } from "@/lib/team-number";
 import { RoleChoiceSection } from "@/components/team/role-choice-section";
 import { OrganizationNameSection } from "@/components/team/organization-name-section";
+import { AdminsSeeProfilesSetting } from "@/components/admin/admins-see-profiles-setting";
 
 const MAX_TEAM_NAME = 80;
 
@@ -132,6 +133,7 @@ export default function TeamSettingsPage() {
       )}
       {teamId && <RoleChoiceSection teamId={teamId} canEdit={isAdmin} />}
       {teamId && <OrganizationNameSection teamId={teamId} canEdit={isAdmin} />}
+      {teamId && <AdminsSeeProfilesSetting teamId={teamId} canEdit={isAdmin} />}
       <OwnershipSection />
     </div>
   );

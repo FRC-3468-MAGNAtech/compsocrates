@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, Check, Lock, LockOpen, Shuffle, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ClearScheduleButton } from "@/components/assignments/clear-schedule-button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Input, Label } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,6 +13,7 @@ import { assignmentProgress, countsOf, distributeTeams, setTeamLocked, setTeamSc
 import { randomSeed } from "@/lib/scheduler/rng";
 import { TEAM_ASSIGN_KIND_INFO, type TeamAssignKind, type TeamAssignmentsDoc, type TeamAssignVersion } from "@/lib/team-assignments/model";
 import { cn } from "@/lib/utils";
+import { shownName } from "@/lib/people/display-name";
 
 // P31: one Assignments tab for Pit Scouting or Team Strategy. TeamAssignmentsView is the pure screen (settings, preview/edit table, per-scout totals, publish and undo for
 // someone who can edit; "my teams" for a scout); TeamAssignmentsPanel is wired to live data in team-assignments-connected.tsx.
@@ -36,6 +38,8 @@ export type TeamAssignmentsViewProps = {
   publishing?: boolean;
   onPublish: (version: Omit<TeamAssignVersion, "generatedBy" | "generatedAt">) => void;
   onUndo: () => void;
+  /** T-285: clears the published version (Undo brings it back). */
+  onClear?: () => Promise<void>;
 };
 
 const MODE_LABEL: Record<DistributeMode, string> = { "balanced-random": "Balanced random", "sequential-blocks": "Sequential blocks (by team number)" };
@@ -93,7 +97,7 @@ function MyTeams({ kind, published, me, done, teams }: TeamAssignmentsViewProps)
 
 // --- the editor ---------------------------------------------------------------------------------------------------------
 
-function Editor({ kind, teams, isOurs, eligible, others, published, nameOf, publishing, onPublish, onUndo, info }: TeamAssignmentsViewProps & { info: (typeof TEAM_ASSIGN_KIND_INFO)[TeamAssignKind] }) {
+function Editor({ kind, teams, isOurs, eligible, others, published, nameOf, publishing, onPublish, onUndo, onClear, info }: TeamAssignmentsViewProps & { info: (typeof TEAM_ASSIGN_KIND_INFO)[TeamAssignKind] }) {
   const [includeOurs, setIncludeOurs] = useState(false);
   const [mode, setMode] = useState<DistributeMode>("balanced-random");
   const [coverage, setCoverage] = useState<1 | 2>(2);
@@ -190,7 +194,7 @@ function Editor({ kind, teams, isOurs, eligible, others, published, nameOf, publ
               <li key={s.uid}>
                 <label className={cn("flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-sm", excluded.has(s.uid) ? "border-[var(--glass-border)] opacity-50" : "border-[var(--color-primary)]")}>
                   <input type="checkbox" checked={!excluded.has(s.uid)} onChange={() => setExcluded((cur) => { const next = new Set(cur); if (next.has(s.uid)) next.delete(s.uid); else next.add(s.uid); return next; })} aria-label={s.name} />
-                  {s.name}
+                  {shownName(s)}
                   {s.noAccess && <span className="text-[10px] text-amber-300" title="Can't open this form yet">no access</span>}
                 </label>
               </li>
@@ -240,7 +244,7 @@ function Editor({ kind, teams, isOurs, eligible, others, published, nameOf, publ
           <ul className="flex flex-wrap gap-2" data-testid="scout-totals">
             {pool.map((s) => (
               <li key={s.uid} data-testid={`total-${s.uid}`} className="rounded-full border border-[var(--glass-border)] px-3 py-1 text-xs">
-                {s.name} <strong className="ml-1 tabular-nums">{counts[s.uid] ?? 0}</strong>
+                {shownName(s)} <strong className="ml-1 tabular-nums">{counts[s.uid] ?? 0}</strong>
               </li>
             ))}
           </ul>
@@ -279,7 +283,7 @@ function Editor({ kind, teams, isOurs, eligible, others, published, nameOf, publ
                           <option value="">{slot === 0 ? "Unassigned" : "—"}</option>
                           {pool.filter((s) => s.uid !== r.scoutUids[1 - slot]).map((s) => (
                             <option key={s.uid} value={s.uid}>
-                              {s.name}
+                              {shownName(s)}
                             </option>
                           ))}
                         </select>
@@ -312,6 +316,7 @@ function Editor({ kind, teams, isOurs, eligible, others, published, nameOf, publ
                   <Undo2 className="h-3.5 w-3.5" /> Undo to previous version
                 </Button>
               )}
+              {onClear && <ClearScheduleButton what={`${info.noun} schedule`} onConfirm={onClear} />}
             </div>
           </div>
           <ul className="flex flex-wrap gap-2" data-testid="published-totals">
@@ -335,7 +340,16 @@ function Editor({ kind, teams, isOurs, eligible, others, published, nameOf, publ
           </div>
         </GlassPanel>
       )}
-      {!published?.current && !draft && <p className="text-sm text-[var(--muted-foreground)]">No assignment published yet for this event.</p>}
+      {!published?.current && !draft && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm text-[var(--muted-foreground)]">{published?.previous ? "The published schedule was cleared." : "No assignment published yet for this event."}</p>
+          {published?.previous && (
+            <Button variant="ghost" size="sm" className="gap-1.5" onClick={onUndo} data-testid="undo-clear">
+              <Undo2 className="h-3.5 w-3.5" /> Undo
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

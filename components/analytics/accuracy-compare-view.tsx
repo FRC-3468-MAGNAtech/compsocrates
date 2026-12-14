@@ -22,6 +22,8 @@ import { useProgramData } from "@/lib/program/data";
 import type { FullGamePlugin, PhaseScore, RescoutField } from "@/lib/games/types";
 import { EventName } from "@/components/events/event-name";
 import { cn } from "@/lib/utils";
+import { PercentModeToggle } from "@/components/analytics/percent-mode-toggle";
+import { percentIn, percentLabel, percentModeName, usePercentMode, type PercentMode } from "@/lib/analytics/percent-mode";
 
 /** "level-2" / "outpost_side" to "Level 2" / "Outpost Side"; empty and zero-ish values to a dash (CS `toDisplayTitle`). */
 function titleCase(value: string): string {
@@ -44,6 +46,7 @@ export function formatFieldValue(value: unknown): string {
 const NO_PLUGINS: readonly FullGamePlugin<string>[] = [];
 
 export function AccuracyCompareView() {
+  const [percentMode, setPercentMode] = usePercentMode();
   const params = useSearchParams();
   const gamePlugins = useProgramData()?.games.plugins ?? NO_PLUGINS;
   const { profile } = useAuth();
@@ -119,7 +122,12 @@ export function AccuracyCompareView() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {comparison && comparison.summaryPercent !== null && <Badge variant="glass" className="px-4 py-2 text-sm font-semibold">Line-by-line diff: {comparison.summaryPercent}%</Badge>}
+            <PercentModeToggle mode={percentMode} onChange={setPercentMode} />
+            {comparison && comparison.summaryPercent !== null && (
+              <Badge variant="glass" className="px-4 py-2 text-sm font-semibold">
+                Line-by-line {percentModeName(percentMode).toLowerCase()}: {percentIn(percentMode, comparison.summaryPercent)}%
+              </Badge>
+            )}
             <AnalyticsLink href="/analytics/accuracy-compare" className="glass-pill inline-flex min-h-11 items-center rounded-full px-4 text-xs font-medium">
               All re-scouts
             </AnalyticsLink>
@@ -145,7 +153,7 @@ export function AccuracyCompareView() {
         <ul className="flex flex-col gap-4">
           {comparison.teams.map((team) => (
             <li key={team.teamNumber}>
-              <TeamCard team={team} />
+              <TeamCard team={team} percentMode={percentMode} />
             </li>
           ))}
         </ul>
@@ -191,7 +199,7 @@ function EntryColumn({ label, entry, score }: { label: string; entry: TeamCompar
   );
 }
 
-function TeamCard({ team }: { team: TeamComparison }) {
+function TeamCard({ team, percentMode }: { team: TeamComparison; percentMode: PercentMode }) {
   const [differencesOnly, setDifferencesOnly] = useState(false);
   const fields: RescoutField[] = team.diff?.fields ?? [];
   const shown = differencesOnly ? fields.filter((f) => f.diff > 0) : fields;
@@ -203,7 +211,7 @@ function TeamCard({ team }: { team: TeamComparison }) {
         <h3 className="text-base font-semibold">
           {team.robotLabel} · Team <span className="tabular-nums">{team.teamNumber}</span>
         </h3>
-        {team.diff && <Badge variant={team.diff.diffPercent > 5 ? "warning" : "success"}>Diff {team.diff.diffPercent}%</Badge>}
+        {team.diff && <Badge variant={team.diff.diffPercent > 5 ? "warning" : "success"}>{percentLabel(percentMode, team.diff.diffPercent)}</Badge>}
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         <EntryColumn label="OG scout" entry={team.original} score={team.originalScore} />
@@ -233,7 +241,7 @@ function TeamCard({ team }: { team: TeamComparison }) {
                     Exemplar
                   </th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">
-                    Diff
+                    {percentModeName(percentMode)}
                   </th>
                 </tr>
               </thead>
@@ -252,7 +260,7 @@ function TeamCard({ team }: { team: TeamComparison }) {
                       </th>
                       <td className="px-3 py-2 tabular-nums">{formatFieldValue(f.original)}</td>
                       <td className="px-3 py-2 tabular-nums">{formatFieldValue(f.exemplar)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{f.diff > 0 ? <span className="font-semibold">Differs ({Math.round(f.diff * 100)}%)</span> : <span className="text-[var(--muted-foreground)]">Same</span>}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{f.diff > 0 ? <span className="font-semibold">Differs ({percentIn(percentMode, Math.round(f.diff * 100))}%)</span> : <span className="text-[var(--muted-foreground)]">Same</span>}</td>
                     </tr>
                   ))
                 )}

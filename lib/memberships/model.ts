@@ -39,6 +39,8 @@ export type MembershipDoc = RoleSnapshot & {
   teamId: string;
   /** Display-name snapshot. Never an email. */
   name: string;
+  /** T-394, additive, server-written (the identity sync): the person's preferred name (T-324), shown in place of `name` where set. */
+  preferredName?: string;
   status: MembershipStatus;
   origin: MembershipOrigin;
   /** Epoch milliseconds. */
@@ -234,6 +236,7 @@ export function readMembership(data: Record<string, unknown> | undefined | null)
     teamId: data.teamId,
     ...roleSnapshotOf(data),
     name: typeof data.name === "string" ? data.name : "",
+    ...(typeof data.preferredName === "string" && data.preferredName.trim() !== "" ? { preferredName: data.preferredName.trim().slice(0, MEMBERSHIP_LIMITS.name) } : {}),
     status: data.status === "past" ? "past" : "active",
     origin: data.origin === "verified" ? "verified" : "pointer",
     joinedAt: num(data.joinedAt),

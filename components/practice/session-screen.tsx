@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Info, Play, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import { useForms } from "@/lib/forms/forms-context";
 import { useProgram } from "@/lib/program/context";
+import { clearDraft, draftFor, readDraft, writeDraft } from "@/lib/practice-draft";
 import { useProgramData } from "@/lib/program/data";
 import { formWithRoles } from "@/lib/forms/alliance-role";
 import { practiceOutcome } from "@/lib/practice-outcome";
@@ -65,12 +66,17 @@ export function SessionScreen({
   /** `rescoutRows`: a re-scout's requests as just written (T-254), so the finish screen can show its result without reading them back. */
   onCompleted: (rescoutRows?: Rescout[]) => void;
 }) {
+  // T-323: an unfinished robot kept on this device (answers, comment notes, video time) from an earlier visit; restored once, for that robot only.
+  const draftProgram = useProgram();
+  const [restoredDraft] = useState(() =>
+    rescout ? null : draftFor(readDraft(draftProgram, session.uid), { id: session.id, robotIndex: session.completedRobots.length, teamNumber: session.robots[session.completedRobots.length] })
+  );
   const [robotIndex, setRobotIndex] = useState(session.completedRobots.length);
   const [readyOverlay, setReadyOverlay] = useState(true);
   const [videoEnded, setVideoEnded] = useState(false);
   // The comments drawer's text for the robot being scouted: it is the form's `comments` value (ScoutForm commentsMode="popout"), cleared for each robot.
   // P28: the drawer's sticky notes for the robot being scouted (its `comments` text is derived from them); cleared for each robot.
-  const [notes, setNotes] = useState<StickyNote[]>([]);
+  const [notes, setNotes] = useState<StickyNote[]>(() => restoredDraft?.notes ?? []);
   const [breakMenuOpen, setBreakMenuOpen] = useState(false);
   const [pendingRobot, setPendingRobot] = useState<PendingRobot | null>(null);
   const [changeMatchConfirmOpen, setChangeMatchConfirmOpen] = useState(false);
@@ -81,6 +87,11 @@ export function SessionScreen({
   const [error, setError] = useState<FirestoreFailure | null>(null);
 
   const scoutFormRef = useRef<ScoutFormHandle>(null);
+  // The latest notes for the draft saver (it runs outside render).
+  const notesRef = useRef(notes);
+  useEffect(() => {
+    notesRef.current = notes;
+  }, [notes]);
   const videoRef = useRef<VideoPlayerHandle>(null);
 
   const program = useProgram();
@@ -95,8 +106,52 @@ export function SessionScreen({
 
   const handleStart = () => {
     setReadyOverlay(false);
+    // T-323: a restored robot starts where the scout left the video.
+    if (restoredDraft && restoredDraft.robotIndex === robotIndex && restoredDraft.videoTime > 0) videoRef.current?.seek(restoredDraft.videoTime);
     videoRef.current?.play();
   };
+
+  // T-323: while a robot is scouted, keep it on this device every few seconds and when the page is hidden or left, so leaving mid-match loses nothing.
+  // An explicit Next, Finish, Pause, Cancel or Change Match sets `leaving` and clears the draft, so nothing is kept after it.
+  const leaving = useRef(false);
+  const forgetDraft = () => {
+    leaving.current = true;
+    clearDraft(program, session.uid);
+  };
+  useEffect(() => {
+    if (readyOverlay || breakMenuOpen || rescout || (session.mode !== "trial" && session.mode !== "competitive")) return;
+    const mode = session.mode;
+    leaving.current = false;
+    const save = () => {
+      const handle = scoutFormRef.current;
+      if (leaving.current || !handle) return;
+      writeDraft(program, session.uid, {
+        sessionId: session.id,
+        seasonId: session.seasonId,
+        mode,
+        difficulty: session.difficulty ?? null,
+        robotIndex,
+        robotCount: session.robots.length,
+        teamNumber,
+        values: handle.getValues().values,
+        notes: notesRef.current,
+        videoTime: videoRef.current?.getCurrentTime() ?? 0,
+        savedAt: new Date().toISOString(),
+      });
+    };
+    const timer = setInterval(save, 3000);
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") save();
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", save);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", save);
+      save();
+    };
+  }, [readyOverlay, breakMenuOpen, rescout, program, session.uid, session.id, session.seasonId, session.mode, session.difficulty, session.robots.length, robotIndex, teamNumber]);
 
   // How far through the clip playback is, or null when that can't be known (no end time and the player hasn't reported a
   // length) — the "Finished Early" flag skips itself on null (FIX3). Without a library video it's the 2:30 placeholder.
@@ -196,6 +251,7 @@ export function SessionScreen({
         flags: flags.map((f) => ({ ...f, dismissed: false })),
         finishedAt: new Date().toISOString(),
       }, undefined, program);
+      forgetDraft();
       onCompleted(rescoutRows ?? undefined);
     } catch (err) {
       setError(describeFirestoreError("Couldn't finish the session.", err));
@@ -206,6 +262,7 @@ export function SessionScreen({
 
   const handleContinue = async () => {
     if (!pendingRobot) return;
+    forgetDraft();
     setSaving(true);
     setError(null);
     try {
@@ -217,7 +274,8 @@ export function SessionScreen({
       setNotes([]);
       setReadyOverlay(true);
       setVideoEnded(false);
-      videoRef.current?.seek(windowStart(libraryMatch.video));
+      // T-316: held paused behind the ready screen (a plain seek let YouTube resume playback there).
+      videoRef.current?.reset(windowStart(libraryMatch.video));
     } catch (err) {
       setError(describeFirestoreError("Couldn't save that robot's entry.", err));
     } finally {
@@ -227,6 +285,7 @@ export function SessionScreen({
 
   const handlePause = async () => {
     if (!pendingRobot) return;
+    forgetDraft();
     setSaving(true);
     setError(null);
     try {
@@ -243,6 +302,7 @@ export function SessionScreen({
   };
 
   const handleEndOrCancel = async () => {
+    forgetDraft();
     await deletePracticeSession(session.id, program);
     onExitToMatchSelect();
   };
@@ -294,6 +354,7 @@ export function SessionScreen({
       )}
 
       <ScoutingWorkspace
+        formKey={robotIndex}
         video={
           <div className="relative h-full w-full">
             <VideoPlayer ref={videoRef} fill video={libraryMatch.video} usePlaceholder={usePlaceholder} lockPause={session.mode === "competitive"} onEnded={() => setVideoEnded(true)} />
@@ -328,7 +389,7 @@ export function SessionScreen({
             hideMatchPicker
             showSubmitButton={false}
             lockedFields={["teamNumber"]}
-            prefill={{ teamNumber, scoutName: session.scoutName }}
+            prefill={{ teamNumber, scoutName: session.scoutName, ...(restoredDraft && restoredDraft.robotIndex === robotIndex ? { values: restoredDraft.values } : {}) }}
             // one session, two robots: the same seeded rule gives each robot an opposite role
             allianceRole={allianceRoleFor(form, { eventKey: session.libraryMatchId ?? "", matchType: session.matchType ?? "", matchNumber: session.matchNumber ?? 0, alliance: session.alliance, sessionId: session.id, teams: session.robots, teamNumber })}
             commentsMode="popout"

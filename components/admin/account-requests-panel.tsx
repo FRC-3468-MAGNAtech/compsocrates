@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { DELETE_CONFIRMATION_WORD } from "@/lib/deletion/constants";
 import { accountRequestsApi, type AccountRequestRow, type RelinkRequestRow } from "@/lib/deletion/client";
 import { ACCOUNT_REQUESTS_TEXT as T, friendlyDeletionError } from "@/lib/deletion/strings";
-import { personName } from "@/lib/people/display-name";
+import { personName, shownName } from "@/lib/people/display-name";
 import { useProgram } from "@/lib/program/context";
 import { useTeamMembers, type TeamMember } from "@/lib/team-members";
 
@@ -229,7 +229,7 @@ export function AccountRequestsPanel() {
               <SelectContent>
                 {candidates.map((m) => (
                   <SelectItem key={m.uid} value={m.uid}>
-                    {m.name}
+                    {shownName(m)}
                   </SelectItem>
                 ))}
               </SelectContent>

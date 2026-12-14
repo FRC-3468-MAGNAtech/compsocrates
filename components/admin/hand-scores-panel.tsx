@@ -29,6 +29,7 @@ import { knownTeamsFor } from "@/lib/scheduler/known-matches";
 import { useLibraryAdapter } from "@/lib/library/adapter";
 import { handScoreToMatch } from "@/lib/library/hand-added";
 import type { EventMatch, MatchType } from "@/lib/events/types";
+import { keepPlayedTypes } from "@/lib/events/match-types";
 
 const MATCH_TYPES: { value: MatchType; label: string }[] = [
   { value: "Qualification", label: "Qualification" },
@@ -59,6 +60,8 @@ export function HandScoresPanel({ teamId, actorUid, actorName }: { teamId: strin
   const program = useProgram();
   const forms = useForms();
   const { allianceSize } = useProgramConfig().event;
+  // T-320: no Practice level for a program that plays no practice matches at events.
+  const matchTypes = keepPlayedTypes(MATCH_TYPES, useProgramConfig().event, (t) => t.value);
   const [seasonId, setSeasonId] = useState(forms.defaultSeasonId);
   const [eventCode, setEventCode] = useState("");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -314,7 +317,7 @@ export function HandScoresPanel({ teamId, actorUid, actorName }: { teamId: strin
                     <SelectValue>{MATCH_TYPES.find((t) => t.value === draft.matchType)?.label}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    {MATCH_TYPES.map((t) => (
+                    {matchTypes.map((t) => (
                       <SelectItem key={t.value} value={t.value}>
                         {t.label}
                       </SelectItem>

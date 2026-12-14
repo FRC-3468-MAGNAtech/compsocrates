@@ -480,3 +480,27 @@ describe("planRecaps: season ends, old games and prescouting (owner follow-up to
     expect(sessionsOf("reefscape")).toBe(1);
   });
 });
+
+describe("T-253: recap opening day and events before joining", () => {
+  const tz = "America/Detroit";
+  const events = [
+    { key: "2026miket", dateStart: "2026-03-05", dateEnd: "2026-03-07", timezone: tz },
+    { key: "2026mimid", dateStart: "2026-04-08", dateEnd: "2026-04-10", timezone: tz },
+  ];
+  const assigned = { judgingEvents: events, assignedEventKeys: ["2026miket"], assignedMatchesByKey: new Map([["2026miket", 4]]) };
+
+  it("leaves out an event that ended before the person joined, and keeps it otherwise", () => {
+    expect(planWith(assigned).recaps.map((r) => r.gameId)).toEqual(["rebuilt"]);
+    expect(planWith({ ...assigned, joinedAtMs: Date.parse("2026-03-01T00:00:00Z") }).recaps.map((r) => r.gameId)).toEqual(["rebuilt"]);
+    expect(planWith({ ...assigned, joinedAtMs: Date.parse("2026-04-01T00:00:00Z") }).recaps).toEqual([]);
+  });
+
+  it("a separate opening day wins over the season end", () => {
+    const config: RecapConfig = { ...EMPTY_RECAP_CONFIG, seasons: { rebuilt: { end: "2026-05-02", prescout: [], opens: "2026-06-20" } } };
+    expect(teamRecapDate(config, "rebuilt", [])).toBe("2026-06-20");
+    expect(teamRecapDate({ ...config, seasons: { rebuilt: { end: "2026-05-02", prescout: [] } } }, "rebuilt", [])).toBe("2026-05-02");
+    const out = planWith({ ...assigned, recapConfig: config });
+    expect(out.recaps).toEqual([]);
+    expect(out.pending.map((p) => p.gameId)).toContain("rebuilt");
+  });
+});

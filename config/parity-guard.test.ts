@@ -17,6 +17,7 @@ const SCAN = ["app", "components"];
 /** path -> why this file reads the data port. Rendering must stay identical; only the data source may differ. */
 const PORT_READERS: Record<string, string> = {
   "components/analytics/accuracy-compare-view.tsx": "the program's own game plugins, to rebuild an entry's document for the field-by-field comparison when the default adapter does not know its game (data, not layout)",
+  "app/(app)/[program]/scout-accuracy/page.tsx": "T-377: the same game plugins, so the grade's exemplar criterion compares entries exactly as Accuracy Compare does (data, not layout)",
   "components/analytics/match-prediction-view.tsx": "the program's own game plugins and default season, to build the prediction history and name the game (data, not layout); the columns shown follow the game's `prediction` config",
   "components/analytics/accuracy-verification-view.tsx": "the program's own game plugins for the re-scout comparison (data, not layout); what the page shows follows ProgramConfig (`verification.leadLogs`)",
   "app/(app)/[program]/analytics/match-scout/page.tsx": "own-entry store: who may import CSV / recalculate accuracy (a permission, not a layout)",
@@ -27,6 +28,7 @@ const PORT_READERS: Record<string, string> = {
   "components/admin/rescore-panel.tsx": "a program with its own session/entry store keeps admins' flag dismissals and never replaces a recorded accuracy with a missing one; the library refresh goes through the program's port (data, not layout)",
   "components/analytics/import-csv-dialog.tsx": "which import engine runs; the preview component is shared",
   "components/practice/live/live-results-screen.tsx": "live results data source",
+  "components/account/notifications-section.tsx": "T-371: saves this device's push token on the program's own user document through its port (the same registration as Live results)",
   "components/practice/match-select.tsx": "a match with no video uses the timer placeholder (data, not layout)",
   "components/practice/session-screen.tsx": "built-in match form with alliance roles",
   "components/program/program-auth.tsx": "supplies the program's own profile",

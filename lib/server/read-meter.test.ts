@@ -185,7 +185,7 @@ describe("the shared settings snapshot", () => {
     const { getPublicSettings, getMembershipsEnabled, getAccountDeletionEnabled, getReadMeterEnabled } = await import("@/lib/server/team-settings");
     invalidateAppSettingsCache();
     h.state.gets = 0;
-    expect(await getPublicSettings(rawDb)).toMatchObject({ membershipsEnabled: true, accountDeletionEnabled: true, readMeterEnabled: true, teamCreationEnabled: true, adminsSeeAllProfiles: true });
+    expect(await getPublicSettings(rawDb)).toMatchObject({ membershipsEnabled: true, accountDeletionEnabled: true, readMeterEnabled: true, teamCreationEnabled: true });
     await getMembershipsEnabled(rawDb);
     await getAccountDeletionEnabled(rawDb);
     await getReadMeterEnabled(rawDb);

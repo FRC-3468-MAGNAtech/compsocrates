@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Users } from "lucide-react";
+import { ChevronDown, Users } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Label, Textarea } from "@/components/ui/input";
@@ -26,6 +27,7 @@ type Notice = { kind: "ok" | "error"; text: string };
 export function KnownTeamsPanel({ teamId, events }: { teamId: string; events: EventInfo[] }) {
   const program = useProgram();
   const { forEvent } = useManualEventTeams();
+  const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ code: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,11 +71,25 @@ export function KnownTeamsPanel({ teamId, events }: { teamId: string; events: Ev
   const waiting = officialCount !== null && stored.length > 0 && officialQuery.data ? manualOnlyNumbers(officialQuery.data, stored).length : stored.length;
 
   return (
-    <GlassPanel className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <Users className="h-4 w-4 text-[var(--muted-foreground)]" />
-        <h2 className="text-base font-semibold">Known teams</h2>
-      </div>
+    <GlassPanel className="flex flex-col gap-3" data-testid="known-teams">
+      {/* T-319: collapsed by default; the heading opens it. */}
+      <h2 className="text-base font-semibold">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls="known-teams-body"
+          className="flex min-h-[2.75rem] w-full items-center gap-2 text-left"
+          data-testid="known-teams-toggle"
+        >
+          <Users className="h-4 w-4 text-[var(--muted-foreground)]" aria-hidden />
+          Known teams
+          {stored.length > 0 && <span className="text-sm font-normal text-[var(--muted-foreground)]">({stored.length} entered)</span>}
+          <ChevronDown className={cn("ml-auto h-4 w-4 transition-transform", open && "rotate-180")} aria-hidden />
+        </button>
+      </h2>
+      {open && (
+      <div id="known-teams-body" className="flex flex-col gap-3">
       <p className="text-sm text-[var(--muted-foreground)]">
         Type the teams you know will attend an event before its team list is published. They show up in every team picker and list beside the official teams; once an official entry exists it replaces the typed one.
       </p>
@@ -136,6 +152,8 @@ export function KnownTeamsPanel({ teamId, events }: { teamId: string; events: Ev
           </p>
         )}
       </div>
+      </div>
+      )}
     </GlassPanel>
   );
 }

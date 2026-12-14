@@ -44,6 +44,7 @@ import { SnapshotMismatch, isQuotaFailure, loadSnapshot, onSnapshotRefreshed, us
 import type { SnapshotDoc } from "@/lib/snapshot/model";
 import { noteEntryWrite, pendingEntryTouches, subscribeEntryWrites } from "@/lib/snapshot/entry-overlay";
 import { applyWriteOverlay, touchKey } from "@/lib/snapshot/write-overlay";
+import { testStamp } from "@/lib/test-account";
 
 /** The three standard phase subtotals and the total; `byPhase` is only present when some other (custom) phase also scored (P21), so ordinary entries are unchanged. */
 export type ScoreBreakdown = { auto: number; teleop: number; endgame: number; total: number; byPhase?: Record<string, number> };
@@ -118,6 +119,8 @@ export type ScoutEntry = {
   /** Client-set ISO timestamp, usable immediately (including offline, before createdAt syncs). */
   submittedAt: string;
   excluded: boolean;
+  /** T-288: saved by a Test Account: left out of every real analytics view, stat, leaderboard and achievement. Absent on real data. */
+  isTest?: boolean;
   autoFlags: AutoFlag[];
   manualFlags: ManualFlag[];
   accuracy: AccuracyResult | null;
@@ -188,6 +191,8 @@ export const isScored = (entry: Pick<ScoutEntry, "scored">): boolean => entry.sc
 export type SaveEntryInput = Pick<ScoutEntry, "scoutName" | "eventCode" | "matchType" | "matchNumber" | "teamNumber"> &
   EntryPayload &
   Partial<Pick<ScoutEntry, "source" | "mode" | "sessionId" | "libraryMatchId" | "importedFrom">> & {
+    /** T-288: set by `saveEntry` for a Test Account (`lib/test-account.ts`); callers leave it out. */
+    isTest?: boolean;
     /** Session E: which season this entry is for, so the team's submission switches apply to it. Checked by `saveEntry`, never written to the document. */
     gate?: SubmissionGateInput;
   };
@@ -375,6 +380,8 @@ export async function saveEntry(teamId: string, uid: string, input: SaveEntryInp
   // Session E: the team's submission switches, enforced here for every new entry (the one place; edits go through updateEntry and are never gated).
   // Practice Scouting (a practice or live-practice session) is never closed, in either program: it is harmless and always encouraged.
   if (input.source !== "practice" && input.source !== "live") assertSubmissionOpen(program, teamId, input.gate);
+  // T-288: a Test Account's entry is test data.
+  input = { ...input, ...testStamp(program) };
   const data = programData(program);
   if (data) {
     const id = await data.scoutEntries.save(teamId, uid, input);
@@ -382,7 +389,7 @@ export async function saveEntry(teamId: string, uid: string, input: SaveEntryInp
     return;
   }
   // Throws for a form CS cannot store: nothing is written.
-  const ref = await addDoc(collection(db, COLLECTION), entryDocForSave(teamId, uid, input));
+  const ref = await addDoc(collection(db, COLLECTION), { ...entryDocForSave(teamId, uid, input), ...(input.isTest ? { isTest: true } : {}) });
   noteEntryWrite(program, ref.id);
 }
 

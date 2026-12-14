@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { FakeFirestore } from "@/lib/server/test-support/fake-firestore";
-import { getAdminsSeeAllProfiles, getTeamCreationEnabled, getTeamCreationEnabledInTransaction } from "@/lib/server/team-settings";
+import { getTeamCreationEnabled, getTeamCreationEnabledInTransaction } from "@/lib/server/team-settings";
 
 // Beta release defaults for appSettings/global when a field (or the whole document) is missing:
 //   teamCreationEnabled  -> OFF, and reading it never writes anything
-//   adminsSeeAllProfiles -> ON (owner's decision; only an explicit false turns it off)
 let fake: FakeFirestore;
 const db = () => fake.asFirestore();
 beforeEach(() => {
@@ -12,9 +11,8 @@ beforeEach(() => {
 });
 
 describe("appSettings/global defaults", () => {
-  it("a missing document: creation off, admins see profiles on, and nothing is written", async () => {
+  it("a missing document: creation off, and nothing is written", async () => {
     expect(await getTeamCreationEnabled(db())).toBe(false);
-    expect(await getAdminsSeeAllProfiles(db())).toBe(true);
     await db().runTransaction(async (txn) => {
       expect(await getTeamCreationEnabledInTransaction(db(), txn)).toBe(false);
     });
@@ -31,7 +29,6 @@ describe("appSettings/global defaults", () => {
   it("a document without the fields behaves the same and is left untouched", async () => {
     fake.seed("appSettings/global", { other: 1 });
     expect(await getTeamCreationEnabled(db())).toBe(false);
-    expect(await getAdminsSeeAllProfiles(db())).toBe(true);
     expect(fake.read("appSettings/global")).toEqual({ other: 1 });
   });
 
@@ -47,10 +44,4 @@ describe("appSettings/global defaults", () => {
     }
   });
 
-  it("admins see profiles stays on unless explicitly false", async () => {
-    fake.seed("appSettings/global", { adminsSeeAllProfiles: false });
-    expect(await getAdminsSeeAllProfiles(db())).toBe(false);
-    fake.seed("appSettings/global", { adminsSeeAllProfiles: true });
-    expect(await getAdminsSeeAllProfiles(db())).toBe(true);
-  });
 });

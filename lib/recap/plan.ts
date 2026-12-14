@@ -58,6 +58,8 @@ export type RecapPlanInput = {
   awardLabel?: (id: string) => string;
   /** T-112: the team's dated events (any the app knows), which decide what event a Judge Book card belongs to (`lib/recap/judging.ts`). A judge with no other fact still gets a recap from here. */
   judgingEvents?: readonly JudgingEvent[];
+  /** T-253: when the person joined (their account's creation, ms); events that ended before it are left out. Absent: nothing is left out. */
+  joinedAtMs?: number | null;
 };
 
 /**
@@ -66,6 +68,8 @@ export type RecapPlanInput = {
  */
 export function teamRecapDate(config: RecapConfig | undefined, gameId: string, eventKeys: readonly string[]): string | null {
   if (!config) return null;
+  // T-253: a separate opening day wins over the season end (which then only bounds prescouting).
+  if (config.seasons?.[gameId]?.opens) return config.seasons[gameId].opens ?? null;
   if (config.seasons?.[gameId]?.end) return config.seasons[gameId].end;
   if (config.recapDates[gameId]) return config.recapDates[gameId];
   const dates = eventKeys.map((k) => config.recapDates[k]).filter((d): d is string => !!d);
@@ -111,6 +115,14 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
   const gameOfSession = new Map<PracticeSession, string>();
   for (const s of input.sessions) if (s.uid === uid) gameOfSession.set(s, sessionRecapGame(s, input.games, config, endOf));
   const canon = (key: string | null | undefined) => canonicalEventKey(keyShape, key ?? "");
+  // Judging windows also date the events (T-253 reads their last day).
+  const windows = judgingWindows(input.judgingEvents ?? [], keyShape);
+  // T-253: an event that ended before the person joined (their account was created) is left out of their recap. An event with no known date is kept.
+  const beforeJoining = (key: string): boolean => {
+    const joined = input.joinedAtMs;
+    const last = windows.get(key)?.toDay;
+    return typeof joined === "number" && joined > 0 && !!last && endOfDay(last) < joined;
+  };
   const gameOfKey = (key: string): RecapGame | null => {
     const year = seasonOfEventKey(keyShape, key);
     return year === null ? null : (input.games.find((g) => g.apiSeason === year) ?? null);
@@ -121,7 +133,7 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
   const addKey = (raw: string | null | undefined) => {
     const key = canon(raw);
     const game = key ? gameOfKey(key) : null;
-    if (!game) return;
+    if (!game || beforeJoining(key)) return;
     const set = keysByGame.get(game.id) ?? new Set<string>();
     set.add(key);
     keysByGame.set(game.id, set);
@@ -136,7 +148,6 @@ export function planRecaps(input: RecapPlanInput): { recaps: RecapListItem[]; pe
   // Forms (story page only): an event where the person filled a form counts even with no scouting or assignment there.
   for (const f of input.formEntries ?? []) if (f.uid === uid && !f.excluded && f.eventCode) addKey(f.eventCode);
   // Judging: every dated event is a candidate; one with no fact for the person yields nothing.
-  const windows = judgingWindows(input.judgingEvents ?? [], keyShape);
   const judgeCards = input.judgeCards ?? [];
   if (judgeCards.length > 0) for (const key of windows.keys()) addKey(key);
   // T-113: an award credited to the person (written in by the team, or derived from the Judge Book cards under a Judge Book award) makes its event a candidate too.

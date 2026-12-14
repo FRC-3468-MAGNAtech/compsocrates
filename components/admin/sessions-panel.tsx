@@ -13,13 +13,14 @@ import { useAuth } from "@/lib/auth";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { LoadError } from "@/components/practice/load-error";
 import { useTeamMembers } from "@/lib/team-members";
-import { personName } from "@/lib/people/display-name";
+import { personName, shownName } from "@/lib/people/display-name";
 import { getSeason, SEASONS } from "@/lib/seasons";
 import { getPercentColor } from "@/lib/accuracy/engine";
 import { dismissSessionFlag, hardResetScoutData, setSessionExcluded } from "@/lib/scout-stats/actions";
 import type { ProgramId } from "@/config/programs/types";
 import { getEntriesForSession, type ScoutEntry } from "@/lib/scout-entries";
-import { getPracticeSession, useAllTeamPracticeSessions, type PracticeSession, type SessionMode } from "@/lib/practice-sessions";
+import { deletePracticeSession, getPracticeSession, useAllTeamPracticeSessions, type PracticeSession, type SessionMode } from "@/lib/practice-sessions";
+import { logAuditEvent } from "@/lib/audit-log";
 
 type KindFilter = "all" | "solo" | "live" | "lobby";
 type ModeFilter = "all" | "trial" | "competitive";
@@ -105,7 +106,7 @@ export function SessionsPanel() {
             <SelectItem value="all">All scouts</SelectItem>
             {members.map((m) => (
               <SelectItem key={m.uid} value={m.uid}>
-                {m.name}
+                {shownName(m)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -218,6 +219,8 @@ function SessionDetailDialog({
   const [entries, setEntries] = useState<ScoutEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [editEntry, setEditEntry] = useState<ScoutEntry | null>(null);
 
   useEffect(() => {
@@ -263,6 +266,23 @@ function SessionDetailDialog({
       await hardResetScoutData(teamId, actorUid, actorName, session.uid, session.scoutName, session.mode as Exclude<SessionMode, null>, allSessionsForScout, program);
       setConfirmResetOpen(false);
       onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // T-178: an admin removes a session left in progress or paused (a scout who never finished or discarded it). It has no score, so nothing else changes.
+  const unfinished = session.status === "in-progress" || session.status === "paused";
+  const handleDeleteUnfinished = async () => {
+    setBusy(true);
+    setDeleteError(null);
+    try {
+      await deletePracticeSession(session.id, program);
+      await logAuditEvent(teamId, actorUid, actorName, "delete-unfinished-session", { sessionId: session.id, targetUid: session.uid, targetName: session.scoutName, status: session.status }, null, null, program).catch(() => undefined);
+      setConfirmDeleteOpen(false);
+      onOpenChange(false);
+    } catch {
+      setDeleteError("Couldn't delete the session. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -344,6 +364,11 @@ function SessionDetailDialog({
               {session.excluded ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
               {session.excluded ? "Include In Stats" : "Exclude From Stats"}
             </Button>
+            {unfinished && (
+              <Button variant="danger" size="sm" className="gap-2" onClick={() => setConfirmDeleteOpen(true)}>
+                <Trash2 className="h-3.5 w-3.5" /> Delete Unfinished Session
+              </Button>
+            )}
             {session.kind === "solo" && (
               <Button variant="danger" size="sm" className="gap-2" onClick={() => setConfirmResetOpen(true)}>
                 <Trash2 className="h-3.5 w-3.5" /> Hard Reset This Scout&apos;s {session.mode} Data
@@ -362,6 +387,28 @@ function SessionDetailDialog({
         actorName={actorName}
         onSaved={() => getEntriesForSession(teamId, session.id, program).then(setEntries)}
       />
+
+      <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <DialogContent>
+          <DialogTitle>Delete this unfinished session?</DialogTitle>
+          <DialogDescription>
+            {session.scoutName}&apos;s session {session.id} is still {session.status}. Deleting it removes it for good; if they are scouting it right now, their progress is lost.
+          </DialogDescription>
+          {deleteError && (
+            <p role="alert" className="mt-2 text-xs text-amber-400">
+              {deleteError}
+            </p>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirmDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" disabled={busy} onClick={() => void handleDeleteUnfinished()}>
+              {busy ? "Deleting…" : "Delete"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirmResetOpen} onOpenChange={setConfirmResetOpen}>
         <DialogContent>

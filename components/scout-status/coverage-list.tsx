@@ -11,13 +11,22 @@ import { cn } from "@/lib/utils";
 /** Rendering a whole event's matches at once would be slow; each group shows this many and offers "Show more". */
 const PAGE = 40;
 
+/** T-370: who the robot was assigned to, and any sub-in, for the hover of a robot nobody scouted. */
+export function assignmentNote(robot: Pick<RobotCoverage, "assignedTo" | "subIn">): string {
+  const sub = robot.subIn;
+  if (sub?.status === "claimed") return `Sub-in: ${sub.claimedByName ?? "a scout"} (for ${sub.requestedByName})`;
+  const assigned = robot.assignedTo.length > 0 ? `Assigned to ${robot.assignedTo.map((a) => a.name).join(", ")}` : "Not assigned";
+  return sub?.status === "open" ? `${assigned}; ${sub.requestedByName} asked for a sub-in (not taken)` : assigned;
+}
+
 function RobotChip({ robot, state }: { robot: RobotCoverage; state: MatchCoverage["state"] }) {
   const scouted = robot.scouts.length > 0;
+  const note = scouted ? null : assignmentNote(robot);
   const tone = robot.alliance === "red" ? "border-red-400/30 bg-red-500/10" : "border-blue-400/30 bg-blue-500/10";
   // Unplayed (upcoming) matches don't look missed: a muted circle instead of a red X until the match has been played.
   const status = scouted ? "scouted" : state === "upcoming" ? "not yet played" : "not scouted";
   const body = (
-    <span tabIndex={0} className={cn("inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--glow),0.5)]", tone, !scouted && state === "upcoming" && "opacity-60")} aria-label={`Team ${robot.teamNumber}, ${status}${scouted ? ` by ${robot.scouts.map((s) => s.name).join(", ")}` : ""}`}>
+    <span tabIndex={0} className={cn("inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--glow),0.5)]", tone, !scouted && state === "upcoming" && "opacity-60")} aria-label={`Team ${robot.teamNumber}, ${status}${scouted ? ` by ${robot.scouts.map((s) => s.name).join(", ")}` : `. ${note}`}`}>
       <span className="font-semibold tabular-nums">{robot.teamNumber}</span>
       {scouted ? (
         <span className="inline-flex text-emerald-300" aria-hidden>
@@ -32,7 +41,7 @@ function RobotChip({ robot, state }: { robot: RobotCoverage; state: MatchCoverag
       )}
     </span>
   );
-  return scouted ? <HoverTip content={robot.scouts.map((s) => s.name).join(", ")}>{body}</HoverTip> : body;
+  return <HoverTip content={scouted ? robot.scouts.map((s) => s.name).join(", ") : note}>{body}</HoverTip>;
 }
 
 function MatchRow({ coverage, showEvent }: { coverage: MatchCoverage; showEvent: boolean }) {

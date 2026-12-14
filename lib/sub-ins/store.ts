@@ -1,6 +1,6 @@
 "use client";
 
-import { addDoc, deleteDoc, onSnapshot, query, runTransaction, where, writeBatch } from "@/lib/firebase/metered";
+import { addDoc, deleteDoc, getDocs, onSnapshot, query, runTransaction, where, writeBatch } from "@/lib/firebase/metered";
 import { useEffect, useMemo, useState } from "react";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { programCollection, programDoc, programPath } from "@/lib/firebase/paths";
@@ -47,22 +47,57 @@ export function useSubInRequests(teamId: string | null): { requests: SubInReques
   }, [connected, teamId, held]);
 }
 
+/**
+ * T-370 / T-372: the team's sub-in requests read ONCE (no listener: Scout Status is an analytics view and must not add a realtime listener; it
+ * reads again when the page is opened again). `failed` is set when the read failed (already reported); the page then shows no sub-ins.
+ */
+export function useSubInRequestsOnce(teamId: string | null): { requests: SubInRequest[]; loaded: boolean; failed: boolean } {
+  const program = useProgram();
+  const { subIns: connected } = useProgramConfig().connection.features;
+  const [held, setHeld] = useState<{ key: string; requests: SubInRequest[]; failed: boolean } | null>(null);
+  const key = `${program}:${teamId ?? ""}`;
+  useEffect(() => {
+    if (!connected || !teamId || !isFirebaseConfigured()) return;
+    let cancelled = false;
+    getDocs(query(programCollection(db, program, SUB_IN_COLLECTION), where("teamId", "==", teamId))).then(
+      (snap) => {
+        if (!cancelled) setHeld({ key, requests: snap.docs.map((d) => parseSubInRequest(d.id, d.data())), failed: false });
+      },
+      (err) => {
+        reportFirestoreError("sub-in requests read failed", err, `${programPath(program, SUB_IN_COLLECTION)} where teamId == ${teamId}`);
+        if (!cancelled) setHeld({ key, requests: [], failed: true });
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [connected, program, teamId, key]);
+  if (!connected || !teamId || !isFirebaseConfigured()) return { requests: [], loaded: true, failed: false };
+  return held?.key === key ? { requests: held.requests, loaded: true, failed: held.failed } : { requests: [], loaded: false, failed: false };
+}
+
 export type SubInResult = { ok: true } | { ok: false; reason: string };
 
-const failure = (error: unknown, fallback: string): SubInResult => ({ ok: false, reason: error instanceof Error && error.message ? error.message : fallback });
+const failure = (error: unknown, fallback: string): { ok: false; reason: string } => ({ ok: false, reason: error instanceof Error && error.message ? error.message : fallback });
 
 /** Requests cover for one match. Refused (not written) when one already stands for that robot in that match. */
-export async function requestSubIn(input: { program: ProgramId; teamId: string; eventKey: string; actor: SubInActor; target: SubInTarget; existing: readonly SubInRequest[] }): Promise<SubInResult> {
+export async function requestSubIn(input: { program: ProgramId; teamId: string; eventKey: string; actor: SubInActor; target: SubInTarget; existing: readonly SubInRequest[] }): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
   const now = Date.now();
   const check = checkCanRequest(input.existing, input.eventKey, input.target, now);
   if (!check.ok) return check;
   try {
-    await addDoc(programCollection(db, input.program, SUB_IN_COLLECTION), buildSubInRequest({ teamId: input.teamId, eventKey: input.eventKey, actor: input.actor, target: input.target, now }));
-    return { ok: true };
+    const ref = await addDoc(programCollection(db, input.program, SUB_IN_COLLECTION), buildSubInRequest({ teamId: input.teamId, eventKey: input.eventKey, actor: input.actor, target: input.target, now }));
+    return { ok: true, id: ref.id };
   } catch (error) {
     reportFirestoreError("sub-in request failed", error, programPath(input.program, SUB_IN_COLLECTION));
     return failure(error, "Could not submit the sub-in request.");
   }
+}
+
+/** T-371: asks the server to tell teammates, by push notification, about requests just made (one call per request or range). Best effort: a failure only means no push. */
+export function notifySubIns(program: ProgramId, requestIds: readonly string[]): void {
+  if (requestIds.length === 0) return;
+  fetch("/api/sub-ins/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ program, requestIds }) }).catch(() => {});
 }
 
 /** Takes a request. A transaction re-reads it, so two scouts tapping Take at once cannot both win. */

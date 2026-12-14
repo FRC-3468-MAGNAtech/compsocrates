@@ -215,6 +215,8 @@ describe("FTC practice sessions and official scores (Batch 3)", () => {
     await assertFails(deleteDoc(sessionDoc(SCOUT2, "PS-OWN-PAUSED")));
     await assertSucceeds(setDoc(doc(testEnv.authenticatedContext(ADMIN).firestore(), S("practiceSessions"), "PS-ADMIN-DEL"), stored(ADMIN, T1, { status: "completed" })));
     await assertSucceeds(deleteDoc(sessionDoc(ADMIN, "PS-ADMIN-DEL")));
+    // T-178: an admin also clears a teammate's session left paused (or in progress); a plain teammate still cannot.
+    await assertSucceeds(deleteDoc(sessionDoc(ADMIN, "PS-OWN-PAUSED")));
   });
 
   it("starting a session reserves its id in a transaction that first reads the free id (as the app does)", async () => {

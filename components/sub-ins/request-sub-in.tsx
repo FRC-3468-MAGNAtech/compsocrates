@@ -8,10 +8,11 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Label } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MatchType } from "@/lib/events/types";
-import { useProgram } from "@/lib/program/context";
-import { requestSubIn } from "@/lib/sub-ins/store";
+import { useProgram, useProgramConfig } from "@/lib/program/context";
+import { notifySubIns, requestSubIn } from "@/lib/sub-ins/store";
 import { activeRequestFor, parseRange, slotsInRange, subInMatchKey, subInMatchLabel, type SubInActor, type SubInRequest, type SubInTarget } from "@/lib/sub-ins/model";
 import type { ScheduleSlot } from "@/lib/scheduler/types";
+import { keepPlayedTypes } from "@/lib/events/match-types";
 
 const TYPES: { value: MatchType; label: string }[] = [
   { value: "Practice", label: "Practice" },
@@ -44,6 +45,8 @@ export function RequestSubIn({
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"choice" | "one" | "range">("choice");
   const [type, setType] = useState<MatchType>(defaultType);
+  // T-320: no Practice level for a program that plays no practice matches at events.
+  const types = keepPlayedTypes(TYPES, useProgramConfig().event, (t) => t.value);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,10 +69,13 @@ export function RequestSubIn({
     }
   };
 
-  const send = async (target: SubInTarget): Promise<"requested" | "skipped" | "error"> => {
+  const send = async (target: SubInTarget, made: string[]): Promise<"requested" | "skipped" | "error"> => {
     if (!ready || !teamId || !eventKey || !actor) return "error";
     const result = await requestSubIn({ program, teamId, eventKey, actor, target, existing: requests });
-    if (result.ok) return "requested";
+    if (result.ok) {
+      made.push(result.id);
+      return "requested";
+    }
     // an existing request is a skip, a failed write an error (CS counted them apart)
     return /already been/.test(result.reason) ? "skipped" : "error";
   };
@@ -79,7 +85,9 @@ export function RequestSubIn({
     setBusy(true);
     setMessage(null);
     const target = { matchType: slot.matchType, matchNumber: slot.matchNumber, teamNumber: slot.teamNumber };
-    const outcome = await send(target);
+    const made: string[] = [];
+    const outcome = await send(target, made);
+    notifySubIns(program, made); // T-371: teammates get a push
     setBusy(false);
     setMessage(
       outcome === "requested"
@@ -107,12 +115,14 @@ export function RequestSubIn({
     let requested = 0;
     let skipped = 0;
     let failed = 0;
+    const made: string[] = [];
     for (const slot of inRange) {
-      const outcome = await send({ matchType: slot.matchType, matchNumber: slot.matchNumber, teamNumber: slot.teamNumber });
+      const outcome = await send({ matchType: slot.matchType, matchNumber: slot.matchNumber, teamNumber: slot.teamNumber }, made);
       if (outcome === "requested") requested += 1;
       else if (outcome === "skipped") skipped += 1;
       else failed += 1;
     }
+    notifySubIns(program, made); // T-371: one push for the whole range
     setBusy(false);
     setMessage({ tone: failed > 0 ? "error" : "ok", text: `Sub-in requests: ${requested} requested, ${skipped} skipped, ${failed} failed.` });
   };
@@ -190,7 +200,7 @@ export function RequestSubIn({
                       <SelectValue>{TYPES.find((t) => t.value === type)?.label}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {TYPES.map((t) => (
+                      {types.map((t) => (
                         <SelectItem key={t.value} value={t.value}>
                           {t.label}
                         </SelectItem>

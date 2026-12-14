@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarCheck, Plus, Shuffle, Undo2 } from "lucide-react";
+import { CalendarCheck, Check, Pencil, Plus, Shuffle, Undo2 } from "lucide-react";
+import { ClearScheduleButton } from "@/components/assignments/clear-schedule-button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/input";
@@ -12,6 +13,7 @@ import { MemberMultiSelect } from "@/components/assignments/member-multiselect";
 import { RandomizeModal } from "@/components/assignments/randomize-modal";
 import { AddAssignmentDialog } from "@/components/assignments/add-assignment-dialog";
 import { slotCounts, withManualMatch, type ManualMatchInput } from "@/lib/scheduler/manual";
+import type { MatchType } from "@/lib/events/types";
 import { allianceSlots } from "@/config/alliance";
 import { allianceRoleIds, allianceRoleLabel } from "@/lib/forms/alliance-role";
 import { seasonOfYear } from "@/lib/forms/form-season";
@@ -27,7 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import type { EventInfo } from "@/lib/events/types";
 import { useTeamMembers } from "@/lib/team-members";
 import { useEventAttendance, setEventAttendance } from "@/lib/event-attendance";
-import { saveMatchAssignments, publishAssignments, swapAssignmentSlot, undoAssignments, useAssignments, type AssignmentMatchSource, type AssignmentSettings, type AssignmentVersion } from "@/lib/assignments";
+import { clearAssignments, saveMatchAssignments, publishAssignments, swapAssignmentSlot, undoAssignments, useAssignments, type AssignmentMatchSource, type AssignmentSettings, type AssignmentVersion } from "@/lib/assignments";
 import { useEventQuery } from "@/lib/events/use-event-query";
 import { getEvents } from "@/lib/events/actions";
 import { getMatchesForEvent } from "@/lib/events/matches-client";
@@ -133,6 +135,10 @@ export default function AssignmentsPage() {
   const [draft, setDraft] = useState<{ settings: AssignmentSettings; result: ScheduleResult } | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [undoing, setUndoing] = useState(false);
+  // T-376: the published match schedule is changed in an Edit mode, a cell at a time (each change saves at once).
+  const [editingSchedule, setEditingSchedule] = useState(false);
+  // T-406: the published match open in the whole-match editor.
+  const [editMatch, setEditMatch] = useState<{ matchType: MatchType; matchNumber: number; label: string } | null>(null);
 
   const handleSaveAttendance = async () => {
     if (!teamId || !eventCode) return;
@@ -194,6 +200,11 @@ export default function AssignmentsPage() {
       setDraft({ settings: draft.settings, result: { ...draft.result, slots, counts, fair } });
       return;
     }
+    await saveMatchAssignments(teamId, eventCode, input, assignments?.current ?? null, program);
+  };
+  // T-406: an edited match always goes to the published schedule (the grid being edited), even with a draft open.
+  const handleSaveEditedMatch = async (input: ManualMatchInput) => {
+    if (!teamId || !eventCode) return;
     await saveMatchAssignments(teamId, eventCode, input, assignments?.current ?? null, program);
   };
   // T-335: the program's positions (a two-robot program gets two per alliance); T-336: the roles the event's form splits alliance objectives into
@@ -265,17 +276,18 @@ export default function AssignmentsPage() {
                   Other events
                 </div>
               )}
+              {/* Owner, 2026-12-14: each group sits under its own heading (the other events used to follow the archived ones). */}
+              {otherEvents.map((e) => (
+                <SelectItem key={e.code} value={e.code}>
+                  {eventTitle(e)}
+                </SelectItem>
+              ))}
               {groups.archived.length > 0 && (
                 <div className="mx-2 my-1 border-t border-[var(--glass-border)] px-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
                   Archived events
                 </div>
               )}
               {groups.archived.map((e) => (
-                <SelectItem key={e.code} value={e.code}>
-                  {eventTitle(e)}
-                </SelectItem>
-              ))}
-              {otherEvents.map((e) => (
                 <SelectItem key={e.code} value={e.code}>
                   {eventTitle(e)}
                 </SelectItem>
@@ -403,17 +415,38 @@ export default function AssignmentsPage() {
               </div>
             ) : assignmentsLoaded && assignments?.current ? (
               <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-[var(--muted-foreground)]">
                     Published {new Date(assignments.current.generatedAt).toLocaleString()}
                   </span>
-                  {assignments.previous && (
-                    <Button variant="ghost" size="sm" className="gap-1.5" disabled={undoing} onClick={handleUndo}>
-                      <Undo2 className="h-3.5 w-3.5" /> Undo to previous version
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant={editingSchedule ? "primary" : "glass"} size="sm" className="gap-1.5" onClick={() => setEditingSchedule((v) => !v)} aria-pressed={editingSchedule} data-testid="edit-schedule">
+                      {editingSchedule ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />} {editingSchedule ? "Done editing" : "Edit assignments"}
                     </Button>
-                  )}
+                    {assignments.previous && (
+                      <Button variant="ghost" size="sm" className="gap-1.5" disabled={undoing} onClick={handleUndo}>
+                        <Undo2 className="h-3.5 w-3.5" /> Undo to previous version
+                      </Button>
+                    )}
+                    <ClearScheduleButton
+                      what="match schedule"
+                      onConfirm={async () => {
+                        if (!teamId || !eventCode) return;
+                        await clearAssignments(teamId, eventCode, program);
+                        setEditingSchedule(false);
+                      }}
+                    />
+                  </div>
                 </div>
-                <ScheduleGrid version={assignments.current} members={members} onSwap={handleSwap} finals={finals} />
+                {editingSchedule && <p className="text-xs text-[var(--muted-foreground)]">Tap a name to pick who scouts that robot, or tap a match to change its teams, scouts and roles. Each change saves right away.</p>}
+                <ScheduleGrid version={assignments.current} members={members} onSwap={editingSchedule ? handleSwap : undefined} onEditMatch={editingSchedule ? (matchType, matchNumber, label) => setEditMatch({ matchType, matchNumber, label }) : undefined} finals={finals} />
+              </div>
+            ) : assignmentsLoaded && assignments?.previous ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm text-[var(--muted-foreground)]">The published schedule was cleared.</p>
+                <Button variant="ghost" size="sm" className="gap-1.5" disabled={undoing} onClick={handleUndo} data-testid="undo-clear">
+                  <Undo2 className="h-3.5 w-3.5" /> Undo
+                </Button>
               </div>
             ) : (
               <p className="text-sm text-[var(--muted-foreground)]">No schedule published yet for this event.</p>
@@ -437,6 +470,23 @@ export default function AssignmentsPage() {
         roles={manualRoles}
         onSave={handleSaveMatch}
       />
+      {editMatch && (
+        <AddAssignmentDialog
+          key={`${editMatch.matchType}-${editMatch.matchNumber}`}
+          open
+          onOpenChange={(next) => {
+            if (!next) setEditMatch(null);
+          }}
+          members={members}
+          attendingUids={effectiveAttendingUids}
+          scheduled={matchSource === "practice" ? [] : candidateMatches}
+          slots={assignments?.current?.slots ?? []}
+          slotIds={programSlotIds}
+          roles={manualRoles}
+          onSave={handleSaveEditedMatch}
+          editing={editMatch}
+        />
+      )}
 
       <RandomizeModal
         open={randomizeOpen}

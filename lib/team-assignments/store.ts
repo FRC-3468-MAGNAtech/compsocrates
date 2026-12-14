@@ -24,6 +24,8 @@ export const teamAssignmentDocId = (teamId: string, eventCode: string, kind: Tea
 
 type KindRows = { primary: CsAssignmentRow[]; mirror: CsAssignmentRow[] };
 const previousRows = new Map<string, KindRows>();
+/** T-285: the schedules this tab cleared (no rows left), so they still show, empty, with the cleared version as `previous` for Undo. */
+const clearedKinds = new Map<string, { eventCode: string; kind: TeamAssignKind }>();
 
 function mirrorQuery(teamId: string, eventCode?: string): Query {
   const base = [where("teamId", "==", teamId), where("assignmentType", "==", "team")];
@@ -99,7 +101,11 @@ const eventRows = sharedSubscription<TeamRows>((scope, emit) => {
 function rowsToDocs(teamId: string, rows: TeamRows): TeamAssignmentsDoc[] {
   const pit = csTeamRowsToDocs("pit", rows.pit, teamId);
   const strategy = csTeamRowsToDocs("teamStrategy", [...rows.team, ...rows.mirror], teamId);
-  return [...pit, ...strategy].map((d) => {
+  const present = new Set([...pit, ...strategy].map((d) => teamAssignmentDocId(teamId, d.eventCode, d.kind)));
+  const cleared: TeamAssignmentsDoc[] = [...clearedKinds]
+    .filter(([id]) => id.startsWith(`${teamId}_`) && !present.has(id))
+    .map(([id, { eventCode, kind }]) => ({ id, teamId, eventCode, kind, current: null, previous: null }));
+  return [...pit, ...strategy, ...cleared].map((d) => {
     const prev = previousRows.get(teamAssignmentDocId(teamId, d.eventCode, d.kind));
     if (!prev) return d;
     const kindRows = d.kind === "pit" ? prev.primary : [...prev.primary, ...prev.mirror];
@@ -223,7 +229,23 @@ export async function publishTeamAssignments(teamId: string, eventCode: string, 
   void existing;
   const rows = await loadKindRows(teamId, eventCode, kind);
   previousRows.set(teamAssignmentDocId(teamId, eventCode, kind), rows);
+  clearedKinds.delete(teamAssignmentDocId(teamId, eventCode, kind));
   await writeKind(teamId, eventCode, kind, version.teams, version.generatedBy || auth?.currentUser?.uid || "", rows);
+}
+
+/**
+ * T-285 (owner, 2026-12-11: cleared, not deleted, and only one version back): removes the event's rows of one kind (and the team strategy mirror). They become this
+ * tab's one level of undo, replacing any older one.
+ */
+export async function clearTeamAssignments(teamId: string, eventCode: string, kind: TeamAssignKind, existing: TeamAssignmentsDoc, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
+  const data = programData(program);
+  if (data) return data.teamAssignments.clear(teamId, eventCode, kind, existing);
+  const rows = await loadKindRows(teamId, eventCode, kind);
+  if (rows.primary.length === 0 && rows.mirror.length === 0) return;
+  const id = teamAssignmentDocId(teamId, eventCode, kind);
+  previousRows.set(id, rows);
+  clearedKinds.set(id, { eventCode, kind });
+  await writeKind(teamId, eventCode, kind, [], existing.current?.generatedBy || auth?.currentUser?.uid || "", rows);
 }
 
 /** Restores the rows from before this tab's last publish (a single level of undo, lost on reload: CS keeps no history). */
@@ -235,6 +257,7 @@ export async function undoTeamAssignments(teamId: string, eventCode: string, kin
   const now = await loadKindRows(teamId, eventCode, kind);
   await writeKind(teamId, eventCode, kind, existing.previous.teams, existing.previous.generatedBy || auth?.currentUser?.uid || "", now);
   previousRows.delete(id);
+  clearedKinds.delete(id);
 }
 
 /** The form entry type each kind is done with. */

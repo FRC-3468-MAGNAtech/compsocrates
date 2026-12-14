@@ -16,7 +16,7 @@ export const FRC_PROGRAM: ProgramConfig = {
     description: BRAND.description,
     themeColor: BRAND.themeColor,
   },
-  event: { allianceSize: 3, seasonKind: "calendar", unspecifiedGameId: "reefscape",
+  event: { allianceSize: 3, practiceMatches: true, seasonKind: "calendar", unspecifiedGameId: "reefscape",
     hasEpa: true,
     keyShape: "tba",
     // games with events but no scouting config: the coming game (its 2027 events are registered) and a past one that is not scouted

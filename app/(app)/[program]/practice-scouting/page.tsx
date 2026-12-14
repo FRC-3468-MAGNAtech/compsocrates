@@ -39,6 +39,8 @@ import type { Difficulty } from "@/lib/difficulty";
 import { buildMatchRows, type MatchRow } from "@/lib/practice-match-rows";
 import {
   claimSessionId,
+  deletePracticeSession,
+  getPracticeSession,
   updatePracticeSession,
   useOwnPausedSession,
   usePracticeSession,
@@ -47,6 +49,8 @@ import {
   type SessionMode,
 } from "@/lib/practice-sessions";
 import { GlassPanel } from "@/components/ui/glass-panel";
+import { DraftBanner } from "@/components/practice/draft-banner";
+import { clearDraft, draftStillOpen, readDraft, type PracticeDraft } from "@/lib/practice-draft";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { cleanGuestName } from "@/lib/scout-stats/guests";
@@ -124,6 +128,36 @@ function PracticeScoutingContent() {
     () => activeSeasonMatches.find((m) => m.id === activeSession?.libraryMatchId) ?? null,
     [activeSeasonMatches, activeSession]
   );
+
+  // T-323: an unfinished robot kept on this device (the session screen saves it while scouting). Read again each time the person comes back to a step.
+  const [localDraft, setLocalDraft] = useState<PracticeDraft | null>(null);
+  const [draftGone, setDraftGone] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the draft lives in this browser's storage, read when the step changes
+    setLocalDraft(user ? readDraft(program, user.uid) : null);
+  }, [user, program, step]);
+  const resumeDraft = async (draft: PracticeDraft) => {
+    // One read: the session may have been finished or discarded since (on another device, or by an admin).
+    const current = await getPracticeSession(draft.sessionId, program).catch(() => null);
+    if (!draftStillOpen(draft, current)) {
+      if (user) clearDraft(program, user.uid);
+      setLocalDraft(null);
+      setDraftGone(true);
+      return;
+    }
+    setDraftGone(false);
+    setSeasonId(draft.seasonId);
+    setMode(draft.mode);
+    setDifficulty((draft.difficulty ?? "any") as Difficulty | "any");
+    setActiveSessionId(draft.sessionId);
+    setStep("session");
+  };
+  const discardDraft = async (draft: PracticeDraft) => {
+    if (user) clearDraft(program, user.uid);
+    setLocalDraft(null);
+    // Like a paused session's Discard: the session it belonged to is removed (best effort; one already finished is kept by the rules).
+    await deletePracticeSession(draft.sessionId, program).catch(() => undefined);
+  };
 
   const handleResume = (session: PracticeSession) => {
     setSeasonId(session.seasonId);
@@ -395,6 +429,14 @@ function PracticeScoutingContent() {
                 ))}
               </div>
             </GlassPanel>
+          )}
+          {draftGone && (
+            <p role="status" className="text-sm text-[var(--muted-foreground)]" data-testid="practice-draft-gone">
+              That unfinished match was already finished or discarded, so there is nothing to resume.
+            </p>
+          )}
+          {localDraft && localDraft.sessionId !== pausedSession?.id && (
+            <DraftBanner draft={localDraft} onResume={() => resumeDraft(localDraft)} onDiscard={() => discardDraft(localDraft)} />
           )}
           {pausedSession ? (
             <>

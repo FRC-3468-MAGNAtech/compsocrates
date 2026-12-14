@@ -16,6 +16,8 @@ import { randomSeed } from "@/lib/scheduler/rng";
 import type { MatchInput, RotationPattern, ScheduleResult } from "@/lib/scheduler/types";
 import type { AssignmentMatchSource, AssignmentSettings } from "@/lib/assignments";
 import type { Difficulty } from "@/lib/difficulty";
+import { keepPlayedTypes } from "@/lib/events/match-types";
+import { useProgramConfig } from "@/lib/program/context";
 
 const PATTERN_LABELS: Record<RotationPattern, string> = {
   "rotate-each-match": "Rotate Each Match",
@@ -47,6 +49,8 @@ export function RandomizeModal({
 }) {
   const [rangesText, setRangesText] = useState("");
   const [categories, setCategories] = useState<MatchType[]>(["Qualification"]);
+  // T-320: no Practice level for a program that plays no practice matches at events.
+  const shownCategories = keepPlayedTypes(CATEGORIES, useProgramConfig().event, (c) => c);
   const [pattern, setPattern] = useState<RotationPattern>("rotate-each-match");
   const [intervalSize, setIntervalSize] = useState(4);
   const [scoutUids, setScoutUids] = useState<string[]>(attendingMembers.map((m) => m.uid));
@@ -120,7 +124,7 @@ export function RandomizeModal({
           <div>
             <Label>Categories</Label>
             <div className={`flex gap-3 ${rangesActive ? "opacity-50" : ""}`}>
-              {CATEGORIES.map((c) => (
+              {shownCategories.map((c) => (
                 <label key={c} className="flex items-center gap-1.5 text-sm">
                   <Checkbox checked={categories.includes(c)} onCheckedChange={() => toggleCategory(c)} disabled={rangesActive} />
                   {MATCH_TYPE_PREFIX[c]} &middot; {c}

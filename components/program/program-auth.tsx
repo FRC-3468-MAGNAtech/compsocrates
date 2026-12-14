@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { readFailureMeansNoProfile } from "@/lib/profile-read-failure";
-import { AuthContext, useAuth, type AuthContextValue, type UserDoc } from "@/lib/auth";
+import { AuthContext, RootAuthContext, useAuth, type AuthContextValue, type UserDoc } from "@/lib/auth";
 import { useProgramData } from "@/lib/program/data";
 
 const NOT_SIGNED_IN = "Not signed in.";
@@ -18,6 +18,7 @@ const NOT_SIGNED_IN = "Not signed in.";
 export function ProgramAuth({ children }: { children: ReactNode }) {
   const data = useProgramData();
   const base = useAuth();
+  const root = useContext(RootAuthContext);
   const uid = base.user?.uid ?? null;
   const [held, setHeld] = useState<{ uid: string; profile: UserDoc | null } | null>(null);
 
@@ -42,6 +43,7 @@ export function ProgramAuth({ children }: { children: ReactNode }) {
     };
   }, [data, base, uid, held]);
 
-  if (!value) return <>{children}</>;
+  // The root program (no port) shows the root profile, even inside another program's page (T-380, the combined Achievements page); on its own route that is `base` already.
+  if (!value) return root && root !== base ? <AuthContext.Provider value={root}>{children}</AuthContext.Provider> : <>{children}</>;
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

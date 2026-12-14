@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Pencil } from "lucide-react";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +11,7 @@ import { allianceSlots, slotIndex, slotLabel } from "@/config/alliance";
 import { useProgramConfig } from "@/lib/program/context";
 import type { ScheduleResult, SlotId } from "@/lib/scheduler/types";
 import type { TeamMember } from "@/lib/team-members";
-import { personName } from "@/lib/people/display-name";
+import { personName, shownName } from "@/lib/people/display-name";
 
 /**
  * The grid's columns: Red 1..n then Blue 1..n, where n is the widest alliance in the schedule itself
@@ -39,6 +40,7 @@ export function ScheduleGrid({
   version,
   members,
   onSwap,
+  onEditMatch,
   finals: eventFinals,
 }: {
   version: ScheduleResult;
@@ -46,6 +48,8 @@ export function ScheduleGrid({
   /** The playoff match numbers of the final series (`finalsMatchNumbers` over the event's playoffs); without them, the highest-numbered playoff match. */
   finals?: ReadonlySet<number>;
   onSwap?: (matchType: string, matchNumber: number, slot: SlotId, newScoutUid: string | null) => void;
+  /** T-406: the match label opens the whole match for editing (teams, scouts, roles). Given only in Edit assignments. */
+  onEditMatch?: (matchType: MatchType, matchNumber: number, label: string) => void;
 }) {
   const [editing, setEditing] = useState<{ matchType: string; matchNumber: number; slot: SlotId } | null>(null);
 
@@ -74,7 +78,20 @@ export function ScheduleGrid({
           {matchKeys.map(({ matchType, matchNumber }) => (
             <TR key={`${matchType}-${matchNumber}`}>
               <TD className="font-mono text-sm">
-                {levelMatchLabel({ matchType, matchNumber }, finals)}
+                {onEditMatch ? (
+                  <button
+                    type="button"
+                    onClick={() => onEditMatch(matchType, matchNumber, levelMatchLabel({ matchType, matchNumber }, finals))}
+                    aria-label={`Edit ${levelMatchLabel({ matchType, matchNumber }, finals)}: teams, scouts and roles`}
+                    data-testid="edit-match"
+                    className="flex min-h-9 items-center gap-1.5 rounded-lg border border-dashed border-[var(--glass-border)] px-2 hover:border-[var(--color-primary)] pointer-coarse:min-h-11"
+                  >
+                    {levelMatchLabel({ matchType, matchNumber }, finals)}
+                    <Pencil className="h-3 w-3 text-[var(--muted-foreground)]" aria-hidden />
+                  </button>
+                ) : (
+                  levelMatchLabel({ matchType, matchNumber }, finals)
+                )}
               </TD>
               {columns.map((slot) => {
                 const slotData = cell(matchType, matchNumber, slot);
@@ -98,7 +115,7 @@ export function ScheduleGrid({
                           <SelectItem value="none">Unassigned</SelectItem>
                           {members.map((m) => (
                             <SelectItem key={m.uid} value={m.uid}>
-                              {m.name}
+                              {shownName(m)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -112,7 +129,8 @@ export function ScheduleGrid({
                       type="button"
                       disabled={!onSwap}
                       onClick={() => setEditing({ matchType, matchNumber, slot })}
-                      className={onSwap ? "underline-offset-4 hover:underline" : undefined}
+                      aria-label={onSwap ? `Change who scouts team ${slotData.teamNumber} in ${levelMatchLabel({ matchType: matchType as MatchType, matchNumber }, finals)}` : undefined}
+                      className={onSwap ? "min-h-9 rounded-lg border border-dashed border-[var(--glass-border)] px-2 hover:border-[var(--color-primary)] pointer-coarse:min-h-11" : undefined}
                     >
                       {nameFor(members, slotData.scoutUid)}
                     </button>

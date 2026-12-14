@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TeamAssignmentsDoc, TeamAssignVersion } from "@/lib/team-assignments/model";
-import { assignedEventCodes, assignedEventKeys } from "./assigned-events";
+import { assignedEventCodes, assignedEventKeys, teamAssignedEventCodes } from "./assigned-events";
 
 const slot = (scoutUid: string | null) => ({ scoutUid });
 const version = (teams: { teamNumber: number; scoutUids: string[] }[]): TeamAssignVersion => ({
@@ -82,5 +82,12 @@ describe("assignedEventCodes", () => {
     const slotsByEvent = new Map([["2026lake", [slot("me")]]]);
     const teamDocs = [doc("2026lake", "pit", version([{ teamNumber: 254, scoutUids: ["me"] }])), doc("2026lake", "teamStrategy", version([{ teamNumber: 254, scoutUids: ["me"] }]))];
     expect(assignedEventCodes({ uid: "me", slotsByEvent, teamDocs })).toEqual(["2026lake"]);
+  });
+});
+
+describe("teamAssignedEventCodes (T-390)", () => {
+  it("lists events where the team published an assignment with someone on it", () => {
+    const slotsByEvent = new Map<string, { scoutUid: string | null }[]>([["2026arli", [{ scoutUid: "a" }]], ["2026imported", [{ scoutUid: null }]]]);
+    expect(teamAssignedEventCodes({ slotsByEvent, teamDocs: [] })).toEqual(["2026arli"]);
   });
 });

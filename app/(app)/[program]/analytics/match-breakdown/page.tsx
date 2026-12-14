@@ -13,7 +13,11 @@ import { eventCodeIn, resolveEventCodes } from "@/lib/analytics/filters";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
 import { buildMatchBreakdowns, libraryMatchToOfficial, matchHasTeam, matchKey, type OfficialMatch } from "@/lib/analytics/match-breakdown";
 import { useEventMatches } from "@/lib/analytics/use-event-data";
+import { useMatchesWithHandScores } from "@/lib/analytics/use-hand-scores";
+import { useAuth } from "@/lib/auth";
 import type { MatchType } from "@/lib/events/types";
+import { keepPlayedTypes } from "@/lib/events/match-types";
+import { useProgramConfig } from "@/lib/program/context";
 
 type TypeFilter = "all" | MatchType;
 
@@ -34,6 +38,8 @@ function parseMatchLabel(label: string): { matchType: MatchType; matchNumber: nu
 }
 
 export default function MatchBreakdownPage() {
+  // T-320: a program with no practice matches at events has no P filter.
+  const typeFilters = keepPlayedTypes(TYPE_FILTERS, useProgramConfig().event, (f) => f.value);
   const searchParams = useSearchParams();
   const { filters } = useAnalyticsFilters();
   const data = useAnalyticsData();
@@ -54,7 +60,10 @@ export default function MatchBreakdownPage() {
     () => (practice ? [] : eventCodes.map((code) => ({ code, season: data.eventDirectory.get(code)?.season ?? data.season }))),
     [practice, eventCodes, data.eventDirectory, data.season]
   );
-  const { matches: eventMatches, loading: matchesLoading } = useEventMatches(requests);
+  const { matches: apiMatches, loading: matchesLoading } = useEventMatches(requests);
+  // T-369: a match the API has no score for takes the score typed in Admin Panel > Rescore.
+  const { profile } = useAuth();
+  const eventMatches = useMatchesWithHandScores(practice ? null : (profile?.teamId ?? null), practice ? [] : eventCodes, apiMatches);
 
   const officialMatches = useMemo<OfficialMatch[]>(() => {
     if (!practice) return eventMatches;
@@ -138,7 +147,7 @@ export default function MatchBreakdownPage() {
         <div className="-mx-1 overflow-x-auto px-1 pb-1">
           <Tabs value={typeFilter} onValueChange={(v) => setTypeFilter(v as TypeFilter)}>
             <TabsList className="w-max">
-              {TYPE_FILTERS.map((f) => (
+              {typeFilters.map((f) => (
                 <TabsTrigger key={f.value} value={f.value}>
                   {f.label} <span className="tabular-nums opacity-70">{counts[f.value]}</span>
                 </TabsTrigger>
@@ -177,6 +186,7 @@ export default function MatchBreakdownPage() {
               expanded={expandedKey === b.key}
               onToggle={() => setPicked(expandedKey === b.key ? null : b.key)}
               showEvent={showEvent}
+              verifiedEntryIds={data.verifiedEntryIds}
             />
           ))}
         </div>

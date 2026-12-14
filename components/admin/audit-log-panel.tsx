@@ -7,8 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 import { useTeamMembers } from "@/lib/team-members";
-import { personName, shownPersonName } from "@/lib/people/display-name";
+import { personName, shownPersonName, shownName } from "@/lib/people/display-name";
 import { useAuditLog, type AuditAction, type AuditLogEntry } from "@/lib/audit-log";
+import { SiteTimeSection } from "@/components/admin/site-time-section";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
   "hard-reset-scout-data": "Hard Reset Scout Data",
@@ -65,6 +66,9 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "clear-showcase-winner": "Clear Best Scout Winner",
   "remove-member-photo": "Remove Member Photo",
   "switch-team": "Switch Team",
+  "start-demo": "Start Demo Sign-in",
+  "end-demo": "End Demo Sign-in",
+  "delete-unfinished-session": "Delete Unfinished Session",
   "decide-page-access-request": "Decide Page Access Request",
   "edit-sidebar": "Edit Sidebar",
   "edit-form-entry": "Edit Form Entry",
@@ -117,7 +121,7 @@ export function AuditLogPanel() {
             <SelectItem value="all">All actors</SelectItem>
             {members.map((m) => (
               <SelectItem key={m.uid} value={m.uid}>
-                {m.name}
+                {shownName(m)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -149,6 +153,8 @@ export function AuditLogPanel() {
           filtered.slice(0, 300).map((e) => <AuditRow key={e.id} entry={e} expanded={expanded === e.id} onToggle={() => setExpanded(expanded === e.id ? null : e.id)} />)
         )}
       </GlassPanel>
+
+      <SiteTimeSection teamId={teamId} members={members} />
     </div>
   );
 }

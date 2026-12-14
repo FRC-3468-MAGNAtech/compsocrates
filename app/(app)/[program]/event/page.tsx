@@ -438,6 +438,8 @@ function MatchTypeBadge({ label, query }: { label: "Qualification" | "Playoff"; 
 
 function ActiveEventSummary({ event, now }: { event: EventInfo; now: number }) {
   const program = useProgram();
+  // T-320: a program that plays no practice matches at events shows no Practice badge. One that does: the schedule comes from the API, the scores are entered by hand.
+  const { practiceMatches } = useProgramConfig().event;
   const teamsQuery = useEventQuery(scopedKey(program, `teams:${event.code}:${event.season}`), () =>
     getTeamsForEvent(event.code, event.season, program)
   );
@@ -483,7 +485,7 @@ function ActiveEventSummary({ event, now }: { event: EventInfo; now: number }) {
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Badge variant="outline">Practice: not tracked by FIRST API</Badge>
+          {practiceMatches && <Badge variant="outline">Practice: scores entered by hand</Badge>}
           <MatchTypeBadge label="Qualification" query={qualQuery} />
           <MatchTypeBadge label="Playoff" query={playoffQuery} />
         </div>

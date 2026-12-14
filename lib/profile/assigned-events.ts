@@ -1,4 +1,4 @@
-import { canonicalEventKey, type EventKeyShape } from "@/lib/events/event-key";
+import { distinctEventKeys, type EventKeyShape } from "@/lib/events/event-key";
 import type { ScheduleSlot } from "@/lib/scheduler/types";
 import type { TeamAssignmentsDoc } from "@/lib/team-assignments/model";
 
@@ -19,8 +19,22 @@ export type AssignedEventsInput = {
  * newest key first: what the Assignments > Past Team Members cards show (T-055). Keys with no season are kept (they are still events the person worked).
  */
 export function assignedEventKeys(input: AssignedEventsInput, keyShape: EventKeyShape): string[] {
-  const keys = new Set(assignedEventCodes(input).map((code) => canonicalEventKey(keyShape, code)));
-  return [...keys].sort((a, b) => b.localeCompare(a));
+  return distinctEventKeys(keyShape, assignedEventCodes(input)).sort((a, b) => b.localeCompare(a));
+}
+
+/**
+ * T-390: the event codes (as stored) where the TEAM published any assignment (a filled match slot, or a pit scouting or team strategy team with someone on it).
+ * An attendance-checklist entry counts only at one of these events, so events imported for practice scouting (no assignments) never count as attended.
+ */
+export function teamAssignedEventCodes({ slotsByEvent, teamDocs }: Omit<AssignedEventsInput, "uid">): string[] {
+  const codes = new Set<string>();
+  for (const [eventCode, slots] of slotsByEvent) {
+    if (eventCode && slots.some((s) => !!s.scoutUid)) codes.add(eventCode);
+  }
+  for (const doc of teamDocs) {
+    if (doc.eventCode && doc.current?.teams.some((row) => row.scoutUids.length > 0)) codes.add(doc.eventCode);
+  }
+  return [...codes];
 }
 
 /**

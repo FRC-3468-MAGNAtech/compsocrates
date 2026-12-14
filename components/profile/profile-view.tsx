@@ -7,6 +7,8 @@ import { ProfileBody } from "@/components/profile/profile-body";
 import { BackLink, ProfileScreen } from "@/components/profile/profile-screen";
 import { ProfileActivitySkeleton, ProfileHeaderSkeleton } from "@/components/profile/profile-sections";
 import { useAchievementConfig, useAchievementItems } from "@/lib/achievements/use-achievements";
+import { earnedKey } from "@/lib/achievements/earned-notice";
+import { EarnedAchievementNotice } from "@/components/achievements/earned-notice";
 import { withPerson, type FormerMemberNote } from "@/lib/memberships/past-member";
 import { useFormerMember } from "@/lib/memberships/use-former-member";
 import { MEMBERSHIP_TEXT } from "@/lib/memberships/strings";
@@ -22,7 +24,7 @@ import { ProfileProgramButtons } from "@/components/profile/profile-program-butt
 import { EVENT_CONFIG } from "@/config/event";
 import { currentSeasonFor } from "@/lib/events/event-status";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
-import { assignedEventCodes } from "@/lib/profile/assigned-events";
+import { assignedEventCodes, teamAssignedEventCodes } from "@/lib/profile/assigned-events";
 import { computeProfileStats, eventTargetProgress } from "@/lib/profile/stats";
 import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
@@ -139,6 +141,7 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
   const [nowMs] = useState(() => Date.now());
   // "Events attended" comes from Assignments (T-054): the events where a published match, pit or team strategy assignment names this member.
   const assigned = useMemo(() => assignedEventCodes({ uid: member.uid, slotsByEvent, teamDocs: teamAssignmentDocs }), [member.uid, slotsByEvent, teamAssignmentDocs]);
+  const teamAssigned = useMemo(() => teamAssignedEventCodes({ slotsByEvent, teamDocs: teamAssignmentDocs }), [slotsByEvent, teamAssignmentDocs]);
 
   const stats = useMemo(
     () =>
@@ -152,12 +155,13 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
             libraryMatchesById: sources.libraryMatchesById,
             attendance: sources.attendance,
             assignedEventCodes: assigned,
+            teamAssignedEventCodes: teamAssigned,
             now: new Date(nowMs),
             // The Events card shows the program's current season (calendar year or start year, from its config), keys compared in one spelling.
             eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape },
           })
         : null,
-    [sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, member, nowMs, eventRules.seasonKind, eventRules.keyShape]
+    [sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, teamAssigned, member, nowMs, eventRules.seasonKind, eventRules.keyShape]
   );
 
   // Events outside the active list (older data) are named through the shared chain too, never shown as a bare key.
@@ -176,7 +180,12 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
     return involved ? progress : null;
   }, [ready, primaryCode, member.uid, sources.entries, targets.setups, slotsByEvent, stats]);
 
+  // T-322: your own profile announces achievements earned since this browser last looked (this program's work; the Achievements page can add other programs').
+  const earned = useMemo(() => (isSelf && ready && achievements ? achievements.filter((i) => i.progress.earned).map((i) => ({ key: earnedKey(i, program), name: i.def.name })) : null), [isSelf, ready, achievements, program]);
+
   return (
+    <>
+    {isSelf && <EarnedAchievementNotice uid={member.uid} earned={earned} />}
     <ProfileBody
       member={member}
       profile={profile}
@@ -190,5 +199,6 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
       canModerate={canModerate}
       onClear={profile && user && me ? () => clearProfileText({ teamId: me.teamId, uid: user.uid, name: me.name }, { uid: member.uid, name: member.name, bio: profile.bio, pronouns: profile.pronouns }, program) : undefined}
     />
+    </>
   );
 }

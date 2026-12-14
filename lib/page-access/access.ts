@@ -1,5 +1,6 @@
 import { NEVER_RESTRICTED_ROLES, PAGES, RESTRICTABLE_OPEN_PAGES, ROLE_DEFAULT_OPEN_RESTRICTIONS, RESTRICTED_PAGES, getPage, isRestrictableOpenPage, type PageDef } from "@/lib/page-access/pages";
 import { ROLES, withCoachPowers, type RoleId } from "@/lib/roles";
+import { isTestAccount, TEST_ACCOUNT_ROLE } from "@/lib/roles";
 
 // P26: who can open a page. The ONE function behind the navigation, the route guard and the Admin Panel's preview;
 // firestore.rules' `pageAccessAllowed(pageId, defaultRoles)` is its twin for gated writes (keep both in sync).
@@ -149,6 +150,8 @@ export function explainAccess(person: AccessUser, pageId: string, config: PageAc
     return { allowed: false, source: "restricted", viaRoles: [] };
   }
   if (page.access === "admin") return { allowed: false, source: "admin-only", viaRoles: [] };
+  // T-288: a Test Account opens every restricted page (firestore.rules' pageAccessAllowed does the same).
+  if (isTestAccount(user)) return { allowed: true, source: "role", viaRoles: [TEST_ACCOUNT_ROLE] };
 
   const cfg = config ?? defaultPageAccessConfig();
   const override = cfg.memberOverrides[user.uid];

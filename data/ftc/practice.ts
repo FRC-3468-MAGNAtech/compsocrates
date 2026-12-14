@@ -129,11 +129,11 @@ export async function hasCompletedAttempt(teamId: string, uid: string, libraryMa
  * Reserves a fresh session id as a stub doc, atomically (a transaction that creates it only if nobody holds it; a clash retries with a new candidate).
  * The caller follows up with `updateSession` once the match, alliance and robots are known.
  */
-export async function claimSession(teamId: string, uid: string, kind: SessionKind, maxAttempts = 5): Promise<string> {
+export async function claimSession(teamId: string, uid: string, kind: SessionKind, extra: { isTest?: true } = {}, maxAttempts = 5): Promise<string> {
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const id = newSessionId(kind);
     try {
-      if (await tryClaimDoc(db, programPath(PROGRAM, SESSIONS), id, ftcSessionStub(teamId, uid, kind, serverTimestamp))) return id;
+      if (await tryClaimDoc(db, programPath(PROGRAM, SESSIONS), id, { ...ftcSessionStub(teamId, uid, kind, serverTimestamp), ...extra })) return id;
     } catch (err) {
       reportFirestoreError("Couldn't start the practice session", err, `${programPath(PROGRAM, SESSIONS)}/${id}`);
       throw err;

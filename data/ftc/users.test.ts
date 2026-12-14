@@ -134,3 +134,11 @@ describe("ftcProfilePatch (what a person's own change writes)", () => {
     expect(ftcProfilePatch({})).toEqual({});
   });
 });
+
+describe("T-324 preferred name", () => {
+  it("is read onto the roster row and is part of one's own profile patch", () => {
+    expect(ftcUserToMember("u", { name: "Alexandra Kim", preferredName: "Alex" } as FtcUserDoc)).toMatchObject({ name: "Alexandra Kim", preferredName: "Alex" });
+    expect(ftcUserToProfile("u", { name: "Alexandra Kim" } as FtcUserDoc)).not.toHaveProperty("preferredName");
+    expect(ftcProfilePatch({ preferredName: "" })).toEqual({ preferredName: "" });
+  });
+});

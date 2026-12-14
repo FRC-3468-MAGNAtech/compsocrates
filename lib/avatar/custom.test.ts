@@ -45,3 +45,29 @@ describe("T-262 own pictures", () => {
     expect(parseAvatar({ type: "preset", value: "nope-000000-ffffff" })).toEqual({ type: "initials", value: "" });
   });
 });
+
+describe("T-381 gradient pictures and T-384 bat and bee", () => {
+  it("stores a gradient in three-digit colors within the rules' 24 characters and reads it back", () => {
+    const value = customAvatarValue({ icon: "snowflake", background: "#ffcc00", background2: "#ea580c", color: "#000000" });
+    expect(value).toBe("snowflake-fc0-e51-000");
+    expect(value!.length).toBeLessThanOrEqual(24);
+    expect(value).toMatch(RULES_PRESET_VALUE);
+    expect(parseCustomAvatar(value!)).toEqual({ icon: "snowflake", background: "#ffcc00", background2: "#ee5511", color: "#000000" });
+    expect(resolveAvatar({ avatar: { type: "preset", value: value! } })).toMatchObject({ kind: "custom", background2: "#ee5511" });
+    expect(parseAvatar({ type: "preset", value: value! })).toEqual({ type: "preset", value: value! });
+  });
+
+  it("a solid picture is stored as before", () => {
+    expect(customAvatarValue({ ...DEFAULT_OWN_PICTURE, background2: null })).toBe("star-facc15-000000");
+    expect(parseCustomAvatar("star-facc15-000000")).toEqual({ icon: "star", background: "#facc15", color: "#000000" });
+    expect(parseCustomAvatar("nope-fc0-e51-000")).toBeNull();
+  });
+
+  it("bat and bee are presets with their own glyphs, usable in Make your own", () => {
+    for (const id of ["bat", "bee"]) {
+      expect(presetById(id)?.icon).toBe(id);
+      expect(AVATAR_ICON_GLYPHS[id]).toBeDefined();
+      expect(AVATAR_ICON_IDS).toContain(id);
+    }
+  });
+});

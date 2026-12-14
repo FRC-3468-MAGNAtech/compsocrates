@@ -116,18 +116,19 @@ const SHARED_RATE_LIMIT_PREFIXES = [
   "account-delete_",
   "account-requests_",
   "identity-sync_",
+  "demo-approve_",
 ] as const;
 export { SHARED_RATE_LIMIT_PREFIXES };
 
 const uidOnly = (...fields: string[]): RewriteSpec => ({ pairs: fields.map((uid) => ({ uid })) });
 
 export const SHARED_ENTRIES: readonly RegistryEntry[] = [
-  { id: "users", collection: "users", action: "delete", fields: ["email", "name", "displayName", "photoURL", "avatar", "avatarUrl", "avatarBlobPath", "avatarSource", "fcmTokens", "bio", "profileVisibility"], finders: [{ kind: "docId" }], note: "the account document: profile, email, push tokens and avatar fields" },
+  { id: "users", collection: "users", action: "delete", fields: ["email", "name", "preferredName", "displayName", "photoURL", "avatar", "avatarUrl", "avatarBlobPath", "avatarSource", "fcmTokens", "bio", "profileVisibility"], finders: [{ kind: "docId" }], note: "the account document: profile, email, push tokens and avatar fields" },
   { id: "profiles", collection: "profiles", action: "delete", fields: ["displayName", "bio", "pronouns", "avatar"], finders: [{ kind: "docId" }], note: "public/private profile" },
   {
-    id: "memberships", collection: "memberships", action: "rewrite", fields: ["uid", "name", "verifiedBy"],
+    id: "memberships", collection: "memberships", action: "rewrite", fields: ["uid", "name", "preferredName", "verifiedBy"],
     finders: [{ kind: "equals", field: "uid" }, { kind: "equals", field: "verifiedBy" }],
-    rewrite: { pairs: [{ uid: "uid", name: "name" }, { uid: "verifiedBy" }] }, customStep: "memberships",
+    rewrite: { pairs: [{ uid: "uid", name: "name" }, { uid: "verifiedBy" }], deleteFields: ["preferredName"], deleteWhen: "uid" }, customStep: "memberships",
     note: "ended as `deleted`, kept with role and dates; the document is COPIED to {teamId}_{opaque} because the id holds the uid. `teamNumber` and `teamName` (build 5) are the TEAM's identity snapshot, not personal data: kept as they are",
   },
   { id: "notifications", collection: "notifications", action: "delete", fields: ["uid"], finders: [{ kind: "equals", field: "uid" }], note: "score-ready notifications addressed to the person" },
@@ -149,6 +150,7 @@ export const SHARED_ENTRIES: readonly RegistryEntry[] = [
     rewrite: { pairs: [{ uid: "uid", name: "actorName" }, { uid: "target.targetUid", name: "target.targetName" }] },
     note: "the team's audit log keeps its rows; free-form before/after payloads are not scanned (see the results file)",
   },
+  { id: "siteTime", collection: "siteTime", action: "delete", fields: ["uid"], finders: [{ kind: "equals", field: "uid" }], note: "T-345: the person's time on the site, one record per day (the id holds the uid)" },
   {
     id: "teamApplications", collection: "teamApplications", action: "rewrite", fields: ["applicantUid", "applicantName", "applicantEmail", "emailKey", "decidedBy"],
     finders: [{ kind: "equals", field: "applicantUid" }, { kind: "equals", field: "decidedBy" }, { kind: "equalsKnown", field: "applicantEmail", known: "email" }],
@@ -167,6 +169,8 @@ export const SHARED_ENTRIES: readonly RegistryEntry[] = [
     finders: [{ kind: "equals", field: "actorUid" }, { kind: "equals", field: "details.applicantUid" }],
     rewrite: { pairs: [{ uid: "actorUid", name: "actorName" }, { uid: "details.applicantUid" }] }, note: "the owner's own log",
   },
+  { id: "demoRequests", collection: "demoRequests", scope: "site", action: "delete", fields: ["approverUid", "demoUid"], finders: [{ kind: "equals", field: "approverUid" }], note: "T-393: the old demo sign-in codes and who approved them (no longer written since demo mode replaced the codes, 2026-12-14; kept so old documents are deleted)" },
+  { id: "demoSessions", collection: "demoSessions", scope: "site", action: "delete", fields: ["demoUid"], finders: [{ kind: "docId" }], note: "T-393: an admin's current demo and the demo mode switch (the id is the admin's uid); the Demo account itself (`demo_<uid>`, no email) is disabled when a demo ends" },
   { id: "rateLimits", collection: "rateLimits", scope: "site", action: "delete", fields: ["key"], finders: [{ kind: "idPrefix", prefixes: SHARED_RATE_LIMIT_PREFIXES }], note: "counters whose id embeds the uid (hashed ip/email counters hold no uid and expire)" },
   {
     id: "forms", collection: "forms", action: "rewrite", fields: ["createdBy", "updatedBy"],

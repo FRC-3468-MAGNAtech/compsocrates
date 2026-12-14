@@ -7,6 +7,7 @@ import { clearLegacyCache } from "@/lib/legacy-cache";
 import { clearCsImportCache } from "@/lib/cs-import-cache";
 import { clearTeamLabelCache } from "@/lib/team-label-cache";
 import {
+  browserSessionPersistence,
   createUserWithEmailAndPassword,
   getRedirectResult,
   GoogleAuthProvider,
@@ -15,6 +16,8 @@ import {
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
+  setPersistence,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -34,6 +37,7 @@ import { clearSignInSyncMarker, syncRolesThrottled } from "@/lib/sign-in-sync";
 import type { RoleId } from "@/lib/roles";
 import type { AvatarChoice } from "@/lib/profile/config";
 import type { CustomTheme } from "@/lib/custom-themes";
+import { demoUntilOf } from "@/lib/demo/demo-sign-in";
 
 const googleProvider = new GoogleAuthProvider();
 
@@ -65,7 +69,10 @@ async function syncServerSession(user: FirebaseUser | null) {
 }
 
 export type UserDoc = {
+  /** The legal name (T-324). */
   name: string;
+  /** T-324: optional; shown in place of `name` when set (`shownName`). Kept the same on every program's user document by the identity sync. */
+  preferredName?: string;
   email: string;
   teamId: string;
   primaryRole: RoleId;
@@ -124,7 +131,7 @@ export type AuthContextValue = {
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   changePassword: (newPassword: string) => Promise<void>;
-  updateUserProfile: (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>) => Promise<void>;
+  updateUserProfile: (patch: Partial<Pick<UserDoc, "name" | "preferredName" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   /** FIX2: this account's email is in RELEASE_OWNER_EMAILS but isn't verified yet, so owner access hasn't been applied. Drives the "Verify your email to activate owner access" notice. */
   ownerPendingVerification: boolean;
@@ -135,9 +142,15 @@ export type AuthContextValue = {
   /** Signs in with the given password for pendingGoogleLink's email, then links the Google credential that triggered it. Clears pendingGoogleLink on success or failure. */
   completeGoogleLink: (password: string) => Promise<void>;
   dismissGoogleLinkPrompt: () => void;
+  /** T-393: when this is a demo sign-in, the time (epoch ms) it ends; the provider signs out at that time. Null for a normal sign-in. */
+  demoUntil: number | null;
+  /** T-393: signs this browser tab in with the one-time token of an approved demo code. The sign-in is kept for this browser session only. */
+  signInWithDemoToken: (token: string) => Promise<void>;
 };
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
+/** T-380: the root program's value as `AuthProvider` gave it, so a part of another program's page can show the root program's data (`ProgramAuth`). */
+export const RootAuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<FirebaseUser | null>(null);
@@ -156,6 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const profileOwner = useRef<string | null>(null);
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [ownerPendingVerification, setOwnerPendingVerification] = useState(false);
+  const [demoUntil, setDemoUntil] = useState<number | null>(null);
 
   // `restore`: a session found again on page load (not a person signing in just now): the sync runs at most once per 10 minutes per browser session (lib/sign-in-sync.ts).
   const onSignedIn = async (signedInUser: FirebaseUser, opts: { restore?: boolean } = {}) => {
@@ -265,6 +279,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [user, profileAttempt]);
 
+  // T-393: a demo sign-in ends at its `demoUntil` claim: read it from the token, then sign out on time (the rules and the server refuse it after that anyway).
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDemoUntil(null);
+      return;
+    }
+    // A test double without the method has no claims, so no demo limit.
+    void Promise.resolve(typeof user.getIdTokenResult === "function" ? user.getIdTokenResult() : null)
+      .then((result) => {
+        if (!result) return;
+        if (cancelled) return;
+        const until = demoUntilOf(result.claims);
+        setDemoUntil(until);
+        if (until !== null) timer = setTimeout(() => void signOut(auth), Math.max(0, until - Date.now()));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [user]);
+
+  const signInWithDemoToken = async (token: string) => {
+    // This tab only: closing the browser on the demo computer signs the Demo account out.
+    await setPersistence(auth, browserSessionPersistence);
+    const credential = await signInWithCustomToken(auth, token);
+    await onSignedIn(credential.user);
+  };
+
   const login = async (email: string, password: string) => {
     const credential = await signInWithEmailAndPassword(auth, email, password);
     // Awaited (not left to the onAuthStateChanged effect above) so the
@@ -351,7 +397,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLinkedProviders(auth.currentUser.providerData.map((p) => p.providerId));
   };
 
-  const updateUserProfile = async (patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>) => {
+  const updateUserProfile = async (patch: Partial<Pick<UserDoc, "name" | "preferredName" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>) => {
     if (!auth.currentUser) throw new Error("Not signed in.");
     // CS field names, merge write: unknown CS fields (encryptedUserData, ...) are never touched (D10).
     await setDoc(doc(db, "users", auth.currentUser.uid), { ...profilePatchToCsUser(patch, rawUserDoc.current ?? {}), ...rosterStamp() }, { merge: true });
@@ -371,9 +417,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await onSignedIn(current);
   };
 
-  return (
-    <AuthContext.Provider
-      value={{
+  const value: AuthContextValue = {
         user,
         profile,
         loading: !authLoaded || (!!user && !profileLoaded),
@@ -393,10 +437,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         pendingGoogleLink,
         completeGoogleLink,
         dismissGoogleLinkPrompt,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+        demoUntil,
+        signInWithDemoToken,
+  };
+  return (
+    <RootAuthContext.Provider value={value}>
+      <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+    </RootAuthContext.Provider>
   );
 }
 

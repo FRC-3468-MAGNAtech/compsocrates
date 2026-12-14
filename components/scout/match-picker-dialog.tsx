@@ -1,5 +1,6 @@
 "use client";
 
+import { keepPlayedTypes } from "@/lib/events/match-types";
 import Link from "@/components/program/link";
 import { useState } from "react";
 import { CalendarX2, Check, Clock, Keyboard, List } from "lucide-react";
@@ -13,7 +14,7 @@ import { GlassSkeletonCard } from "@/components/ui/glass-skeleton";
 import { BracketPicker } from "@/components/scout/bracket-picker";
 import { useEventQuery } from "@/lib/events/use-event-query";
 import { getMatchesForEvent } from "@/lib/events/matches-client";
-import { useProgram } from "@/lib/program/context";
+import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { scopedKey } from "@/lib/program/paths";
 import type { EventInfo, EventMatch, MatchType } from "@/lib/events/types";
 import { MATCH_TYPE_PREFIX } from "@/lib/analytics/game-schema";
@@ -55,6 +56,8 @@ export function MatchPickerDialog({
   knownSlots?: readonly ScheduleSlot[];
 }) {
   const [tab, setTab] = useState<MatchType>("Qualification");
+  // T-320: no Practice tab or choice for a program that plays no practice matches at events.
+  const tabs = keepPlayedTypes(TABS, useProgramConfig().event, (t) => t.value);
   const [manualMode, setManualMode] = useState(false);
   const [manualType, setManualType] = useState<MatchType>("Qualification");
   const [manualNumber, setManualNumber] = useState("");
@@ -136,7 +139,7 @@ export function MatchPickerDialog({
                   <SelectValue>{TABS.find((t) => t.value === manualType)?.label}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {TABS.map((t) => (
+                  {tabs.map((t) => (
                     <SelectItem key={t.value} value={t.value}>
                       {t.label}
                     </SelectItem>
@@ -168,7 +171,7 @@ export function MatchPickerDialog({
         ) : (
           <Tabs value={tab} onValueChange={(v) => setTab(v as MatchType)} className="mt-4 flex flex-col gap-4">
             <TabsList>
-              {TABS.map((t) => (
+              {tabs.map((t) => (
                 <TabsTrigger key={t.value} value={t.value}>
                   {t.label}
                 </TabsTrigger>
@@ -294,7 +297,7 @@ export function MatchList({
     return (
       <div className="glass-card p-6 text-center text-sm text-[var(--muted-foreground)]">
         {type === "Practice"
-          ? "Practice matches aren't tracked by the FIRST API."
+          ? "No practice matches posted yet. The practice schedule comes from the API; its scores do not, so an admin enters them in Admin Panel > Rescore."
           : `No ${type.toLowerCase()} matches yet — check back once the event starts.`}
       </div>
     );

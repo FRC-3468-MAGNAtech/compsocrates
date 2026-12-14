@@ -170,8 +170,9 @@ function AwardsEditor({ config, events, eventName, members, games, judgeAwards, 
 
       <h2 className="text-lg font-semibold">Seasons</h2>
       <p className="text-sm text-[var(--muted-foreground)]">
-        There is one recap per game. It opens when the season ends: by default the day its Championship ends; set a day to open it earlier or later for the whole team. Practice on an
-        older game marked as prescouting counts in this season&apos;s recap when it was done during this season.
+        There is one recap per game. It opens when the season ends: by default the day its Championship ends; set a day to end the season earlier or later for the whole team, or
+        a separate day for the recap to open (after your banquet, so your awards show). Practice on an older game marked as prescouting counts in this season&apos;s recap when it
+        was done during this season.
       </p>
       {games.map((g) => {
         const row = seasonOf(draft, g.id);
@@ -190,9 +191,21 @@ function AwardsEditor({ config, events, eventName, members, games, judgeAwards, 
                   onChange={(e) => patchSeason(g.id, (v) => ({ ...v, end: e.target.value }))}
                 />
               </label>
+              {/* T-253: the recap's own opening day; the season end then only bounds prescouting. */}
+              <label className="flex flex-col gap-1 text-sm">
+                Recap opens (optional)
+                <input
+                  type="date"
+                  className={field}
+                  value={row.opens ?? ""}
+                  aria-label={`${g.name} recap opens`}
+                  onChange={(e) => patchSeason(g.id, (v) => ({ ...v, opens: e.target.value }))}
+                />
+              </label>
             </div>
             <span className="text-xs text-[var(--muted-foreground)]">
               {row.end ? "The team's date replaces the Championship date." : g.championshipEnd ? `Championship ends ${g.championshipEnd}.` : "No Championship date known yet."}
+              {row.opens ? " The recap opens on its own day; the season end only bounds prescouting." : " The recap opens when the season ends."}
             </span>
             {others.length > 0 ? (
               <fieldset className="flex flex-col gap-2">

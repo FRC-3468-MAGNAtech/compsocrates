@@ -89,7 +89,12 @@ export type AuditAction =
   | "clear-showcase-winner"
   | "remove-member-photo"
   // Memberships build 1: an account switched its active team (server route /api/team/switch)
-  | "switch-team";
+  | "switch-team"
+  // T-393: a team admin let a demo computer in as the team's Demo account, and when that demo ended (by the admin, or its hour was up)
+  | "start-demo"
+  | "end-demo"
+  // T-178: an admin deleted a practice session left in progress or paused
+  | "delete-unfinished-session";
 
 export type AuditLogEntry = {
   id: string;

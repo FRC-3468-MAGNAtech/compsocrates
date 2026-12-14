@@ -13,6 +13,8 @@ import { PrivacyProfileSection } from "@/components/profile/privacy-profile-sect
 import { MyTeamsSection } from "@/components/team/my-teams-section";
 import { DeleteAccountSection } from "@/components/account/delete-account-section";
 import { RelinkSection } from "@/components/account/relink-section";
+import { NotificationsSection } from "@/components/account/notifications-section";
+import { DemoSignInSection } from "@/components/account/demo-sign-in-section";
 import { useAuth } from "@/lib/auth";
 import { requestIdentitySync } from "@/lib/profile/identity-sync-client";
 import { usePersonalMode } from "@/lib/personal/context";
@@ -71,6 +73,7 @@ export default function AccountSettingsPage() {
     setSavingName(true);
     setNameSaved(false);
     try {
+      // T-324's preferred name is removed for now (owner, 2026-12-14): only the name is saved, and a stored preferred name is left as it is.
       await updateUserProfile({ name: displayName });
       // T-236: the same name in both programs (the person's own save above has already succeeded).
       await requestIdentitySync(displayName);
@@ -156,7 +159,7 @@ export default function AccountSettingsPage() {
         <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Profile</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <Label htmlFor="display-name">Display name</Label>
+            <Label htmlFor="display-name">Legal name</Label>
             <Input
               id="display-name"
               value={displayName}
@@ -207,6 +210,12 @@ export default function AccountSettingsPage() {
         )}
         <AppearancePanel />
       </GlassPanel>
+
+      {/* T-371 follow-up: push for this device (sub-in requests, Live practice scores) without going through Live practice. */}
+      <NotificationsSection />
+
+      {/* T-393: team admins let a presentation computer in without a password, for up to an hour. */}
+      <DemoSignInSection />
 
       <GlassPanel className="flex flex-col gap-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">

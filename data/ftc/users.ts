@@ -21,6 +21,8 @@ import { finiteNumber, nonEmptyString, str, stringList, toEpochMs } from "@/data
 /** `programs/ftc/users/{uid}` as stored. Everything optional: old docs lack most of it. */
 export type FtcUserDoc = {
   name?: unknown;
+  /** T-324: optional preferred name. */
+  preferredName?: unknown;
   email?: unknown;
   teamId?: unknown;
   primaryRole?: unknown;
@@ -94,7 +96,14 @@ export function ftcUserToProfile(uid: string, doc: FtcUserDoc): UserDoc {
     ...(workspaceFormWidth !== null ? { workspaceFormWidth } : {}),
     ...(workspacePhoneSplit !== null ? { workspacePhoneSplit } : {}),
     ...avatarField(doc),
+    ...preferredNameField(doc),
   };
+}
+
+/** T-324: the optional preferred name; absent when empty. */
+function preferredNameField(doc: FtcUserDoc): { preferredName?: string } {
+  const value = nonEmptyString(doc.preferredName)?.trim();
+  return value ? { preferredName: value } : {};
 }
 
 /** The stored avatar choice (T-024: no uploaded pictures). */
@@ -119,13 +128,14 @@ export function ftcUserToMember(uid: string, doc: FtcUserDoc): TeamMember {
     ...avatarField(doc),
     ...(joinedAtMs ? { joinedAtMs } : {}),
     ...(assignedTeamIds && assignedTeamIds.length > 0 ? { assignedTeamIds } : {}),
+    ...preferredNameField(doc),
   };
 }
 
 /** The fields of an account's own profile the app lets a person change (their name, the look of the app, their avatar choice). */
-export type FtcProfilePatch = Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>;
+export type FtcProfilePatch = Partial<Pick<UserDoc, "name" | "preferredName" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>;
 
-const PROFILE_FIELDS = ["name", "themeId", "colorMode", "gradientIntensity", "avatar", "customThemes", "fontId"] as const satisfies readonly (keyof FtcProfilePatch)[];
+const PROFILE_FIELDS = ["name", "preferredName", "themeId", "colorMode", "gradientIntensity", "avatar", "customThemes", "fontId"] as const satisfies readonly (keyof FtcProfilePatch)[];
 
 /** What to write for a change to one's own profile: only those fields, none of them `undefined`. Roles, team, admin and owner flags are never part of it. */
 export function ftcProfilePatch(patch: FtcProfilePatch): Record<string, unknown> {

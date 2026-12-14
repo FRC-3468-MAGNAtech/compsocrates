@@ -60,6 +60,14 @@ export function ProgramProvider({ program, children }: { program: ProgramId; chi
   return <ProgramContext.Provider value={program}>{children}</ProgramContext.Provider>;
 }
 
+/**
+ * T-380: a part of a page that shows ANOTHER program's data (the combined Achievements page). Only the context changes: unlike `ProgramProvider`, it never
+ * records the program as the last used one and never clears the device cache, because the page itself stays in its own program.
+ */
+export function ProgramScope({ program, children }: { program: ProgramId; children: ReactNode }) {
+  return <ProgramContext.Provider value={program}>{children}</ProgramContext.Provider>;
+}
+
 function subscribeLast(onChange: () => void): () => void {
   window.addEventListener("storage", onChange);
   return () => window.removeEventListener("storage", onChange);

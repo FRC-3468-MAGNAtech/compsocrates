@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RESCOUT_FLAG_ID, isRescoutExcluded } from "@/lib/analytics/rescout-flag";
-import { flagFailedRescouts, rescoutChecks, scoutRescoutMarks, withRescoutFlags } from "@/lib/analytics/rescout-checks";
+import { applyRescoutChecks, flagFailedRescouts, liftVerifiedRescouts, rescoutChecks, scoutRescoutMarks, verifiedEntryIds, withRescoutFlags, type AllianceCheck } from "@/lib/analytics/rescout-checks";
+import { showsVerifiedCheck } from "@/components/analytics/verified-check";
 import { toRescout } from "@/lib/analytics/rescouts";
 import type { ScoutEntry } from "@/lib/scout-entries";
 
@@ -61,6 +62,13 @@ describe("rescoutChecks", () => {
     const check = checks.get("2026arli::q5::red")!;
     expect(check.verdict).toMatchObject({ status: "passed", required: 95, similarity: 100, originalAccuracy: 100, rescoutAccuracy: 100 });
     expect(check.entryIds.sort()).toEqual(["e1", "e2", "e3"]);
+    expect(check.scoutIds.sort()).toEqual(["u1", "u2", "u3"]);
+  });
+
+  it("judges an alliance whose live entries record no alliance (a match added by hand, T-379)", () => {
+    const noAlliance = entries.map((e) => (e.id === "blue" ? e : { ...e, alliance: undefined }));
+    const check = rescoutChecks([rescoutRow(1, 40), rescoutRow(2, 30), rescoutRow(3, 30)], noAlliance).get("2026arli::q5::red")!;
+    expect(check.verdict).toMatchObject({ status: "passed", similarity: 100 });
     expect(check.scoutIds.sort()).toEqual(["u1", "u2", "u3"]);
   });
 
@@ -150,5 +158,45 @@ describe("scoutRescoutMarks", () => {
     const shares = ["u1", "u2", "u3"].map((u) => marks.get(u)!.flagged[0].suspicion ?? 0);
     expect(shares.reduce((a, b) => a + b, 0)).toBe(100);
     expect(marks.get("u2")!.flagged[0].suspicion).toBe(0);
+  });
+});
+
+describe("verifiedEntryIds (T-368)", () => {
+  const check = (key: string, status: string, entryIds: string[], sessionId: string | null = null) => [key, { key, verdict: { status }, entryIds, sessionId } as unknown as AllianceCheck] as const;
+
+  it("lists the real-event entries of passed checks only", () => {
+    const checks = new Map([check("a", "passed", ["e1", "e2"]), check("b", "failed", ["e3"]), check("c", "passed", ["p1"], "session-1")]);
+    expect([...verifiedEntryIds(checks)]).toEqual(["e1", "e2"]);
+    expect(verifiedEntryIds(undefined).size).toBe(0);
+  });
+
+  it("the check shows only for a verified accuracy of 75% or more", () => {
+    expect(showsVerifiedCheck(75, true)).toBe(true);
+    expect(showsVerifiedCheck(74.4, true)).toBe(false);
+    expect(showsVerifiedCheck(90, false)).toBe(false);
+    expect(showsVerifiedCheck(null, true)).toBe(false);
+  });
+});
+
+describe("liftVerifiedRescouts (T-321)", () => {
+  const check = (status: string, entryIds: string[], accuracy: number | null, sessionId: string | null = null) =>
+    ["k", { key: "k", verdict: { status }, entryIds, sessionId, group: { accuracy } } as unknown as AllianceCheck] as const;
+  const low = [live("e1", 1, "u1", 40, {}, 60), live("e2", 2, "u2", 30, {}, 60), live("e3", 3, "u3", 30, {}, 60)];
+
+  it("a passed check lifts its alliance to the re-scout's accuracy, never lowers it", () => {
+    const out = liftVerifiedRescouts(low, new Map([check("passed", ["e1", "e2"], 90)]));
+    expect(out.map((e) => e.accuracy?.value)).toEqual([0.9, 0.9, 0.6]);
+    const high = [live("e1", 1, "u1", 40, {}, 95)];
+    expect(liftVerifiedRescouts(high, new Map([check("passed", ["e1"], 90)]))[0].accuracy?.value).toBe(0.95);
+  });
+
+  it("failed, pending and practice checks change nothing", () => {
+    for (const c of [check("failed", ["e1"], 90), check("pending", ["e1"], 90), check("passed", ["e1"], 90, "session-1"), check("passed", ["e1"], null)]) {
+      expect(liftVerifiedRescouts(low, new Map([c]))[0].accuracy?.value).toBe(0.6);
+    }
+  });
+
+  it("applyRescoutChecks returns the entries unchanged with no re-scouts", () => {
+    expect(applyRescoutChecks(low, [], 3, () => false)).toBe(low);
   });
 });

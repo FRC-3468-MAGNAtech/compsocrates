@@ -215,7 +215,19 @@ export function claimedAssignments(requests: readonly SubInRequest[], eventKey: 
 const TYPE_ORDER: Record<MatchType, number> = { Practice: 0, Qualification: 1, Playoff: 2 };
 const PREFIX_TYPE: Record<string, MatchType> = { P: "Practice", Q: "Qualification", F: "Playoff" };
 
-function parseMatchKey(key: string): { matchType: MatchType; matchNumber: number } | null {
+/** T-370 / T-372: the event's requests still standing (open and not expired, or claimed), with their match parsed, for Scout Status. */
+export function standingSubIns(requests: readonly SubInRequest[], eventKey: string, now: number) {
+  return requests.flatMap((r) => {
+    if (r.eventKey !== eventKey) return [];
+    const status = effectiveStatus(r, now);
+    const parsed = parseMatchKey(r.matchKey);
+    if (!parsed || (status !== "open" && status !== "claimed")) return [];
+    return [{ ...parsed, teamNumber: r.teamNumber, requestedById: r.requestedById, requestedByName: r.requestedByName, claimedById: r.claimedById, claimedByName: r.claimedByName, status }];
+  });
+}
+
+/** "Q12" -> Qualification 12 (the app match key a request stores); null when it is not one. */
+export function parseMatchKey(key: string): { matchType: MatchType; matchNumber: number } | null {
   const m = /^([PQF])(\d+)$/.exec(key);
   return m ? { matchType: PREFIX_TYPE[m[1]], matchNumber: Number(m[2]) } : null;
 }

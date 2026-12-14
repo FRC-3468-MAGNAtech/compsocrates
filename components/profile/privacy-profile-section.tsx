@@ -25,20 +25,37 @@ const sameAvatar = (a: AvatarChoice, b: AvatarChoice) => a.type === b.type && a.
 
 
 /** T-262: pick a glyph and two colors. Native color inputs (keyboard and screen reader friendly, no library). */
+/** T-382: the color buttons are filled circles (the browser's swatch fills the whole button). */
+const SWATCH = "h-11 w-11 cursor-pointer appearance-none overflow-hidden rounded-full border border-[var(--glass-border)] bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0";
+/** Where a new gradient ends: a darker orange, so the default star picture shows a visible gradient. */
+const DEFAULT_GRADIENT_END = "#ea580c";
+
 function OwnPictureEditor({ value, onChange }: { value: CustomAvatar; onChange: (next: CustomAvatar) => void }) {
   const ids = useId();
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-[var(--glass-border)] p-3" data-testid="own-picture-editor">
       <div className="flex flex-wrap gap-4">
         <label htmlFor={`${ids}-bg`} className="flex items-center gap-2 text-sm">
-          <input id={`${ids}-bg`} type="color" value={value.background} onChange={(e) => onChange({ ...value, background: e.target.value })} className="h-11 w-11 cursor-pointer rounded-lg border border-[var(--glass-border)] bg-transparent" />
-          Background
+          <input id={`${ids}-bg`} type="color" value={value.background} onChange={(e) => onChange({ ...value, background: e.target.value })} className={SWATCH} />
+          {value.background2 ? "Gradient from" : "Background"}
         </label>
+        {value.background2 && (
+          <label htmlFor={`${ids}-bg2`} className="flex items-center gap-2 text-sm">
+            <input id={`${ids}-bg2`} type="color" value={value.background2} onChange={(e) => onChange({ ...value, background2: e.target.value })} className={SWATCH} />
+            to
+          </label>
+        )}
         <label htmlFor={`${ids}-fg`} className="flex items-center gap-2 text-sm">
-          <input id={`${ids}-fg`} type="color" value={value.color} onChange={(e) => onChange({ ...value, color: e.target.value })} className="h-11 w-11 cursor-pointer rounded-lg border border-[var(--glass-border)] bg-transparent" />
+          <input id={`${ids}-fg`} type="color" value={value.color} onChange={(e) => onChange({ ...value, color: e.target.value })} className={SWATCH} />
           Icon color
         </label>
+        {/* T-381: a gradient background, like the presets */}
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" checked={!!value.background2} onChange={(e) => onChange({ ...value, background2: e.target.checked ? DEFAULT_GRADIENT_END : null })} className="h-4 w-4" data-testid="own-picture-gradient" />
+          Gradient
+        </label>
       </div>
+      {value.background2 && <p className="text-xs text-[var(--muted-foreground)]">A gradient picture keeps colors a little rounded (4,096 shades), so a color may shift slightly when saved.</p>}
       <div role="radiogroup" aria-label="Icon" className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
         {AVATAR_ICONS.map((icon) => {
           const Glyph = AVATAR_ICON_GLYPHS[icon.id];
@@ -263,9 +280,9 @@ export function ProfileEditorForm({
       {/* Text */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <Label htmlFor={`${ids}-name`}>Display name</Label>
+          <Label htmlFor={`${ids}-name`}>Legal name</Label>
           <Input id={`${ids}-name`} value={displayName} maxLength={DISPLAY_NAME_MAX} placeholder={accountName} onChange={(e) => setDisplayName(e.target.value)} />
-          <p className="mt-1 text-xs text-[var(--muted-foreground)]">Once saved, this is your name everywhere, in both programs. Leave it empty to stay &ldquo;{accountName}&rdquo;.</p>
+          <p className="mt-1 text-xs text-[var(--muted-foreground)]">Once saved, this is your legal name in both programs. Leave it empty to stay &ldquo;{accountName}&rdquo;.</p>
         </div>
         <div>
           <Label htmlFor={`${ids}-pronouns`}>Pronouns (optional)</Label>

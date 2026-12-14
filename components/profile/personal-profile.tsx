@@ -4,6 +4,7 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import { Avatar } from "@/components/ui/avatar";
 import { useAuth } from "@/lib/auth";
 import { PERSONAL_PROFILE_NOTE } from "@/lib/personal/strings";
+import { shownName } from "@/lib/people/display-name";
 
 /**
  * Your own profile when you have no team (memberships ON): read-only, with one line saying why. The shared profile document is a team feature (its rules need a
@@ -11,7 +12,7 @@ import { PERSONAL_PROFILE_NOTE } from "@/lib/personal/strings";
  */
 export function PersonalProfile() {
   const { user, profile } = useAuth();
-  const name = profile?.name || user?.displayName || (user?.email ?? "").split("@")[0] || "";
+  const name = (profile ? shownName(profile) : "") || user?.displayName || (user?.email ?? "").split("@")[0] || "";
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4" data-testid="personal-profile">
       <GlassPanel className="flex items-center gap-4">

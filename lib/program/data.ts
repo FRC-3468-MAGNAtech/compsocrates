@@ -66,7 +66,7 @@ export type ProgramData = {
   profile: {
     subscribe(uid: string, onData: (profile: UserDoc | null) => void, onError: DataError): Unsubscribe;
     /** A person changes their own name, theme or avatar. */
-    update(uid: string, patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>): Promise<void>;
+    update(uid: string, patch: Partial<Pick<UserDoc, "name" | "preferredName" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>): Promise<void>;
     /**
      * Preference fields of the person's own user doc that the shared UI saves (glass level, workspace layout, changelog last-seen, push tokens).
      * Values may be Firestore sentinels. Callers go through `saveUserFields` (lib/program/user-fields.ts), which turns a failure into an error to show.
@@ -87,6 +87,8 @@ export type ProgramData = {
     setAllowMemberRoleChoice(teamId: string, value: boolean): Promise<void>;
     /** Team Settings: the team's optional organization name (`accountName`; admins and the owner; at most 60 characters; empty removes it). Writes that one field and nothing else. */
     setAccountName(teamId: string, value: string): Promise<void>;
+    /** T-289: the team's "Admins can see every profile" switch. */
+    setAdminsSeeAllProfiles(teamId: string, value: boolean): Promise<void>;
     /** Team Settings: saves the account's teams and/or members' team assignments with one audit entry, in one batch (admins and the owner, by the rules). */
     saveAccountTeams(actor: { teamId: string; uid: string; name: string }, change: AccountTeamsChange): Promise<void>;
     /** Team Settings: asks the program's events API (on the server, keys never reach the browser) for a team's name by number. Rejects with a message to show; "found: false" for an unknown number. */
@@ -133,6 +135,8 @@ export type ProgramData = {
     getTeam(teamId: string): Promise<AssignmentsDoc[]>;
     publish(teamId: string, eventCode: string, version: AssignmentVersion): Promise<void>;
     undo(teamId: string, eventCode: string): Promise<void>;
+    /** T-285: clears the published version (`current` null); it becomes `previous`, so Undo brings it back, and anything older is gone. */
+    clear(teamId: string, eventCode: string): Promise<void>;
     swapSlot(teamId: string, eventCode: string, matchType: MatchType, matchNumber: number, slot: ScheduleSlot["slot"], newScoutUid: string | null): Promise<void>;
   };
   teamAssignments: {
@@ -140,6 +144,8 @@ export type ProgramData = {
     subscribeTeam(teamId: string, onData: (docs: TeamAssignmentsDoc[]) => void, onError: DataError): Unsubscribe;
     publish(teamId: string, eventCode: string, kind: TeamAssignKind, version: TeamAssignVersion, existing: TeamAssignmentsDoc | null): Promise<void>;
     undo(teamId: string, eventCode: string, kind: TeamAssignKind, existing: TeamAssignmentsDoc): Promise<void>;
+    /** T-285: as `assignments.clear`, for one kind. */
+    clear(teamId: string, eventCode: string, kind: TeamAssignKind, existing: TeamAssignmentsDoc): Promise<void>;
   };
   pickList: {
     /** One event's shared pick list (null while it has never been written). */
@@ -225,7 +231,8 @@ export type ProgramData = {
     subscribeSession(sessionId: string, onData: (session: PracticeSession | null) => void, onError: DataError): Unsubscribe;
     getSession(sessionId: string): Promise<PracticeSession | null>;
     /** Reserves a unique session id (a stub doc) and returns it. */
-    claimSession(teamId: string, uid: string, kind: SessionKind): Promise<string>;
+    /** `extra` (T-288): `{ isTest: true }` for a Test Account's session. */
+    claimSession(teamId: string, uid: string, kind: SessionKind, extra?: { isTest?: true }): Promise<string>;
     updateSession(sessionId: string, patch: Partial<PracticeSession>): Promise<void>;
     deleteSession(sessionId: string): Promise<void>;
     hasCompletedAttempt(teamId: string, uid: string, libraryMatchId: string, alliance: AllianceColor): Promise<boolean>;

@@ -15,7 +15,7 @@ import { withPerson } from "@/lib/memberships/past-member";
 import { useFormerMember } from "@/lib/memberships/use-former-member";
 import { usePermissions } from "@/lib/permissions";
 import { useAdminsSeeAllProfiles } from "@/lib/profile/admins-see-all";
-import { assignedEventCodes } from "@/lib/profile/assigned-events";
+import { assignedEventCodes, teamAssignedEventCodes } from "@/lib/profile/assigned-events";
 import { profileAccess } from "@/lib/profile/model";
 import { useProfile } from "@/lib/profile/service";
 import { computeProfileStats } from "@/lib/profile/stats";
@@ -25,6 +25,7 @@ import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
 import { useTeamAssignmentSlots } from "@/lib/scout-status/use-assignments";
 import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 import { useTeamMembers, type TeamMember } from "@/lib/team-members";
+import { shownName } from "@/lib/people/display-name";
 
 /**
  * T-079: `/people/:uid/achievements`, the "View all" behind another person's profile. Their full achievements list beside the viewer's own.
@@ -79,7 +80,7 @@ export function PersonAchievements({ uid }: { uid: string }) {
         visibility: state.status === "ready" ? state.profile?.visibility : undefined,
         adminsSeeAll,
       });
-  if (access === "limited") return note("compare-private", "This profile is private", `${member.name} keeps their achievements to themselves.`);
+  if (access === "limited") return note("compare-private", "This profile is private", `${shownName(member)} keeps their achievements to themselves.`);
 
   return <PersonAchievementsLoaded member={member} viewerUid={user?.uid ?? ""} teamId={teamId} backLink={back} />;
 }
@@ -106,6 +107,7 @@ function PersonAchievementsLoaded({ member, viewerUid, teamId, backLink }: { mem
         libraryMatchesById: sources.libraryMatchesById,
         attendance: sources.attendance,
         assignedEventCodes: assignedEventCodes({ uid, slotsByEvent, teamDocs }),
+        teamAssignedEventCodes: teamAssignedEventCodes({ slotsByEvent, teamDocs }),
         now: new Date(nowMs),
         eventScope,
       }).achievementFacts;
@@ -120,7 +122,7 @@ function PersonAchievementsLoaded({ member, viewerUid, teamId, backLink }: { mem
   return (
     <div className="flex flex-col gap-5">
       {backLink}
-      <h1 className="text-2xl font-semibold tracking-tight">{member.name}&apos;s achievements</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{shownName(member)}&apos;s achievements</h1>
       {sourceError ? (
         <AchievementsError message={`${sourceError.title}. Check your connection and reload the page.`} />
       ) : !rows || settings.status === "loading" ? (
@@ -132,7 +134,7 @@ function PersonAchievementsLoaded({ member, viewerUid, teamId, backLink }: { mem
               Your team&apos;s custom achievements couldn&apos;t be loaded, so only the built-in ones are shown.
             </p>
           )}
-          <AchievementsCompareView name={member.name} rows={rows} />
+          <AchievementsCompareView name={shownName(member)} rows={rows} />
         </>
       )}
     </div>

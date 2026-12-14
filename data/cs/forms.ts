@@ -408,6 +408,7 @@ export function csDocToFormEntry(formType: CsFormType, id: string, doc: CsRecord
     ...(typeof doc.planDifferences === "number" ? { planDifferences: doc.planDifferences } : {}),
     flags: flagsFromState(flagState),
     excluded: doc.excludeFromStats === true || flagState?.excludeFromAccuracy === true,
+    ...(doc.isTest === true ? { isTest: true } : {}),
     createdAtMs,
     updatedAtMs,
     legacy,

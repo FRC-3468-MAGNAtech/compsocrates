@@ -69,6 +69,7 @@ export function getSubmissionLockout(team: Pick<TeamDoc, "submissionControls"> |
 const CE_PASSTHROUGH = [
   "activeForms",
   "accountName",
+  "adminsSeeAllProfiles",
   "pendingTransfer",
   "usePlaceholderVideo",
   "changelogSeeded",

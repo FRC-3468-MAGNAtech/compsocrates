@@ -111,6 +111,8 @@ export function useMyRecaps(uid: string | null, teamId: string | null, options: 
     };
     const { recaps, pending } = planRecaps({
       uid,
+      // T-253: events that ended before the person joined (account creation) are left out.
+      joinedAtMs: me?.joinedAtMs ?? null,
       keyShape,
       games,
       championshipEnds,

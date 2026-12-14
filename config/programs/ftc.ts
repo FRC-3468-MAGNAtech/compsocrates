@@ -30,6 +30,10 @@ export const FTC_PROGRAM: ProgramConfig = {
   },
   event: {
     allianceSize: 2,
+    // T-320: FTC teams play no practice matches at competitions (a deliberate difference).
+    practiceMatches: false,
+    // T-365: FTC Competition Manual Table 13-2 (playoff alliances by Qualification teams).
+    playoffAlliances: [{ maxTeams: 10, alliances: 2 }, { maxTeams: 20, alliances: 4 }, { maxTeams: 40, alliances: 6 }, { maxTeams: 64, alliances: 8 }],
     seasonKind: "start-year",
     hasEpa: true,
     // T-234: the 2025-26 season ended with the shared FIRST Championship on 2026-05-02 (owner's default, 2026-12-08), so Best Scout counts BIOBUZZ from then.

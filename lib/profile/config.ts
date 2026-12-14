@@ -59,6 +59,9 @@ export const AVATAR_PRESETS: { id: string; label: string; from: string; to: stri
   { id: "snail", label: "Snail", from: "#d9f99d", to: "#65a30d", icon: "snail" },
   { id: "rat", label: "Rat", from: "#a8a29e", to: "#44403c", icon: "rat" },
   { id: "bug", label: "Bug", from: "#f87171", to: "#1f2937", icon: "bug" },
+  // T-384: drawn for this list (the icon set has no bat or bee), components/ui/custom-glyphs.ts
+  { id: "bat", label: "Bat", from: "#7c3aed", to: "#111827", icon: "bat" },
+  { id: "bee", label: "Bee", from: "#facc15", to: "#78350f", icon: "bee" },
   { id: "shell", label: "Shell", from: "#fecaca", to: "#f472b6", icon: "shell" },
   { id: "feather", label: "Feather", from: "#93c5fd", to: "#6d28d9", icon: "feather" },
   { id: "bone", label: "Bone", from: "#f5f5f4", to: "#a8a29e", icon: "bone" },

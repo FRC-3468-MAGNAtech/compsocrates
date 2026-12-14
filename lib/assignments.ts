@@ -170,13 +170,15 @@ export function useAssignments(teamId: string | null, eventCode: string | null) 
   const rows = useMemo(() => [...(current?.match ?? []).filter((r) => !isTeamMirrorRow(r.data)), ...(current?.practice ?? [])], [current]);
   const lookup = useEventSchedule(eventCode, rows.length > 0);
   const assignments = useMemo<AssignmentsDoc | null>(() => {
-    if (!teamId || !eventCode || rows.length === 0) return null;
+    if (!teamId || !eventCode) return null;
     const previous = previousRows.get(docId(teamId, eventCode));
+    // T-285: a cleared schedule has no rows; while this tab holds the cleared version it shows as `previous`, so Undo can bring it back.
+    if (rows.length === 0 && !previous) return null;
     return {
       id: docId(teamId, eventCode),
       teamId,
       eventCode,
-      current: csRowsToVersion(rows, lookup),
+      current: rows.length > 0 ? csRowsToVersion(rows, lookup) : null,
       previous: previous ? csRowsToVersion([...previous.match.filter((r) => !isTeamMirrorRow(r.data)), ...previous.practice], lookup) : null,
     };
   }, [teamId, eventCode, rows, lookup]);
@@ -220,6 +222,20 @@ export async function undoAssignments(teamId: string, eventCode: string, program
   await commitPlan(CS_MATCH_ASSIGNMENTS, planAssignmentWrite(scope.match, toDocs(previous.match)));
   await commitPlan(CS_PRACTICE_ASSIGNMENTS, planAssignmentWrite(scope.practice, toDocs(previous.practice)));
   previousRows.delete(id);
+}
+
+/**
+ * T-285 (owner, 2026-12-11: cleared, not deleted, and only one version back): removes every row of the event's published schedule (match and practice library).
+ * The rows as they were become this tab's one level of undo, replacing any older one.
+ */
+export async function clearAssignments(teamId: string, eventCode: string, program: ProgramId = DEFAULT_PROGRAM): Promise<void> {
+  const data = programData(program);
+  if (data) return data.assignments.clear(teamId, eventCode);
+  const scope = await loadScope(teamId, eventCode);
+  if (scope.match.length === 0 && scope.practice.length === 0) return;
+  previousRows.set(docId(teamId, eventCode), scope);
+  await commitPlan(CS_MATCH_ASSIGNMENTS, planAssignmentWrite(scope.match, []));
+  await commitPlan(CS_PRACTICE_ASSIGNMENTS, planAssignmentWrite(scope.practice, []));
 }
 
 /**

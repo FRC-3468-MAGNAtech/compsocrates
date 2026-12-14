@@ -9,7 +9,6 @@ import { Switch } from "@/components/ui/switch";
 import { fetchTeamCreationEnabled, setTeamCreationEnabled } from "@/lib/team-enrollment";
 import { adminTabFromQuery } from "@/lib/admin/tabs";
 import { usePendingApplicationCount } from "@/lib/applications-client";
-import { AdminsSeeProfilesSetting } from "@/components/admin/admins-see-profiles-setting";
 import { AdminHeader, TAB_HINTS, TAB_LABELS, useAdminTabs } from "@/components/admin/admin-tabs-view";
 
 /** The Admin Panel overview (T-266): one card per tab this viewer has, each opening the tab's own page (`/admin/<tab>`). */
@@ -71,7 +70,6 @@ export default function AdminPanelPage() {
             />
           </div>
           {teamCreationError && <p className="text-sm text-red-400">{teamCreationError}</p>}
-          <AdminsSeeProfilesSetting />
         </GlassPanel>
       )}
 

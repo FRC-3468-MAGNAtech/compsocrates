@@ -20,7 +20,10 @@ import { membershipApi, membershipsEnabled } from "@/lib/memberships/client";
 
 export type TeamMember = {
   uid: string;
+  /** The legal name (T-324): what is stored and matched. Show a person with `shownName` (`lib/people/display-name.ts`). */
   name: string;
+  /** T-324: the optional preferred name, shown in place of `name` when set. */
+  preferredName?: string;
   email: string;
   primaryRole: RoleId;
   secondaryRoles: RoleId[];

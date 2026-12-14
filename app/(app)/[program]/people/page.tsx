@@ -16,7 +16,8 @@ import { useTeamMembers } from "@/lib/team-members";
 import { useAccountTeamChoice } from "@/lib/our-team";
 import { membersOfSelectedTeam } from "@/lib/member-scope";
 import { getRole, ROLES } from "@/lib/roles";
-import { SnapshotFreshness } from "@/components/snapshot/snapshot-freshness";
+import { SnapshotFreshness } from "@/components/snapshot/snapshot-freshness";
+import { shownName } from "@/lib/people/display-name";
 
 export default function PeoplePage() {
   const { profile } = useAuth();
@@ -62,9 +63,9 @@ export default function PeoplePage() {
               <Link key={p.uid} href={`/people/${p.uid}`} aria-label={`View ${p.name}'s profile`} data-testid="person-card" className="block rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]">
               <GlassPanel interactive className="flex h-full flex-col gap-3">
                 <div className="flex items-center gap-3">
-                  <Avatar name={p.name} size="lg" avatar={p.avatar} />
+                  <Avatar name={shownName(p)} size="lg" avatar={p.avatar} />
                   <div className="min-w-0">
-                    <div className="truncate font-semibold">{p.name}</div>
+                    <div className="truncate font-semibold">{shownName(p)}</div>
                     <div className="truncate text-xs text-[var(--muted-foreground)]">{p.email}</div>
                   </div>
                 </div>

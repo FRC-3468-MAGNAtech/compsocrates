@@ -76,7 +76,7 @@ export function Avatar({
     // T-262: the person's own picture: their glyph in their color on their background (data colors, not theme tokens).
     const Icon = PRESET_ICONS[resolved.icon] ?? Bot;
     return (
-      <div className={base} data-avatar={`custom:${resolved.icon}`} style={{ background: resolved.background, color: resolved.color }}>
+      <div className={base} data-avatar={`custom:${resolved.icon}`} style={{ background: resolved.background2 ? `linear-gradient(135deg, ${resolved.background}, ${resolved.background2})` : resolved.background, color: resolved.color }}>
         <Icon className={sizes.icon} aria-hidden />
       </div>
     );

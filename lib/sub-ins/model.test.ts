@@ -15,6 +15,7 @@ import {
   parseRange,
   parseSubInRequest,
   slotsInRange,
+  standingSubIns,
   SUB_IN_TTL_MS,
   subInMatchKey,
   subInMatchLabel,
@@ -169,5 +170,23 @@ describe("what the dashboards show", () => {
     expect(claimedAssignments(all, "2026arli", "bob")).toEqual([{ matchType: "Qualification", matchNumber: 30, teamNumber: 2, requestId: "c" }]);
     expect(claimedAssignments(all, "2026arli", "alice")).toEqual([]);
     expect(claimedAssignments(all, "2026lake", "bob")).toEqual([]);
+  });
+});
+
+describe("standingSubIns (T-370 / T-372)", () => {
+  it("keeps open and claimed requests of the event, with the match parsed", () => {
+    const open = make();
+    const claimed = make({ id: "r2", teamNumber: 971, status: "claimed", claimedById: "bob", claimedByName: "Bob" });
+    const cancelled = make({ id: "r3", status: "cancelled" });
+    const otherEvent = make({ id: "r4", eventKey: "2026xyz" });
+    const out = standingSubIns([open, claimed, cancelled, otherEvent], "2026arli", T0 + 1);
+    expect(out).toEqual([
+      { matchType: "Qualification", matchNumber: 12, teamNumber: 254, requestedById: "alice", requestedByName: "Alice", claimedById: null, claimedByName: null, status: "open" },
+      { matchType: "Qualification", matchNumber: 12, teamNumber: 971, requestedById: "alice", requestedByName: "Alice", claimedById: "bob", claimedByName: "Bob", status: "claimed" },
+    ]);
+  });
+
+  it("drops an open request past its expiry", () => {
+    expect(standingSubIns([make()], "2026arli", T0 + SUB_IN_TTL_MS)).toEqual([]);
   });
 });

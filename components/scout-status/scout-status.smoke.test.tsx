@@ -9,7 +9,7 @@ const text = (html: string) => html.replace(/<!-- -->/g, "");
 
 const ALL = new Set(["practice", "qualification", "semi", "final"] as const);
 
-const robot = (teamNumber: number, alliance: "red" | "blue", names: string[] = []) => ({ teamNumber, alliance, scouts: names.map((name, i) => ({ uid: `${name}${i}`, name })) });
+const robot = (teamNumber: number, alliance: "red" | "blue", names: string[] = []) => ({ teamNumber, alliance, scouts: names.map((name, i) => ({ uid: `${name}${i}`, name })), assignedTo: [] as { uid: string; name: string }[], subIn: null });
 const match = (n: number, state: "played" | "upcoming", robots: ReturnType<typeof robot>[]): MatchCoverage => ({
   match: { key: `EV|Qualification|${n}`, eventCode: "EV", matchType: "Qualification", matchNumber: n, category: "qualification", label: `Q${n}`, played: state === "played", red: [], blue: [] },
   robots,
@@ -71,11 +71,11 @@ describe("StatusTable", () => {
     ...over,
   });
   const rows = [row({}), row({ uid: "z", name: "Zed", inTargets: false, status: "no-target", target: null, entries: 2, matchesScouted: 2, avgAccuracy: null, flagged: 0, lastEntry: null, missingAssigned: null })];
-  const render = (hasAssignments: boolean) =>
-    text(renderToString(<StatusTable rows={rows} totals={{ matchesScouted: 6, entries: 7, target: 10, flagged: 1, avgAccuracy: 91.4 }} entries={[]} events={[]} enabled={ALL} hasAssignments={hasAssignments} now={Date.parse("2026-11-05T11:00:00Z")} />));
+  const render = () =>
+    text(renderToString(<StatusTable rows={rows} totals={{ matchesScouted: 6, entries: 7, target: 10, flagged: 1, avgAccuracy: 91.4 }} entries={[]} events={[]} enabled={ALL} now={Date.parse("2026-11-05T11:00:00Z")} />));
 
   it("shows entries / target, the per-category chips, the accuracy, the status pill, and the totals row", () => {
-    const html = render(true);
+    const html = render();
     expect(html).toContain("5 / 10");
     expect(html).toContain("Q 5/10");
     expect(html).toContain("91%");
@@ -85,21 +85,20 @@ describe("StatusTable", () => {
   });
 
   it("flags a scout who has entries but is not in the targets list", () => {
-    expect(render(true)).toContain("not in targets");
+    expect(render()).toContain("not in targets");
   });
 
   it("shows the last entry as relative time with the match label", () => {
-    const html = render(true);
+    const html = render();
     expect(html).toContain("1 h ago");
     expect(html).toContain("Q5");
   });
 
-  it("shows the Missing assigned column only when a schedule is published", () => {
-    expect(render(true)).toContain("Missing assigned");
-    expect(render(false)).not.toContain("Missing assigned");
+  it("has no Missing assigned column (T-397: the Only assigned matches toggle does that job)", () => {
+    expect(render()).not.toContain("Missing assigned");
   });
 
   it("has sortable, labelled columns", () => {
-    expect(render(true)).toContain('aria-sort="ascending"'); // the default sort: status
+    expect(render()).toContain('aria-sort="ascending"'); // the default sort: status
   });
 });

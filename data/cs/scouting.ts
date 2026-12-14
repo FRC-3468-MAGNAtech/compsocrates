@@ -323,6 +323,7 @@ export function csDocToScoutEntry(id: string, doc: CsRecord, flagState?: CsFlagS
     alliance: allianceOf(doc),
     submittedAt: isoFromMs(submittedMs),
     excluded: doc.excludeFromStats === true,
+    ...(doc.isTest === true ? { isTest: true } : {}),
     autoFlags: flags.map((flag): AutoFlag => ({ ruleId: flag.code, dismissed: Boolean(state.dismissed) })),
     manualFlags: manualFlagsFromState(state, submittedMs),
     accuracy: csAccuracyToEntry(doc),

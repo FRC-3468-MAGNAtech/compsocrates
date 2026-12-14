@@ -1265,7 +1265,7 @@ describe("6. sub-in requests", () => {
     expect(await raw("subInRequests/old")).toEqual(before);
     // an expired request no longer blocks a new one for the same robot
     await as(ada);
-    expect(await subIns.requestSubIn({ program: "frc", teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: requests })).toEqual({ ok: true });
+    expect(await subIns.requestSubIn({ program: "frc", teamId: team, eventKey: "2026arli", actor: actor(ada), target, existing: requests })).toMatchObject({ ok: true });
     hook.unmount();
   });
 

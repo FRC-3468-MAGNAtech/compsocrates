@@ -20,6 +20,7 @@ import { getRole, ROLES } from "@/lib/roles";
 import type { ScoutCategory } from "@/lib/scout-stats/types";
 import type { TeamMember } from "@/lib/team-members";
 import { cn } from "@/lib/utils";
+import { shownName } from "@/lib/people/display-name";
 
 const CATEGORY_LABELS: Record<ScoutCategory, string> = { trial: "Trial", competitive: "Competitive", "real-event": "Real Event" };
 
@@ -28,9 +29,9 @@ export function LimitedProfileCard({ member }: { member: TeamMember }) {
   const primary = getRole(member.primaryRole);
   return (
     <GlassPanel data-testid="profile-limited" className="flex flex-col items-center gap-4 py-10 text-center">
-      <Avatar name={member.name} size="xl" avatar={member.avatar} />
+      <Avatar name={shownName(member)} size="xl" avatar={member.avatar} />
       <div className="flex flex-col items-center gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{member.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{shownName(member)}</h1>
         <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", primary.className)}>{primary.label}</span>
       </div>
       <p className="flex items-center gap-2 text-sm text-[var(--muted-foreground)]">

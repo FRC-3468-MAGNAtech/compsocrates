@@ -11,7 +11,7 @@ import { getPublicSettings } from "@/lib/server/team-settings";
  * way an unauthenticated visitor learns the flag.
  *
  * Every flag here is read-only: this route never writes appSettings/global. `teamCreationEnabled` is OFF when the field or the
- * document is missing (beta release decision); `adminsSeeAllProfiles` is ON when missing.
+ * document is missing (beta release decision). (T-289: "admins see every profile" is now a team setting on the team document.)
  *
  * T-024: the picture settings (`avatarUploadsEnabled`, `avatarBlobHost`) were removed with profile picture uploads.
  *
@@ -23,10 +23,10 @@ export async function GET() {
   if (!db) {
     // Firebase Admin isn't configured — fail closed (no Create option)
     // rather than guessing, same convention as lib/server/require-user.ts.
-    return NextResponse.json({ teamCreationEnabled: false, adminsSeeAllProfiles: true, membershipsEnabled: false, accountDeletionEnabled: false, readMeterEnabled: false, snapshots: { roster: false, library: false, flags: false, sessions: false, entries: false } });
+    return NextResponse.json({ teamCreationEnabled: false, membershipsEnabled: false, accountDeletionEnabled: false, readMeterEnabled: false, snapshots: { roster: false, library: false, flags: false, sessions: false, entries: false } });
   }
   // ONE shared, cached read of appSettings/global serves every flag (about 30 s per server instance; a failed read answers the fail-closed defaults and is not cached).
   const settings = await getPublicSettings(meterDb(db, "api/public/config")).catch(() => null);
-  if (!settings) return NextResponse.json({ teamCreationEnabled: false, adminsSeeAllProfiles: true, membershipsEnabled: false, accountDeletionEnabled: false, readMeterEnabled: false, snapshots: { roster: false, library: false, flags: false, sessions: false, entries: false } });
+  if (!settings) return NextResponse.json({ teamCreationEnabled: false, membershipsEnabled: false, accountDeletionEnabled: false, readMeterEnabled: false, snapshots: { roster: false, library: false, flags: false, sessions: false, entries: false } });
   return NextResponse.json(settings);
 }

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { currentFlagStates } from "@/lib/flag-states";
-import { rescoutChecks, withRescoutFlags } from "@/lib/analytics/rescout-checks";
+import { rescoutChecks, verifiedEntryIds, withRescoutFlags } from "@/lib/analytics/rescout-checks";
 import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
 import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
 import { useActiveEvents } from "@/lib/active-event";
@@ -59,6 +59,8 @@ export type EventOption = {
 type AnalyticsDataValue = {
   loaded: boolean;
   allEntries: ScoutEntry[];
+  /** T-368: entries of alliances a re-scout verified (passed checks); empty when the program has no Accuracy Verification. */
+  verifiedEntryIds: ReadonlySet<string>;
   /** Practice sessions by id (only loaded while Practice is on). Full sessions, so Match Scout Analytics can toggle their exclusion. */
   sessionsById: Map<string, PracticeSession>;
   /** P21: the form the Game's entries were scouted with (every version of every form in scope, unioned), what the tables and stats are derived from. */
@@ -122,12 +124,12 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
   // admin dismisses the flag. Only a program that has Accuracy Verification reads the team's re-scouts (one query, remembered for a few minutes; no listener).
   const rescoutsOffered = !programConfig.unavailablePaths.includes(ACCURACY_VERIFICATION_PATH);
   const teamRescouts = useTeamRescouts(teamId, rescoutsOffered);
-  const allEntries = useMemo(() => {
-    if (teamRescouts.length === 0) return feedEntries;
+  const { allEntries, verified } = useMemo(() => {
+    if (teamRescouts.length === 0) return { allEntries: feedEntries, verified: new Set<string>() };
     const checks = rescoutChecks(teamRescouts, feedEntries, programConfig.event.allianceSize);
     const states = teamId ? currentFlagStates(teamId) : new Map();
     const dismissed = new Set(feedEntries.filter((e) => states.get(e.id)?.dismissed === true).map((e) => e.id));
-    return withRescoutFlags(feedEntries, checks, dismissed);
+    return { allEntries: withRescoutFlags(feedEntries, checks, dismissed), verified: verifiedEntryIds(checks) };
   }, [feedEntries, teamRescouts, teamId, programConfig.event.allianceSize]);
   const { sessions, loaded: sessionsLoaded } = useAllTeamPracticeSessions(filters.practice && practiceConnected ? teamId : null);
   const { matches: libraryMatches } = useAllLibraryMatches(libraryConnected);
@@ -272,6 +274,7 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
     () => ({
       loaded: entriesLoaded && (!filters.practice || sessionsLoaded),
       allEntries,
+      verifiedEntryIds: verified,
       sessionsById,
       schema,
       season: gameSeason,
@@ -293,7 +296,7 @@ export function AnalyticsDataProvider({ children }: { children: React.ReactNode 
       partnersOf,
       teamNames,
     }),
-    [entriesLoaded, sessionsLoaded, filters.practice, allEntries, sessionsById, schema, activeEventCodes, activeEvents, primaryCode, eventDirectory, eventNameOf, libraryMatches, eventOptions, selection, archivedSet, joined, archivedCodes, allSeasons, upcomingGames, gameSeason, teamStats, robotScoreMap, partnersOf, teamNames]
+    [entriesLoaded, sessionsLoaded, filters.practice, allEntries, verified, sessionsById, schema, activeEventCodes, activeEvents, primaryCode, eventDirectory, eventNameOf, libraryMatches, eventOptions, selection, archivedSet, joined, archivedCodes, allSeasons, upcomingGames, gameSeason, teamStats, robotScoreMap, partnersOf, teamNames]
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

@@ -27,6 +27,8 @@ import {
   swapAssignmentSlot,
   undoAssignments,
   undoTeamAssignments,
+  clearAssignments,
+  clearTeamAssignments,
   deleteScoutEntry,
   editOwnFormEntry,
   editPickList,
@@ -39,6 +41,7 @@ import {
   setFormSubmissionSettings,
   setAllowMemberRoleChoice,
   setAccountName,
+  setAdminsSeeAllProfiles,
   saveAccountTeams,
   setActiveForm,
   setEventAttendance,
@@ -59,7 +62,7 @@ export const FTC_SEASONS: readonly ProgramSeason[] = FTC_GAME_ID_LIST.map((id) =
 
 export const ftcProgramData: ProgramData = {
   profile: { subscribe: subscribeUserProfile, update: updateUserProfile, updateFields: updateUserFields },
-  team: { subscribe: subscribeTeamDoc, setActiveEvents, setArchivedEvents, setManualEventTeams, setFormSubmissionSettings, setAllowMemberRoleChoice, setAccountName, saveAccountTeams, lookupTeamName, setActiveForm },
+  team: { subscribe: subscribeTeamDoc, setActiveEvents, setArchivedEvents, setManualEventTeams, setFormSubmissionSettings, setAllowMemberRoleChoice, setAccountName, setAdminsSeeAllProfiles, saveAccountTeams, lookupTeamName, setActiveForm },
   scoutEntries: { subscribeTeam: subscribeTeamScoutEntries, getOne: getScoutEntry, snapshotRows: ftcDocsToScoutEntries, save: saveScoutEntry, update: updateScoutEntry, delete: deleteScoutEntry, getForEvent: getScoutEntriesForEvent, importBatch: importScoutEntries },
   formEntries: {
     subscribe: (teamId, query, onData, onError) => subscribeFormEntries(teamId, query, onData, onError),
@@ -69,8 +72,8 @@ export const ftcProgramData: ProgramData = {
     adminUpdate: adminUpdateFormEntry,
     delete: deleteFormEntry,
   },
-  assignments: { subscribe: subscribeAssignments, getTeam: getTeamMatchAssignments, publish: publishAssignments, undo: undoAssignments, swapSlot: swapAssignmentSlot },
-  teamAssignments: { subscribeTeam: subscribeTeamAssignments, publish: publishTeamAssignments, undo: undoTeamAssignments },
+  assignments: { subscribe: subscribeAssignments, getTeam: getTeamMatchAssignments, publish: publishAssignments, undo: undoAssignments, clear: clearAssignments, swapSlot: swapAssignmentSlot },
+  teamAssignments: { subscribeTeam: subscribeTeamAssignments, publish: publishTeamAssignments, undo: undoTeamAssignments, clear: clearTeamAssignments },
   pickList: { subscribe: subscribePickList, edit: editPickList },
   members: { subscribe: subscribeTeamMembers, updateAccess: updateMemberAccess },
   joinRequests: { subscribePending: subscribePendingJoinRequests, approve: approveJoinRequest, deny: denyJoinRequest },
