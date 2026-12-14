@@ -42,6 +42,17 @@ export function canonicalEventKey(shape: EventKeyShape, key: string): string {
   return parsed ? buildEventKey(shape, parsed) : trimmed;
 }
 
+/**
+ * T-389: one key per event, so an event is counted once. Keys are canonicalized, and in the "season-code" shape a bare event code (`USTXHOU`, as some
+ * stored data spells it) is dropped when the same code is also present with its season (`2025-USTXHOU`). Order: first appearance.
+ */
+export function distinctEventKeys(shape: EventKeyShape, keys: readonly string[]): string[] {
+  const canon = [...new Set(keys.map((key) => canonicalEventKey(shape, key)).filter((key) => key !== ""))];
+  if (shape !== "season-code") return canon;
+  const seasonedCodes = new Set(canon.map((key) => parseEventKey(shape, key)?.code).filter((code): code is string => !!code));
+  return canon.filter((key) => parseEventKey(shape, key) !== null || !seasonedCodes.has(key.toUpperCase()));
+}
+
 /** The season a stored event key belongs to (after canonicalizing), or null when the key has no season (`app-testing`, junk). */
 export function seasonOfEventKey(shape: EventKeyShape, key: string): number | null {
   return parseEventKey(shape, canonicalEventKey(shape, key))?.season ?? null;

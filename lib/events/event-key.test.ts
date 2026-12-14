@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isTbaEventKey } from "@/config/event";
 import { FRC_PROGRAM } from "@/config/programs/frc";
 import { FTC_PROGRAM } from "@/config/programs/ftc";
-import { buildEventKey, canonicalEventKey, eventPagePath, parseEventKey, seasonLabel, seasonOfEventKey } from "@/lib/events/event-key";
+import { buildEventKey, canonicalEventKey, distinctEventKeys, eventPagePath, parseEventKey, seasonLabel, seasonOfEventKey } from "@/lib/events/event-key";
 import { lookupSeasonForKey } from "@/lib/events/name-store";
 
 describe("event key shapes", () => {
@@ -82,5 +82,13 @@ describe("canonicalEventKey / seasonOfEventKey", () => {
     expect(seasonOfEventKey("season-code", "2025-uscalab")).toBe(2025);
     expect(seasonOfEventKey("tba", "app-testing")).toBeNull();
     expect(seasonOfEventKey("season-code", "2026lake")).toBeNull();
+  });
+});
+
+describe("distinctEventKeys (T-389)", () => {
+  it("counts a bare code and the same code with its season as one event", () => {
+    expect(distinctEventKeys("season-code", ["USTXHOU", "2025-ustxhou", "2025-USTXHOU"])).toEqual(["2025-USTXHOU"]);
+    expect(distinctEventKeys("season-code", ["USTXHOU", "2025-USCALAB"])).toEqual(["USTXHOU", "2025-USCALAB"]);
+    expect(distinctEventKeys("tba", ["2026LAKE", "2026lake", ""])).toEqual(["2026lake"]);
   });
 });

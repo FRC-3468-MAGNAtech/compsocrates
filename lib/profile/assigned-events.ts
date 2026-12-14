@@ -1,4 +1,4 @@
-import { canonicalEventKey, type EventKeyShape } from "@/lib/events/event-key";
+import { distinctEventKeys, type EventKeyShape } from "@/lib/events/event-key";
 import type { ScheduleSlot } from "@/lib/scheduler/types";
 import type { TeamAssignmentsDoc } from "@/lib/team-assignments/model";
 
@@ -19,8 +19,7 @@ export type AssignedEventsInput = {
  * newest key first: what the Assignments > Past Team Members cards show (T-055). Keys with no season are kept (they are still events the person worked).
  */
 export function assignedEventKeys(input: AssignedEventsInput, keyShape: EventKeyShape): string[] {
-  const keys = new Set(assignedEventCodes(input).map((code) => canonicalEventKey(keyShape, code)));
-  return [...keys].sort((a, b) => b.localeCompare(a));
+  return distinctEventKeys(keyShape, assignedEventCodes(input)).sort((a, b) => b.localeCompare(a));
 }
 
 /**

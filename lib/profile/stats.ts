@@ -1,5 +1,5 @@
 import type { EventAttendance } from "@/lib/event-attendance";
-import { canonicalEventKey, seasonOfEventKey, type EventKeyShape } from "@/lib/events/event-key";
+import { canonicalEventKey, distinctEventKeys, seasonOfEventKey, type EventKeyShape } from "@/lib/events/event-key";
 import type { LibraryMatch } from "@/lib/match-library";
 import type { PracticeSession } from "@/lib/practice-sessions";
 import type { AchievementFacts } from "@/lib/achievements/metrics";
@@ -114,7 +114,8 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
   // Attended = the member has a published assignment at that event (match slot, pit or team strategy), or an admin listed them in that event's
   // attendance checklist on Assignments (T-226). Entries never add an event without one of the two.
   const listedCodes = attendance.filter((a) => a.eventCode && a.uids.includes(uid)).map((a) => a.eventCode);
-  const attendedKeys = [...new Set([...input.assignedEventCodes, ...listedCodes].map(canon))];
+  // T-389: one key per event (a bare code and the same code with its season are one event).
+  const attendedKeys = scope ? distinctEventKeys(scope.keyShape, [...input.assignedEventCodes, ...listedCodes]) : [...new Set([...input.assignedEventCodes, ...listedCodes].map(canon))];
   const events: EventEntries[] = attendedKeys
     .filter((key) => !scope || seasonOfEventKey(scope.keyShape, key) === scope.season)
     .map((key) => ({ eventCode: key, entries: entriesByEvent.get(key) ?? 0 }))
