@@ -4,8 +4,8 @@ import { flowFail } from "@/lib/server/membership-flows";
 import { membershipRoute } from "@/lib/server/membership-route";
 
 /**
- * T-393: Account Settings > Demo sign-in. Body `{ program, action: "status" | "approve" | "end", code? }`, team admins of that program only. Approving a code
- * signs the waiting demo computer in as the admin's Demo account (Test Account role) for at most an hour; `end` stops it at once. See `lib/server/demo-sign-in.ts`.
+ * T-393: Account Settings > Demo sign-in. Body `{ program, action: "status" | "end" | "mode-on" | "mode-off" }`, team admins of that program only; demo
+ * mode (the home page sparkle) is the platform owner's. `end` stops a running demo at once. See `lib/server/demo-sign-in.ts`.
  */
 export const maxDuration = 30;
 
