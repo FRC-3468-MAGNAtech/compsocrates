@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { useTeamMembers } from "@/lib/team-members";
 import { personName, shownPersonName, shownName } from "@/lib/people/display-name";
 import { useAuditLog, type AuditAction, type AuditLogEntry } from "@/lib/audit-log";
+import { SiteTimeSection } from "@/components/admin/site-time-section";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
   "hard-reset-scout-data": "Hard Reset Scout Data",
@@ -149,6 +150,8 @@ export function AuditLogPanel() {
           filtered.slice(0, 300).map((e) => <AuditRow key={e.id} entry={e} expanded={expanded === e.id} onToggle={() => setExpanded(expanded === e.id ? null : e.id)} />)
         )}
       </GlassPanel>
+
+      <SiteTimeSection teamId={teamId} members={members} />
     </div>
   );
 }

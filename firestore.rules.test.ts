@@ -10,6 +10,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   query,
   serverTimestamp,
   setDoc,
@@ -2049,5 +2050,33 @@ describe("T-221: per-person Team Coach powers", () => {
       await setDoc(doc(db, "programs/ftc/teams", FT1, "settings", "pageAccess"), { roleGrants: {}, pageRoles: {}, memberOverrides: off(FTC_MENTOR), updatedBy: FTC_MENTOR, updatedAt: new Date() });
     });
     await assertFails(setDoc(doc(as(FTC_MENTOR), "programs/ftc/scoutTargets", id), targets(FTC_MENTOR, FT1, "2025-USCALAB"))); // the same document: an update needs the same access
+  });
+});
+
+// T-345: time on the site, one record per person per team per day, added to by the person's own device; admins of the team read.
+describe("siteTime/{id}", () => {
+  const rec = (uid: string, teamId = TEAM1, day = "2026-12-13") => ({ teamId, uid, day, month: `${teamId}_${day.slice(0, 7)}`, activeMs: 60000, pages: 2, updatedAt: serverTimestamp() });
+  const id = (uid: string, teamId = TEAM1, day = "2026-12-13") => `${teamId}_${uid}_${day}`;
+
+  it("a person writes and adds to only their own record, in their own team, and never lowers it", async () => {
+    await assertSucceeds(setDoc(doc(as(SCOUT), "siteTime", id(SCOUT)), rec(SCOUT), { merge: true }));
+    await assertSucceeds(setDoc(doc(as(SCOUT), "siteTime", id(SCOUT)), { ...rec(SCOUT), activeMs: increment(30000), pages: increment(1) }, { merge: true }));
+    await assertFails(setDoc(doc(as(SCOUT), "siteTime", id(SCOUT)), { ...rec(SCOUT), activeMs: 0 }, { merge: true }));
+    await assertFails(setDoc(doc(as(SCOUT), "siteTime", id(SCOUT2)), rec(SCOUT2)));
+    await assertFails(setDoc(doc(as(SCOUT), "siteTime", id(SCOUT, TEAM2)), rec(SCOUT, TEAM2)));
+    await assertFails(setDoc(doc(as(SCOUT), "siteTime", id(SCOUT, TEAM1, "2026-12-14")), rec(SCOUT)));
+    await assertFails(setDoc(doc(as(SCOUT), "siteTime", id(SCOUT)), { ...rec(SCOUT), month: "TEAMONE_2026-11" }));
+    await assertFails(setDoc(doc(as(SCOUT), "siteTime", id(SCOUT)), { ...rec(SCOUT), extra: true }));
+    await assertFails(deleteDoc(doc(as(SCOUT), "siteTime", id(SCOUT))));
+  });
+
+  it("admins of the team read it; members and other teams do not", async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, "siteTime", id(SCOUT)), rec(SCOUT));
+    });
+    const q = (db: Db) => query(collection(db, "siteTime"), where("teamId", "==", TEAM1), where("month", "in", ["TEAMONE_2026-12", "TEAMONE_2026-11"]));
+    await assertSucceeds(getDocs(q(as(ADMIN))));
+    await assertFails(getDocs(q(as(SCOUT))));
+    await assertFails(getDocs(q(as(OTHER_ADMIN))));
   });
 });

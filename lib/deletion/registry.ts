@@ -149,6 +149,7 @@ export const SHARED_ENTRIES: readonly RegistryEntry[] = [
     rewrite: { pairs: [{ uid: "uid", name: "actorName" }, { uid: "target.targetUid", name: "target.targetName" }] },
     note: "the team's audit log keeps its rows; free-form before/after payloads are not scanned (see the results file)",
   },
+  { id: "siteTime", collection: "siteTime", action: "delete", fields: ["uid"], finders: [{ kind: "equals", field: "uid" }], note: "T-345: the person's time on the site, one record per day (the id holds the uid)" },
   {
     id: "teamApplications", collection: "teamApplications", action: "rewrite", fields: ["applicantUid", "applicantName", "applicantEmail", "emailKey", "decidedBy"],
     finders: [{ kind: "equals", field: "applicantUid" }, { kind: "equals", field: "decidedBy" }, { kind: "equalsKnown", field: "applicantEmail", known: "email" }],

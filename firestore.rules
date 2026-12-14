@@ -769,6 +769,25 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // siteTime/{id} (T-345): time on the site, one record per person per team per day (id `{teamId}_{uid}_{day}`), added to by the person's own
+    // device with increments (lib/site-time/). Admins of the team read; a person writes only their own record in their own team, and the totals only grow.
+    function validSiteTime(id, d) {
+      return d.keys().hasOnly(['teamId', 'uid', 'day', 'month', 'activeMs', 'pages', 'updatedAt'])
+        && d.uid == request.auth.uid
+        && d.day is string && d.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && id == d.teamId + '_' + d.uid + '_' + d.day
+        && d.month == d.teamId + '_' + d.day.split('-')[0] + '-' + d.day.split('-')[1]
+        && d.activeMs is int && d.activeMs >= 0 && d.activeMs <= 86400000
+        && d.pages is int && d.pages >= 0 && d.pages <= 100000;
+    }
+    match /siteTime/{id} {
+      allow read: if isAdmin() && sameTeam(resource.data.teamId);
+      allow create: if signedIn() && sameTeam(request.resource.data.teamId) && validSiteTime(id, request.resource.data);
+      allow update: if sameTeam(request.resource.data.teamId) && validSiteTime(id, request.resource.data)
+        && request.resource.data.activeMs >= resource.data.activeMs && request.resource.data.pages >= resource.data.pages;
+      allow delete: if false;
+    }
+
     // auditLog/{id}: write-once record of admin actions. Admins of the team read; any teammate creates an entry as
     // themselves, but a non-admin only for `edit-pick-list` (pick-list editors) or `edit-form-entry` (editing your own
     // entry). Never updated or deleted by anyone.
@@ -1968,6 +1987,25 @@ service cloud.firestore {
         allow create, update: if ftc_isAdmin() && ftc_sameTeam(request.resource.data.teamId) && id.matches('^' + request.resource.data.teamId + '_.+$')
           && request.resource.data.keys().hasOnly(['teamId', 'eventCode', 'scores'])
           && request.resource.data.eventCode is string && request.resource.data.scores is list && request.resource.data.scores.size() <= 500;
+        allow delete: if false;
+      }
+
+      // siteTime/{id} (T-345): time on the site, one record per person per team per day (id `{teamId}_{uid}_{day}`), added to by the person's own
+      // device with increments (lib/site-time/). Admins of the team read; a person writes only their own record in their own team, and the totals only grow.
+      function ftc_validSiteTime(id, d) {
+        return d.keys().hasOnly(['teamId', 'uid', 'day', 'month', 'activeMs', 'pages', 'updatedAt'])
+          && d.uid == request.auth.uid
+          && d.day is string && d.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && id == d.teamId + '_' + d.uid + '_' + d.day
+          && d.month == d.teamId + '_' + d.day.split('-')[0] + '-' + d.day.split('-')[1]
+          && d.activeMs is int && d.activeMs >= 0 && d.activeMs <= 86400000
+          && d.pages is int && d.pages >= 0 && d.pages <= 100000;
+      }
+      match /siteTime/{id} {
+        allow read: if ftc_isAdmin() && ftc_sameTeam(resource.data.teamId);
+        allow create: if ftc_isSignedIn() && ftc_sameTeam(request.resource.data.teamId) && ftc_validSiteTime(id, request.resource.data);
+        allow update: if ftc_sameTeam(request.resource.data.teamId) && ftc_validSiteTime(id, request.resource.data)
+          && request.resource.data.activeMs >= resource.data.activeMs && request.resource.data.pages >= resource.data.pages;
         allow delete: if false;
       }
 

@@ -21,6 +21,7 @@ import { LibraryBackfill } from "@/components/admin/library-backfill";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { LiveMatchPill } from "@/components/layout/live-match-pill";
 import { TestAccountWrites } from "@/components/program/test-account-writes";
+import { SiteTimeTracker } from "@/components/layout/site-time-tracker";
 import { ScoresReadyWatcher } from "@/components/layout/scores-ready-watcher";
 import { ReadMeterBridge } from "@/components/layout/read-meter-bridge";
 import { showsLivePill } from "@/lib/live/pill-pages";
@@ -152,6 +153,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <ReadMeterBridge />
         <TestAccountWrites />
+        {!personal && profile?.teamId && <SiteTimeTracker teamId={profile.teamId} />}
         {features.practice && features.live && !personal && <ScoresReadyWatcher />}
         {features.assignments && !personal && <TeamAssignmentsWatcher />}
         {profile?.isAdmin && features.library && !personal && <LibraryBackfill />}
