@@ -32,6 +32,7 @@ export const YouTubePlayer = forwardRef<VideoPlayerHandle, YouTubePlayerProps>(f
   const containerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const endedRef = useRef(false);
+  const holdRef = useRef(false);
   const videoId = extractYouTubeId(video.youtubeUrl);
 
   useEffect(() => {
@@ -49,7 +50,10 @@ export const YouTubePlayer = forwardRef<VideoPlayerHandle, YouTubePlayerProps>(f
         },
         events: {
           onStateChange: (event) => {
+            // T-316: while held (the ready screen), YouTube's own resume after seekTo is stopped and the competitive lock does not restart it.
+            if (event.data === YT.PlayerState.PLAYING && holdRef.current) playerRef.current?.pauseVideo();
             if (event.data === YT.PlayerState.PAUSED) {
+              if (holdRef.current) return;
               if (lockPause) playerRef.current?.playVideo();
               else onPause?.();
             }
@@ -87,7 +91,17 @@ export const YouTubePlayer = forwardRef<VideoPlayerHandle, YouTubePlayerProps>(f
   }, [endSec, onEnded]);
 
   useImperativeHandle(ref, () => ({
-    play: () => playerRef.current?.playVideo(),
+    play: () => {
+      holdRef.current = false;
+      playerRef.current?.playVideo();
+    },
+    // seekTo from the ENDED or PLAYING state starts playback (YouTube IFrame API), so the hold keeps it paused behind the ready screen.
+    reset: (seconds: number) => {
+      holdRef.current = true;
+      endedRef.current = false;
+      playerRef.current?.seekTo(seconds, true);
+      playerRef.current?.pauseVideo();
+    },
     pause: () => {
       if (lockPause) return;
       playerRef.current?.pauseVideo();

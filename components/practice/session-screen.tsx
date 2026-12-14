@@ -217,7 +217,8 @@ export function SessionScreen({
       setNotes([]);
       setReadyOverlay(true);
       setVideoEnded(false);
-      videoRef.current?.seek(windowStart(libraryMatch.video));
+      // T-316: held paused behind the ready screen (a plain seek let YouTube resume playback there).
+      videoRef.current?.reset(windowStart(libraryMatch.video));
     } catch (err) {
       setError(describeFirestoreError("Couldn't save that robot's entry.", err));
     } finally {
@@ -294,6 +295,7 @@ export function SessionScreen({
       )}
 
       <ScoutingWorkspace
+        formKey={robotIndex}
         video={
           <div className="relative h-full w-full">
             <VideoPlayer ref={videoRef} fill video={libraryMatch.video} usePlaceholder={usePlaceholder} lockPause={session.mode === "competitive"} onEnded={() => setVideoEnded(true)} />
