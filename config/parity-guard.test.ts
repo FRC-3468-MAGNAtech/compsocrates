@@ -28,6 +28,7 @@ const PORT_READERS: Record<string, string> = {
   "components/admin/rescore-panel.tsx": "a program with its own session/entry store keeps admins' flag dismissals and never replaces a recorded accuracy with a missing one; the library refresh goes through the program's port (data, not layout)",
   "components/analytics/import-csv-dialog.tsx": "which import engine runs; the preview component is shared",
   "components/practice/live/live-results-screen.tsx": "live results data source",
+  "components/account/notifications-section.tsx": "T-371: saves this device's push token on the program's own user document through its port (the same registration as Live results)",
   "components/practice/match-select.tsx": "a match with no video uses the timer placeholder (data, not layout)",
   "components/practice/session-screen.tsx": "built-in match form with alliance roles",
   "components/program/program-auth.tsx": "supplies the program's own profile",

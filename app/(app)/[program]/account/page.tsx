@@ -13,6 +13,7 @@ import { PrivacyProfileSection } from "@/components/profile/privacy-profile-sect
 import { MyTeamsSection } from "@/components/team/my-teams-section";
 import { DeleteAccountSection } from "@/components/account/delete-account-section";
 import { RelinkSection } from "@/components/account/relink-section";
+import { NotificationsSection } from "@/components/account/notifications-section";
 import { useAuth } from "@/lib/auth";
 import { requestIdentitySync } from "@/lib/profile/identity-sync-client";
 import { usePersonalMode } from "@/lib/personal/context";
@@ -207,6 +208,9 @@ export default function AccountSettingsPage() {
         )}
         <AppearancePanel />
       </GlassPanel>
+
+      {/* T-371 follow-up: push for this device (sub-in requests, Live practice scores) without going through Live practice. */}
+      <NotificationsSection />
 
       <GlassPanel className="flex flex-col gap-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
