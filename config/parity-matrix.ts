@@ -30,6 +30,7 @@ export const PARITY_MATRIX: readonly MatrixRow[] = [
 
   // ---- event rules and data source ----
   d("event.allianceSize", "FTC alliances have 2 robots, FRC alliances have 3."),
+  d("event.playoffAlliances", "T-365: FTC events size the playoff bracket from the number of teams (2, 4, 6 or 8 alliances, Competition Manual Table 13-2); FRC playoffs always have 8 alliances."),
   d("event.practiceMatches", "T-320: FTC teams play no practice matches at competitions, so FTC shows no Practice match level; FRC events have a practice schedule (scores entered by hand)."),
   d("event.seasonKind", "FRC names a season for the calendar year of its game; FTC names it for the year the season starts in."),
   d("event.unspecifiedGameId", "Old CS (FRC) records with no game field count as one game; FTC has no such legacy data."),

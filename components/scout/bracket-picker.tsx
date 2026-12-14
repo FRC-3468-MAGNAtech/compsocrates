@@ -4,70 +4,17 @@ import { useMemo } from "react";
 import { AlertTriangle, Trophy } from "lucide-react";
 import { useEventQuery } from "@/lib/events/use-event-query";
 import { getPlayoffBracket } from "@/lib/events/actions";
-import { useProgram } from "@/lib/program/context";
+import { useProgram, useProgramConfig } from "@/lib/program/context";
+import { getMatchesForEvent } from "@/lib/events/matches-client";
+import { BRACKET_LAYOUTS, bracketMatches, bracketSizeFor, qualificationTeamCount, slotsByNumber, type BracketSlot } from "@/lib/events/playoff-brackets";
 import { scopedKey } from "@/lib/program/paths";
 import type { BracketMatch, BracketStructure, EventMatch } from "@/lib/events/types";
 import { cn } from "@/lib/utils";
 
-// Fixed 8-alliance double-elimination bracket shape (FIRST's standard format,
-// verified against a real completed event this session). Positions are a
-// hand-placed logical grid — not inferred from any reference image — so the
-// bracket can always render its full 15-slot scaffold even before any
-// playoff data exists, per the "show placeholders until resolved" spec.
-type SlotId =
-  | "M1" | "M2" | "M3" | "M4"
-  | "M5" | "M6" | "M7" | "M8"
-  | "M9" | "M10" | "M11" | "M12" | "M13"
-  | "M14" | "M15";
-
-type Slot = {
-  id: SlotId;
-  col: number;
-  row: number;
-  redPlaceholder: string;
-  bluePlaceholder: string;
-  ghost?: boolean;
-};
-
-const SLOTS: Slot[] = [
-  { id: "M1", col: 0, row: 0, redPlaceholder: "Alliance 1", bluePlaceholder: "Alliance 8" },
-  { id: "M2", col: 0, row: 1, redPlaceholder: "Alliance 4", bluePlaceholder: "Alliance 5" },
-  { id: "M3", col: 0, row: 2, redPlaceholder: "Alliance 2", bluePlaceholder: "Alliance 7" },
-  { id: "M4", col: 0, row: 3, redPlaceholder: "Alliance 3", bluePlaceholder: "Alliance 6" },
-
-  { id: "M7", col: 1, row: 0.5, redPlaceholder: "Winner M1", bluePlaceholder: "Winner M2" },
-  { id: "M8", col: 1, row: 2.5, redPlaceholder: "Winner M3", bluePlaceholder: "Winner M4" },
-  { id: "M5", col: 1, row: 4.5, redPlaceholder: "Loser M1", bluePlaceholder: "Loser M2" },
-  { id: "M6", col: 1, row: 6.5, redPlaceholder: "Loser M3", bluePlaceholder: "Loser M4" },
-
-  { id: "M10", col: 2, row: 2.75, redPlaceholder: "Loser M8", bluePlaceholder: "Winner M5" },
-  { id: "M9", col: 2, row: 4.25, redPlaceholder: "Loser M7", bluePlaceholder: "Winner M6" },
-
-  { id: "M11", col: 3, row: 1.5, redPlaceholder: "Winner M7", bluePlaceholder: "Winner M8" },
-  { id: "M12", col: 3, row: 3.5, redPlaceholder: "Winner M10", bluePlaceholder: "Winner M9" },
-
-  { id: "M13", col: 4, row: 2.5, redPlaceholder: "Loser M11", bluePlaceholder: "Winner M12" },
-
-  { id: "M14", col: 5, row: 2, redPlaceholder: "Winner M11", bluePlaceholder: "Winner M13" },
-  { id: "M15", col: 5, row: 3.4, redPlaceholder: "Loser M14", bluePlaceholder: "Winner M14", ghost: true },
-];
-
-const EDGES: [SlotId, SlotId][] = [
-  ["M1", "M7"], ["M1", "M5"],
-  ["M2", "M7"], ["M2", "M5"],
-  ["M3", "M8"], ["M3", "M6"],
-  ["M4", "M8"], ["M4", "M6"],
-  ["M7", "M11"], ["M7", "M9"],
-  ["M8", "M11"], ["M8", "M10"],
-  ["M5", "M10"],
-  ["M6", "M9"],
-  ["M9", "M12"],
-  ["M10", "M12"],
-  ["M11", "M13"], ["M11", "M14"],
-  ["M12", "M13"],
-  ["M13", "M14"],
-  ["M14", "M15"],
-];
+// T-365: the bracket shape comes from `lib/events/playoff-brackets.ts`: 8 alliances (the shape this page always drew), or for a program whose events
+// size the bracket by team count (`ProgramEventRules.playoffAlliances`), 2, 4 or 6 alliances from the competition manual. Positions are a logical grid, so
+// the bracket always renders its full scaffold even before any playoff data exists ("show placeholders until resolved").
+type Slot = BracketSlot;
 
 const COL_WIDTH = 190;
 const ROW_HEIGHT = 56;
@@ -78,13 +25,11 @@ const BOX_HEIGHT = 48;
 const GUTTER_WIDTH = 34;
 const HEADER_HEIGHT = 30;
 
-const COLUMN_LABELS = ["Round 1", "Round 2", "Round 3", "Round 4", "Round 5", "Finals"];
-
 function slotPixel(slot: Slot) {
   return { x: slot.col * COL_WIDTH + GUTTER_WIDTH, y: slot.row * ROW_HEIGHT + HEADER_HEIGHT };
 }
 
-type SlotMatchMap = Partial<Record<SlotId, BracketMatch>>;
+type SlotMatchMap = Partial<Record<string, BracketMatch>>;
 
 function mapBracketToSlots(bracket: BracketStructure | null): { slots: SlotMatchMap; unrecognizedCount: number } {
   if (!bracket || bracket.format !== "double-elim-8") {
@@ -95,7 +40,7 @@ function mapBracketToSlots(bracket: BracketStructure | null): { slots: SlotMatch
   const lower = (round: number) => lowerBracket.find((r) => r.round === round)?.matches ?? [];
 
   const slots: SlotMatchMap = {};
-  const assign = (id: SlotId, match: BracketMatch | undefined) => {
+  const assign = (id: string, match: BracketMatch | undefined) => {
     if (match) slots[id] = match;
   };
   const [m1, m2, m3, m4] = upper(1);
@@ -131,15 +76,34 @@ export function BracketPicker({
   onSelect: (match: EventMatch) => void;
 }) {
   const program = useProgram();
+  const rule = useProgramConfig().event.playoffAlliances;
   const bracketQuery = useEventQuery(scopedKey(program, `bracket:${eventCode}:${season}`), () => getPlayoffBracket(eventCode, season, program));
+  // T-365: a program that sizes the bracket by team count needs the Qualification teams (the same cached query as the Qualification tab). Without a rule the key is its own, so the empty answer never lands in that tab's cache.
+  const qualQuery = useEventQuery(scopedKey(program, rule ? `matches:${eventCode}:${season}:Qualification` : `bracket-no-size:${eventCode}:${season}`), () => (rule ? getMatchesForEvent(eventCode, "Qualification", season, program) : Promise.resolve({ ok: true as const, data: [] as EventMatch[] })));
+  const qualTeams = rule && qualQuery.status === "success" ? qualificationTeamCount(qualQuery.data ?? []) : null;
+  const layout = BRACKET_LAYOUTS[bracketSizeFor(rule, qualTeams)];
+  const SLOTS = layout.slots;
+  const EDGES = layout.edges;
+  const COLUMN_LABELS = layout.columns;
 
-  const { slots, unrecognizedCount } = useMemo(() => mapBracketToSlots(bracketQuery.data), [bracketQuery.data]);
+  const { slots, unrecognizedCount, extra } = useMemo(() => {
+    // The 8-alliance shape keeps its round-by-round reading of the API's descriptions; a program with a size rule places matches by their playoff number.
+    if (rule) {
+      const placed = slotsByNumber(layout, bracketMatches(bracketQuery.data));
+      return { slots: placed.slots as SlotMatchMap, unrecognizedCount: 0, extra: placed.extra };
+    }
+    return { ...mapBracketToSlots(bracketQuery.data), extra: [] as EventMatch[] };
+  }, [rule, layout, bracketQuery.data]);
 
   const width = (Math.max(...SLOTS.map((s) => s.col)) + 1) * COL_WIDTH + GUTTER_WIDTH + 24;
   const height = (Math.max(...SLOTS.map((s) => s.row)) + 1) * ROW_HEIGHT + BOX_HEIGHT + HEADER_HEIGHT;
 
-  const upperRows = SLOTS.filter((s) => ["M1", "M2", "M3", "M4", "M7", "M8", "M11"].includes(s.id)).map((s) => s.row);
-  const lowerLeftRows = SLOTS.filter((s) => s.id === "M5" || s.id === "M6").map((s) => s.row);
+  const upperRows = SLOTS.filter((s) => s.side === "upper").map((s) => s.row);
+  // The "Lower Bracket" label sits beside the lower matches of the left-most lower column (the rest of the lower bracket climbs toward the finals).
+  const lowerSlots = SLOTS.filter((s) => s.side === "lower");
+  const lowerLeftCol = Math.min(...lowerSlots.map((s) => s.col));
+  const lowerLeftRows = lowerSlots.filter((s) => s.col === lowerLeftCol).map((s) => s.row);
+  const firstFinal = SLOTS.find((s) => s.side === "finals")!;
 
   if (bracketQuery.status === "loading") {
     return <div className="glass-card p-6 text-center text-sm text-[var(--muted-foreground)]">Loading bracket…</div>;
@@ -172,6 +136,7 @@ export function BracketPicker({
               {label}
             </div>
           ))}
+          {upperRows.length > 0 && (
           <div
             style={{
               position: "absolute",
@@ -189,6 +154,8 @@ export function BracketPicker({
               Upper Bracket
             </span>
           </div>
+          )}
+          {lowerLeftRows.length > 0 && (
           <div
             style={{
               position: "absolute",
@@ -206,9 +173,10 @@ export function BracketPicker({
               Lower Bracket
             </span>
           </div>
+          )}
           <Trophy
             className="absolute h-5 w-5 text-[var(--color-secondary)]"
-            style={{ left: 5 * COL_WIDTH + GUTTER_WIDTH + BOX_WIDTH / 2 - 10, top: 2 * ROW_HEIGHT + HEADER_HEIGHT - 26 }}
+            style={{ left: firstFinal.col * COL_WIDTH + GUTTER_WIDTH + BOX_WIDTH / 2 - 10, top: firstFinal.row * ROW_HEIGHT + HEADER_HEIGHT - 26 }}
           />
           <svg className="pointer-events-none absolute inset-0" width={width} height={height}>
             {EDGES.map(([fromId, toId]) => {
@@ -228,7 +196,7 @@ export function BracketPicker({
                   fill="none"
                   stroke="var(--glass-border)"
                   strokeWidth={2}
-                  strokeDasharray={toId === "M15" ? "4 4" : undefined}
+                  strokeDasharray={to.ghost ? "4 4" : undefined}
                 />
               );
             })}
@@ -239,8 +207,18 @@ export function BracketPicker({
         </div>
       </div>
       <p className="text-center text-xs text-[var(--muted-foreground)]">
-        If the winner of M13 also wins M14, one additional match (M15) decides the final.
+        {layout.note}
       </p>
+      {extra.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[var(--muted-foreground)]" data-testid="bracket-extra-matches">
+          More playoff matches:
+          {extra.map((m) => (
+            <button key={m.id} type="button" onClick={() => onSelect(m)} className="min-h-11 rounded-lg border border-[var(--glass-border)] px-3 hover:bg-white/6">
+              M{m.matchNumber}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
