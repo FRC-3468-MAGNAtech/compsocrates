@@ -28,6 +28,7 @@ import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { ProgramSwitcher } from "@/components/program/program-switcher";
 import { TeamSwitcher } from "@/components/team/team-switcher";
 import { shownName } from "@/lib/people/display-name";
+import { presentationStops } from "@/lib/demo/presentation";
 
 function NavLink({
   item,
@@ -311,14 +312,24 @@ function SidebarInner({
   scope: string;
 }) {
   const role = primaryRole ? getRole(primaryRole) : null;
-  const { profile: me } = useAuth();
+  const { profile: me, demoUntil } = useAuth();
   const { number: ourNumber, name: ourName } = useOurTeam();
   // P20: the platform owner sees how many team applications are waiting, on the Admin Panel item.
   const { isPlatformOwner } = usePermissions();
   const { features: programFeatures } = useProgramConfig().connection;
   const pendingApplications = usePendingApplicationCount(isPlatformOwner && programFeatures.applications);
   const program = useProgram();
-  const activeGroupId = [...resolved.main, ...resolved.footer].find((n) => n.kind === "group" && n.active)?.id ?? null;
+  const pathname = usePathname();
+  // The presentation path (owner, 2026-12-14): only in a tab signed in through a demo code, above the usual pages.
+  const presentation: SidebarNode[] =
+    demoUntil === null
+      ? []
+      : presentationStops(program).map((s) => ({ id: `presentation-${s.id}`, kind: "page", label: s.label, icon: s.icon, href: s.href, active: pathname === s.href }));
+  // One highlighted item: on a presentation stop, the same page lower down is not highlighted too.
+  const onStop = presentation.some((n) => n.active);
+  const calm = (nodes: SidebarNode[]): SidebarNode[] => nodes.map((n) => ({ ...n, active: false, children: n.children ? calm(n.children) : undefined }));
+  const shown = onStop ? { ...resolved, main: calm(resolved.main), footer: calm(resolved.footer) } : resolved;
+  const activeGroupId = [...shown.main, ...shown.footer].find((n) => n.kind === "group" && n.active)?.id ?? null;
   const { isOpen, toggle } = useOpenGroups(program, activeGroupId);
   const renderNode = (node: SidebarNode) =>
     node.kind === "group" ? (
@@ -363,9 +374,18 @@ function SidebarInner({
       {!collapsed && <ProgramSwitcher className="mb-1" />}
       {!collapsed && <TeamSwitcher className="mb-1" />}
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto py-1">
-        {resolved.main.map(renderNode)}
-        {resolved.footer.length > 0 && <div className="my-2 h-px bg-[var(--glass-border)]" />}
-        {resolved.footer.map(renderNode)}
+        {presentation.length > 0 && (
+          <div className="flex flex-col gap-1" data-testid="presentation-nav">
+            {!collapsed && <div className="px-3.5 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Presentation</div>}
+            {presentation.map((node, i) => (
+              <NavLink key={node.id} item={{ ...node, label: `${i + 1}. ${node.label}` }} collapsed={collapsed} onNavigate={onNavigate} scope={scope} />
+            ))}
+            <div className="my-2 h-px bg-[var(--glass-border)]" />
+          </div>
+        )}
+        {shown.main.map(renderNode)}
+        {shown.footer.length > 0 && <div className="my-2 h-px bg-[var(--glass-border)]" />}
+        {shown.footer.map(renderNode)}
       </nav>
 
       <div className="flex flex-col gap-3 border-t border-[var(--glass-border)] pt-3">
