@@ -24,7 +24,7 @@ import { ProfileProgramButtons } from "@/components/profile/profile-program-butt
 import { EVENT_CONFIG } from "@/config/event";
 import { currentSeasonFor } from "@/lib/events/event-status";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
-import { assignedEventCodes } from "@/lib/profile/assigned-events";
+import { assignedEventCodes, teamAssignedEventCodes } from "@/lib/profile/assigned-events";
 import { computeProfileStats, eventTargetProgress } from "@/lib/profile/stats";
 import { useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 import { useScoutStatsSources } from "@/lib/scout-stats/use-scout-stats";
@@ -141,6 +141,7 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
   const [nowMs] = useState(() => Date.now());
   // "Events attended" comes from Assignments (T-054): the events where a published match, pit or team strategy assignment names this member.
   const assigned = useMemo(() => assignedEventCodes({ uid: member.uid, slotsByEvent, teamDocs: teamAssignmentDocs }), [member.uid, slotsByEvent, teamAssignmentDocs]);
+  const teamAssigned = useMemo(() => teamAssignedEventCodes({ slotsByEvent, teamDocs: teamAssignmentDocs }), [slotsByEvent, teamAssignmentDocs]);
 
   const stats = useMemo(
     () =>
@@ -154,12 +155,13 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
             libraryMatchesById: sources.libraryMatchesById,
             attendance: sources.attendance,
             assignedEventCodes: assigned,
+            teamAssignedEventCodes: teamAssigned,
             now: new Date(nowMs),
             // The Events card shows the program's current season (calendar year or start year, from its config), keys compared in one spelling.
             eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape },
           })
         : null,
-    [sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, member, nowMs, eventRules.seasonKind, eventRules.keyShape]
+    [sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, teamAssigned, member, nowMs, eventRules.seasonKind, eventRules.keyShape]
   );
 
   // Events outside the active list (older data) are named through the shared chain too, never shown as a bare key.

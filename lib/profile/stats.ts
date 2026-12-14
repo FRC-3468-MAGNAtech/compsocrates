@@ -56,6 +56,8 @@ export type ProfileStatsInput = {
   attendance: EventAttendance[];
   /** The event codes where the member has a published assignment (`assignedEventCodes()`): with the attendance lists, what "attended" means on a profile (T-054, T-226). Not canonical yet. */
   assignedEventCodes: readonly string[];
+  /** T-390: the events where the team published any assignment (`teamAssignedEventCodes()`). When given, an attendance-list entry counts only at one of them. */
+  teamAssignedEventCodes?: readonly string[];
   now?: Date;
   /**
    * The season the Events card shows and the program's event-key shape (both from `ProgramConfig`: `event.keyShape`, and the season from
@@ -113,7 +115,9 @@ export function computeProfileStats(input: ProfileStatsInput): ProfileStats {
   for (const e of ownEntries) entriesByEvent.set(canon(e.eventCode), (entriesByEvent.get(canon(e.eventCode)) ?? 0) + 1);
   // Attended = the member has a published assignment at that event (match slot, pit or team strategy), or an admin listed them in that event's
   // attendance checklist on Assignments (T-226). Entries never add an event without one of the two.
-  const listedCodes = attendance.filter((a) => a.eventCode && a.uids.includes(uid)).map((a) => a.eventCode);
+  // T-390: a listed event counts only where the team published assignments (events imported for practice scouting have none).
+  const teamEvents = input.teamAssignedEventCodes ? new Set(input.teamAssignedEventCodes.map(canon)) : null;
+  const listedCodes = attendance.filter((a) => a.eventCode && a.uids.includes(uid) && (!teamEvents || teamEvents.has(canon(a.eventCode)))).map((a) => a.eventCode);
   // T-389: one key per event (a bare code and the same code with its season are one event).
   const attendedKeys = scope ? distinctEventKeys(scope.keyShape, [...input.assignedEventCodes, ...listedCodes]) : [...new Set([...input.assignedEventCodes, ...listedCodes].map(canon))];
   const events: EventEntries[] = attendedKeys

@@ -5,7 +5,7 @@ import { EVENT_CONFIG } from "@/config/event";
 import { authedApi } from "@/lib/api-client";
 import { currentSeasonFor } from "@/lib/events/event-status";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
-import { assignedEventCodes } from "@/lib/profile/assigned-events";
+import { assignedEventCodes, teamAssignedEventCodes } from "@/lib/profile/assigned-events";
 import { computeProfileStats, type ProfileStats } from "@/lib/profile/stats";
 import { useForms } from "@/lib/forms/forms-context";
 import { useProgramData } from "@/lib/program/data";
@@ -377,6 +377,7 @@ function useAchievementStats(uid: string | null, teamIdIn: string | null, enable
   const { slotsByEvent, loaded: slotsLoaded } = useTeamAssignmentSlots(teamId);
   const { docs: teamAssignmentDocs, loaded: teamDocsLoaded } = useTeamAssignmentDocs(teamId);
   const assigned = useMemo(() => (uid ? assignedEventCodes({ uid, slotsByEvent, teamDocs: teamAssignmentDocs }) : []), [uid, slotsByEvent, teamAssignmentDocs]);
+  const teamAssigned = useMemo(() => teamAssignedEventCodes({ slotsByEvent, teamDocs: teamAssignmentDocs }), [slotsByEvent, teamAssignmentDocs]);
 
   const stats = useMemo<ProfileStats | null>(() => {
     if (!uid) return null;
@@ -392,10 +393,11 @@ function useAchievementStats(uid: string | null, teamIdIn: string | null, enable
       libraryMatchesById: sources.libraryMatchesById,
       attendance: sources.attendance,
       assignedEventCodes: assigned,
+      teamAssignedEventCodes: teamAssigned,
       now: new Date(nowMs),
       eventScope: { season: currentSeasonFor(eventRules.seasonKind, nowMs, EVENT_CONFIG.season), keyShape: eventRules.keyShape },
     });
-  }, [uid, hasTeam, sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, nowMs, eventRules.seasonKind, eventRules.keyShape]);
+  }, [uid, hasTeam, sources.loaded, slotsLoaded, teamDocsLoaded, sources.members, sources.sessions, sources.entries, sources.libraryMatchesById, sources.attendance, assigned, teamAssigned, nowMs, eventRules.seasonKind, eventRules.keyShape]);
 
   const failure = hasTeam ? (sources.sourceErrors[0] ?? null) : null;
   const sourceError = failure ? `${failure.title}. Check your connection and reload the page.` : null;

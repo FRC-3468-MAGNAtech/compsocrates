@@ -15,7 +15,7 @@ import { withPerson } from "@/lib/memberships/past-member";
 import { useFormerMember } from "@/lib/memberships/use-former-member";
 import { usePermissions } from "@/lib/permissions";
 import { useAdminsSeeAllProfiles } from "@/lib/profile/admins-see-all";
-import { assignedEventCodes } from "@/lib/profile/assigned-events";
+import { assignedEventCodes, teamAssignedEventCodes } from "@/lib/profile/assigned-events";
 import { profileAccess } from "@/lib/profile/model";
 import { useProfile } from "@/lib/profile/service";
 import { computeProfileStats } from "@/lib/profile/stats";
@@ -107,6 +107,7 @@ function PersonAchievementsLoaded({ member, viewerUid, teamId, backLink }: { mem
         libraryMatchesById: sources.libraryMatchesById,
         attendance: sources.attendance,
         assignedEventCodes: assignedEventCodes({ uid, slotsByEvent, teamDocs }),
+        teamAssignedEventCodes: teamAssignedEventCodes({ slotsByEvent, teamDocs }),
         now: new Date(nowMs),
         eventScope,
       }).achievementFacts;
