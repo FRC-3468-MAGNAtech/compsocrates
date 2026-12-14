@@ -78,20 +78,26 @@ export function useSubInRequestsOnce(teamId: string | null): { requests: SubInRe
 
 export type SubInResult = { ok: true } | { ok: false; reason: string };
 
-const failure = (error: unknown, fallback: string): SubInResult => ({ ok: false, reason: error instanceof Error && error.message ? error.message : fallback });
+const failure = (error: unknown, fallback: string): { ok: false; reason: string } => ({ ok: false, reason: error instanceof Error && error.message ? error.message : fallback });
 
 /** Requests cover for one match. Refused (not written) when one already stands for that robot in that match. */
-export async function requestSubIn(input: { program: ProgramId; teamId: string; eventKey: string; actor: SubInActor; target: SubInTarget; existing: readonly SubInRequest[] }): Promise<SubInResult> {
+export async function requestSubIn(input: { program: ProgramId; teamId: string; eventKey: string; actor: SubInActor; target: SubInTarget; existing: readonly SubInRequest[] }): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
   const now = Date.now();
   const check = checkCanRequest(input.existing, input.eventKey, input.target, now);
   if (!check.ok) return check;
   try {
-    await addDoc(programCollection(db, input.program, SUB_IN_COLLECTION), buildSubInRequest({ teamId: input.teamId, eventKey: input.eventKey, actor: input.actor, target: input.target, now }));
-    return { ok: true };
+    const ref = await addDoc(programCollection(db, input.program, SUB_IN_COLLECTION), buildSubInRequest({ teamId: input.teamId, eventKey: input.eventKey, actor: input.actor, target: input.target, now }));
+    return { ok: true, id: ref.id };
   } catch (error) {
     reportFirestoreError("sub-in request failed", error, programPath(input.program, SUB_IN_COLLECTION));
     return failure(error, "Could not submit the sub-in request.");
   }
+}
+
+/** T-371: asks the server to tell teammates, by push notification, about requests just made (one call per request or range). Best effort: a failure only means no push. */
+export function notifySubIns(program: ProgramId, requestIds: readonly string[]): void {
+  if (requestIds.length === 0) return;
+  fetch("/api/sub-ins/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ program, requestIds }) }).catch(() => {});
 }
 
 /** Takes a request. A transaction re-reads it, so two scouts tapping Take at once cannot both win. */
