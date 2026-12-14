@@ -45,3 +45,18 @@ describe("ScheduleGrid renders any alliance size", () => {
     expect(headers(render("ftc", schedule(3)))).toBe(7);
   });
 });
+
+describe("T-406: Edit assignments opens a whole match", () => {
+  const html = (onEditMatch?: () => void) =>
+    renderToStaticMarkup(
+      <ProgramProvider program="frc">
+        <ScheduleGrid version={schedule(3)} members={[]} onEditMatch={onEditMatch} />
+      </ProgramProvider>,
+    );
+
+  it("shows an Edit match button per match only while editing", () => {
+    expect(html(() => {})).toContain("data-testid=\"edit-match\"");
+    expect(html(() => {})).toContain("Edit Q1: teams, scouts and roles");
+    expect(html()).not.toContain("edit-match");
+  });
+});

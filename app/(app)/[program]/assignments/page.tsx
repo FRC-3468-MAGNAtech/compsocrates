@@ -13,6 +13,7 @@ import { MemberMultiSelect } from "@/components/assignments/member-multiselect";
 import { RandomizeModal } from "@/components/assignments/randomize-modal";
 import { AddAssignmentDialog } from "@/components/assignments/add-assignment-dialog";
 import { slotCounts, withManualMatch, type ManualMatchInput } from "@/lib/scheduler/manual";
+import type { MatchType } from "@/lib/events/types";
 import { allianceSlots } from "@/config/alliance";
 import { allianceRoleIds, allianceRoleLabel } from "@/lib/forms/alliance-role";
 import { seasonOfYear } from "@/lib/forms/form-season";
@@ -136,6 +137,8 @@ export default function AssignmentsPage() {
   const [undoing, setUndoing] = useState(false);
   // T-376: the published match schedule is changed in an Edit mode, a cell at a time (each change saves at once).
   const [editingSchedule, setEditingSchedule] = useState(false);
+  // T-406: the published match open in the whole-match editor.
+  const [editMatch, setEditMatch] = useState<{ matchType: MatchType; matchNumber: number; label: string } | null>(null);
 
   const handleSaveAttendance = async () => {
     if (!teamId || !eventCode) return;
@@ -197,6 +200,11 @@ export default function AssignmentsPage() {
       setDraft({ settings: draft.settings, result: { ...draft.result, slots, counts, fair } });
       return;
     }
+    await saveMatchAssignments(teamId, eventCode, input, assignments?.current ?? null, program);
+  };
+  // T-406: an edited match always goes to the published schedule (the grid being edited), even with a draft open.
+  const handleSaveEditedMatch = async (input: ManualMatchInput) => {
+    if (!teamId || !eventCode) return;
     await saveMatchAssignments(teamId, eventCode, input, assignments?.current ?? null, program);
   };
   // T-335: the program's positions (a two-robot program gets two per alliance); T-336: the roles the event's form splits alliance objectives into
@@ -430,8 +438,8 @@ export default function AssignmentsPage() {
                     />
                   </div>
                 </div>
-                {editingSchedule && <p className="text-xs text-[var(--muted-foreground)]">Tap a name to pick who scouts that robot, or Unassigned. Each change saves right away.</p>}
-                <ScheduleGrid version={assignments.current} members={members} onSwap={editingSchedule ? handleSwap : undefined} finals={finals} />
+                {editingSchedule && <p className="text-xs text-[var(--muted-foreground)]">Tap a name to pick who scouts that robot, or tap a match to change its teams, scouts and roles. Each change saves right away.</p>}
+                <ScheduleGrid version={assignments.current} members={members} onSwap={editingSchedule ? handleSwap : undefined} onEditMatch={editingSchedule ? (matchType, matchNumber, label) => setEditMatch({ matchType, matchNumber, label }) : undefined} finals={finals} />
               </div>
             ) : assignmentsLoaded && assignments?.previous ? (
               <div className="flex flex-wrap items-center gap-2">
@@ -462,6 +470,23 @@ export default function AssignmentsPage() {
         roles={manualRoles}
         onSave={handleSaveMatch}
       />
+      {editMatch && (
+        <AddAssignmentDialog
+          key={`${editMatch.matchType}-${editMatch.matchNumber}`}
+          open
+          onOpenChange={(next) => {
+            if (!next) setEditMatch(null);
+          }}
+          members={members}
+          attendingUids={effectiveAttendingUids}
+          scheduled={matchSource === "practice" ? [] : candidateMatches}
+          slots={assignments?.current?.slots ?? []}
+          slotIds={programSlotIds}
+          roles={manualRoles}
+          onSave={handleSaveEditedMatch}
+          editing={editMatch}
+        />
+      )}
 
       <RandomizeModal
         open={randomizeOpen}

@@ -33,6 +33,8 @@ const digits = (raw: string): number | null => {
  * program's positions (two per alliance on a two-robot program) the team number, the scout and, for a game that splits alliance objectives, the scout's role. Works for a
  * match the schedule does not have (the schedule cannot be reached, or is only partly known); when the schedule has the match its teams are filled in,
  * and a match already assigned opens with its assignments.
+ * T-406 (owner, 2026-12-14): Edit assignments opens the same form on one published match (`editing`): its type and number are fixed, every robot's team,
+ * scout and role can change, and Save replaces that match's assignments and closes the form.
  */
 export function AddAssignmentDialog({
   open,
@@ -44,6 +46,7 @@ export function AddAssignmentDialog({
   slotIds,
   roles,
   onSave,
+  editing,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -59,11 +62,13 @@ export function AddAssignmentDialog({
   /** The roles the event's form splits alliance objectives into (empty: no role column). */
   roles: readonly { id: string; label: string }[];
   onSave: (input: ManualMatchInput) => Promise<void>;
+  /** T-406: edit this match of the published schedule (`label` as the grid shows it, e.g. "Q12"). Mount with a `key` per match so it opens on it. */
+  editing?: { matchType: MatchType; matchNumber: number; label: string };
 }) {
-  const [matchType, setMatchType] = useState<MatchType>("Qualification");
+  const [matchType, setMatchType] = useState<MatchType>(editing?.matchType ?? "Qualification");
   // T-320: no Practice level for a program that plays no practice matches at events.
   const matchTypes = keepPlayedTypes(MATCH_TYPES, useProgramConfig().event, (t) => t.value);
-  const [matchText, setMatchText] = useState("");
+  const [matchText, setMatchText] = useState(editing ? String(editing.matchNumber) : "");
   // T-346: what was typed, kept across a change of the match type or number (cleared after a save, or when the dialog closes)
   const [edits, setEdits] = useState<ManualRowEdits>({});
   const [saving, setSaving] = useState(false);
@@ -98,6 +103,11 @@ export function AddAssignmentDialog({
     setError(null);
     try {
       await onSave({ matchType, matchNumber: matchNumber!, rows });
+      if (editing) {
+        onOpenChange(false);
+        reset();
+        return;
+      }
       // ready for the next match: the match type stays, the number and rows clear
       setSaved(`${MATCH_TYPES.find((t) => t.value === matchType)?.label} ${matchNumber} saved.`);
       setMatchText("");
@@ -118,9 +128,11 @@ export function AddAssignmentDialog({
       }}
     >
       <DialogContent className="max-h-[85dvh] w-[min(95vw,640px)] overflow-y-auto">
-        <DialogTitle>Assign a match</DialogTitle>
+        <DialogTitle>{editing ? `Edit ${editing.label}` : "Assign a match"}</DialogTitle>
         <DialogDescription>
-          For a match the schedule doesn&apos;t show yet: type the match, then each robot&apos;s team number and scout. Saved and shown to the scouts straight away (with an unpublished draft open, it goes into the draft).
+          {editing
+            ? "Change any robot's team number, scout or role. A robot left with no scout is taken off the schedule. Saved to the published schedule and shown to the scouts straight away."
+            : "For a match the schedule doesn't show yet: type the match, then each robot's team number and scout. Saved and shown to the scouts straight away (with an unpublished draft open, it goes into the draft)."}
         </DialogDescription>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
@@ -128,6 +140,7 @@ export function AddAssignmentDialog({
             <Label htmlFor="manual-match-type">Match type</Label>
             <Select
               value={matchType}
+              disabled={!!editing}
               onValueChange={(v) => {
                 setMatchType(v as MatchType);
                 setSaved(null);
@@ -150,6 +163,7 @@ export function AddAssignmentDialog({
             <Input
               id="manual-match-number"
               inputMode="numeric"
+              readOnly={!!editing}
               value={matchText}
               onChange={(e) => {
                 setMatchText(e.target.value);
