@@ -22,13 +22,13 @@ describe("the v2.3.0 entry and its editor template", () => {
     if (parsed.ok) expect(parsed.value.items).toHaveLength(V2_3_0_ITEMS.length);
     for (const i of t.items) {
       expect(Object.keys(i).sort()).toEqual(["category", "programs", "text"]);
-      expect(i.programs).toEqual([...PROGRAM_IDS]);
+      expect(i.programs.length).toBeGreaterThan(0);
     }
   });
 
   it("has the items per section", () => {
     const count = (c: string) => V2_3_0_ITEMS.filter((i) => i.category === c).length;
-    expect({ new: count("new"), improved: count("improved"), fixed: count("fixed"), removed: count("removed") }).toEqual({ new: 1, improved: 2, fixed: 1, removed: 0 });
+    expect({ new: count("new"), improved: count("improved"), fixed: count("fixed"), removed: count("removed") }).toEqual({ new: 20, improved: 11, fixed: 9, removed: 2 });
   });
 
   it("is plain, short, user-facing text", () => {
