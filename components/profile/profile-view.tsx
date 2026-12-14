@@ -7,6 +7,8 @@ import { ProfileBody } from "@/components/profile/profile-body";
 import { BackLink, ProfileScreen } from "@/components/profile/profile-screen";
 import { ProfileActivitySkeleton, ProfileHeaderSkeleton } from "@/components/profile/profile-sections";
 import { useAchievementConfig, useAchievementItems } from "@/lib/achievements/use-achievements";
+import { earnedKey } from "@/lib/achievements/earned-notice";
+import { EarnedAchievementNotice } from "@/components/achievements/earned-notice";
 import { withPerson, type FormerMemberNote } from "@/lib/memberships/past-member";
 import { useFormerMember } from "@/lib/memberships/use-former-member";
 import { MEMBERSHIP_TEXT } from "@/lib/memberships/strings";
@@ -176,7 +178,12 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
     return involved ? progress : null;
   }, [ready, primaryCode, member.uid, sources.entries, targets.setups, slotsByEvent, stats]);
 
+  // T-322: your own profile announces achievements earned since this browser last looked (this program's work; the Achievements page can add other programs').
+  const earned = useMemo(() => (isSelf && ready && achievements ? achievements.filter((i) => i.progress.earned).map((i) => ({ key: earnedKey(i, program), name: i.def.name })) : null), [isSelf, ready, achievements, program]);
+
   return (
+    <>
+    {isSelf && <EarnedAchievementNotice uid={member.uid} earned={earned} />}
     <ProfileBody
       member={member}
       profile={profile}
@@ -190,5 +197,6 @@ function ProfileFull({ member, profile, teamId, isSelf, canModerate }: { member:
       canModerate={canModerate}
       onClear={profile && user && me ? () => clearProfileText({ teamId: me.teamId, uid: user.uid, name: me.name }, { uid: member.uid, name: member.name, bio: profile.bio, pronouns: profile.pronouns }, program) : undefined}
     />
+    </>
   );
 }
