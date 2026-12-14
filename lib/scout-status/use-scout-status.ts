@@ -108,8 +108,9 @@ export function useScoutStatus(enabled: ReadonlySet<StatusCategory>, options: { 
         const availableCounts = { practice: 0, qualification: 0, semi: 0, final: 0 } as Record<StatusCategory, number>;
         for (const m of ctx.matches) availableCounts[m.category] += 1;
         const subIns: StatusSubIn[] = standingSubIns(subInRequests, normalizeEventKey(code), now);
-        const assigned = summarizeAssignments(ctx, slotsByEvent.get(code));
-        return { eventCode: code, setup, ctx, maxes: maxTargets(ctx, setup, enabled), availableCounts, assigned, assignedSlots: withClaimedSubIns(ctx, assigned, subIns).slots, subIns };
+        // T-396: claimed sub-ins move both the robot and the target to the scout who took it.
+        const assigned = withClaimedSubIns(ctx, summarizeAssignments(ctx, slotsByEvent.get(code)), subIns);
+        return { eventCode: code, setup, ctx, maxes: maxTargets(ctx, setup, enabled), availableCounts, assigned, assignedSlots: assigned.slots, subIns };
       }),
     [eventCodes, targetsState.setups, matchesByEvent, enabled, slotsByEvent, subInRequests, now]
   );

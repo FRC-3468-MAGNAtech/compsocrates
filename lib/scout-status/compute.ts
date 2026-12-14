@@ -158,20 +158,33 @@ export type StatusSubIn = { matchType: MatchType; matchNumber: number; teamNumbe
 
 /**
  * T-370 / T-372: a claimed sub-in moves its robot from the scout who asked to the scout who took it (CS: the claimer is treated as assigned to
- * that match and team). Only the slots move; the targets (counts) stay as Assignments gave them. Open requests change nothing here.
+ * that match and team). T-396 (owner, 2026-12-14): the match moves in the targets (counts) too, so the scout who asked is not missing it and the
+ * one who took it is not over their target. Open requests change nothing here.
  */
 export function withClaimedSubIns(ctx: EventContext, assigned: AssignedSummary, subIns: readonly StatusSubIn[]): AssignedSummary {
   const claimed = subIns.filter((s) => s.status === "claimed" && s.claimedById && ctx.includes(s.matchType, s.matchNumber));
   if (claimed.length === 0) return assigned;
   const slots = new Map([...assigned.slots].map(([uid, set]) => [uid, new Set(set)]));
+  const counts = new Map([...assigned.counts].map(([uid, row]) => [uid, { ...row }]));
+  const hasMatch = (uid: string, matchKey: string) => [...(slots.get(uid) ?? [])].some((slot) => matchKeyOfSlot(slot) === matchKey);
+  const bump = (uid: string, category: StatusCategory, by: number) => {
+    const row = counts.get(uid) ?? perCategory(() => 0);
+    row[category] = Math.max(0, row[category] + by);
+    counts.set(uid, row);
+  };
   for (const s of claimed) {
-    const slot = `${matchKeyOf(ctx.eventCode, s.matchType, s.matchNumber)}|${s.teamNumber}`;
-    slots.get(s.requestedById)?.delete(slot);
+    const matchKey = matchKeyOf(ctx.eventCode, s.matchType, s.matchNumber);
+    const slot = `${matchKey}|${s.teamNumber}`;
+    const category = ctx.categoryOf(s.matchType, s.matchNumber);
+    const requester = slots.get(s.requestedById);
+    if (requester?.delete(slot) && !hasMatch(s.requestedById, matchKey)) bump(s.requestedById, category, -1);
+    const takerHadMatch = hasMatch(s.claimedById!, matchKey);
     const mine = slots.get(s.claimedById!) ?? new Set<string>();
     mine.add(slot);
     slots.set(s.claimedById!, mine);
+    if (!takerHadMatch) bump(s.claimedById!, category, 1);
   }
-  return { ...assigned, slots };
+  return { ...assigned, slots, counts };
 }
 
 /** `${matchKey}|${teamNumber}` -> the scouts assigned to that robot (after claimed sub-ins), for the coverage tooltips (T-370). */
@@ -297,6 +310,10 @@ export function buildScoutRows(input: {
     const last = mine.reduce<Counted | null>((best, m) => (best === null || m.entry.submittedAt > best.entry.submittedAt ? m : best), null);
     const scoutedSlots = new Set(mine.map((m) => `${m.matchKey}|${m.entry.teamNumber}`));
     const assigned = input.assignedSlots.get(scout.uid);
+    // T-395 (owner, 2026-12-14): with a published schedule the Status grade counts only the assigned matches the scout scouted (any robot of the
+    // match), so forms filled for matches nobody assigned them don't make them look done. A scout with no assignment keeps the plain count.
+    const assignedMatches = input.hasAssignments && assigned && assigned.size > 0 ? new Set([...assigned].map(matchKeyOfSlot)) : null;
+    const graded = assignedMatches ? new Set(mine.filter((m) => assignedMatches.has(m.matchKey)).map((m) => m.matchKey)).size : mine.length;
 
     return {
       uid: scout.uid,
@@ -311,7 +328,7 @@ export function buildScoutRows(input: {
       avgAccuracy: scoredAccuracies.length > 0 ? scoredAccuracies.reduce((a, b) => a + b, 0) / scoredAccuracies.length : null,
       flagged: mine.filter((m) => entryFlagged(m.entry)).length,
       missingAssigned: input.hasAssignments ? [...(assigned ?? [])].filter((slot) => !scoutedSlots.has(slot)).length : null,
-      status: scoutStatusPill({ entries: mine.length, target: totalTarget, playedFraction: input.playedFraction }),
+      status: scoutStatusPill({ entries: graded, target: totalTarget, playedFraction: input.playedFraction }),
     };
   });
 }

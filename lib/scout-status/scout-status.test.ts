@@ -340,6 +340,18 @@ describe("the status table", () => {
     expect(rows[1]).toMatchObject({ matchesScouted: 0, entries: 0, status: "not-started" });
   });
 
+  it("T-395: with a schedule, the Status grade counts only the assigned matches scouted, not extra forms", () => {
+    const assignedSlots = new Map([["a", new Set(["EV1|Qualification|1|101", "EV1|Qualification|2|102"])]]);
+    const targets = new Map([["a", { practice: null, qualification: 2, semi: null, final: null }]]);
+    // Two forms, but only one assigned match done: not Complete (the plain count would say 2 / 2).
+    const assignedOnlyOne = new Map([["a", new Set(["EV1|Qualification|2|102"])]]);
+    const extra = buildScoutRows({ ...base, targets, assignedSlots: new Map([["a", new Set(["EV1|Qualification|2|102", "EV1|Qualification|9|109"])]]), hasAssignments: true, entries: [entry("a", "Qualification", 1, 101), entry("a", "Qualification", 2, 102)] });
+    expect(extra[0]).toMatchObject({ entries: 2, status: "behind" });
+    expect(buildScoutRows({ ...base, targets: new Map([["a", { practice: null, qualification: 1, semi: null, final: null }]]), assignedSlots: assignedOnlyOne, hasAssignments: true, entries: [entry("a", "Qualification", 2, 102)] })[0].status).toBe("complete");
+    const done = buildScoutRows({ ...base, targets, assignedSlots, hasAssignments: true, entries: [entry("a", "Qualification", 1, 201), entry("a", "Qualification", 2, 102)] });
+    expect(done[0].status).toBe("complete");
+  });
+
   it("breaks entries down per category with each category's target", () => {
     const rows = buildScoutRows({ ...base, entries: [entry("a", "Qualification", 1, 101)] });
     expect(rows[0].byCategory.qualification).toEqual({ entries: 1, target: 3 });
@@ -492,7 +504,10 @@ describe("assignments, sub-ins and the only-assigned view (T-370 / T-372)", () =
     const moved = withClaimedSubIns(ctx, assigned, [subIn()]);
     expect([...moved.slots.get("ann")!]).toEqual(["EV1|Qualification|1|101"]);
     expect([...moved.slots.get("bo")!]).toEqual(["EV1|Qualification|2|102"]);
-    expect(moved.counts).toBe(assigned.counts);
+    // T-396: the match moves in the targets too
+    expect(moved.counts.get("ann")?.qualification).toBe(1);
+    expect(moved.counts.get("bo")?.qualification).toBe(1);
+    expect(assigned.counts.get("ann")?.qualification).toBe(2);
     expect(withClaimedSubIns(ctx, assigned, [subIn({ status: "open", claimedById: null, claimedByName: null })])).toBe(assigned);
   });
 
