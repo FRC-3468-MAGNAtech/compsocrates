@@ -200,7 +200,7 @@ export default function ScoutStatusPage() {
             <p className="text-xs text-[var(--muted-foreground)]">
               {status.entriesUsed} of {status.entriesInScope} entries count under the current filters{onlyAssigned && status.hasAssignments ? " and only for matches each scout was assigned (or took as a sub-in)" : ""}. Entries are forms (a scout can scout more than one robot in a match); matches scouted counts each match once.
             </p>
-            <StatusTable rows={status.rows} totals={status.totals} entries={status.entriesFiltered} events={status.views.map((v) => v.ctx)} enabled={enabled} hasAssignments={status.hasAssignments} now={now} verifiedEntryIds={verifiedEntryIds} />
+            <StatusTable rows={status.rows} totals={status.totals} entries={status.entriesFiltered} events={status.views.map((v) => v.ctx)} enabled={enabled} now={now} verifiedEntryIds={verifiedEntryIds} />
           </GlassPanel>
 
           {/* 7. Match coverage */}

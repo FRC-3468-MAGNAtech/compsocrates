@@ -12,7 +12,7 @@ import { STATUS_CATEGORIES, type StatusCategory } from "@/lib/scout-status/categ
 import type { EventContext, ScoutRow, ScoutStatusPill } from "@/lib/scout-status/compute";
 import { cn } from "@/lib/utils";
 
-type SortKey = "name" | "matches" | "entries" | "progress" | "last" | "accuracy" | "flagged" | "missing" | "status";
+type SortKey = "name" | "matches" | "entries" | "progress" | "last" | "accuracy" | "flagged" | "status";
 
 const PILL: Record<ScoutStatusPill, { label: string; className: string; order: number }> = {
   behind: { label: "Behind", className: "bg-red-500/15 text-red-300 border border-red-400/30", order: 0 },
@@ -40,8 +40,6 @@ function sortValue(r: ScoutRow, key: SortKey): number | string {
       return r.avgAccuracy ?? -1;
     case "flagged":
       return r.flagged;
-    case "missing":
-      return r.missingAssigned ?? -1;
     case "status":
       return PILL[r.status].order;
   }
@@ -63,7 +61,6 @@ export function StatusTable({
   entries,
   events,
   enabled,
-  hasAssignments,
   now,
   verifiedEntryIds,
 }: {
@@ -72,7 +69,6 @@ export function StatusTable({
   entries: AnalyticsEntry[];
   events: EventContext[];
   enabled: ReadonlySet<StatusCategory>;
-  hasAssignments: boolean;
   /** Passed in so rendering stays pure. */
   now: number;
   /** T-368: entries of alliances a re-scout verified. */
@@ -127,7 +123,7 @@ export function StatusTable({
               {header("last", "Last entry")}
               {header("accuracy", "Avg accuracy")}
               {header("flagged", "Flagged")}
-              {hasAssignments && header("missing", "Missing assigned")}
+              {/* T-397 (owner, 2026-12-14): no Missing assigned column; the "Only assigned matches" toggle does that job on the progress bar. */}
               {header("status", "Status")}
             </tr>
           </thead>
@@ -187,14 +183,13 @@ export function StatusTable({
                     </td>
                     <td className={cn("px-3 py-2.5 tabular-nums", r.avgAccuracy !== null && getPercentColor(r.avgAccuracy))}>{r.avgAccuracy === null ? "—" : `${Math.round(r.avgAccuracy)}%`}</td>
                     <td className="px-3 py-2.5 tabular-nums">{r.flagged > 0 ? <Badge variant="warning">{r.flagged}</Badge> : 0}</td>
-                    {hasAssignments && <td className="px-3 py-2.5 tabular-nums">{r.missingAssigned ?? "—"}</td>}
                     <td className="px-3 py-2.5">
                       <span className={cn("inline-flex rounded-full px-2.5 py-1 text-xs font-semibold", PILL[r.status].className)}>{PILL[r.status].label}</span>
                     </td>
                   </tr>
                   {expanded && (
                     <tr>
-                      <td colSpan={hasAssignments ? 8 : 7} className="bg-white/3 px-4 py-3">
+                      <td colSpan={7} className="bg-white/3 px-4 py-3">
                         <EntryList entries={entriesOf(r.uid)} scoutName={r.name} events={eventsByCode} now={now} verifiedEntryIds={verifiedEntryIds} />
                       </td>
                     </tr>
@@ -213,7 +208,6 @@ export function StatusTable({
               <td className="px-3 py-2.5" />
               <td className={cn("px-3 py-2.5 tabular-nums", totals.avgAccuracy !== null && getPercentColor(totals.avgAccuracy))}>{totals.avgAccuracy === null ? "—" : `${Math.round(totals.avgAccuracy)}%`}</td>
               <td className="px-3 py-2.5 tabular-nums">{totals.flagged}</td>
-              {hasAssignments && <td className="px-3 py-2.5" />}
               <td className="px-3 py-2.5" />
             </tr>
           </tfoot>
