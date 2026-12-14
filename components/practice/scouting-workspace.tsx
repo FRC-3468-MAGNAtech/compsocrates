@@ -56,6 +56,8 @@ export type ScoutingWorkspaceProps = {
   notice?: ReactNode;
   /** Turns on the comments drawer. */
   comments?: WorkspaceComments | null;
+  /** T-318: when this changes (the next robot), the form's scroll box goes back to the top. */
+  formKey?: string | number;
   /** Pointer events in the video pane that mustn't reach the player while dragging are handled internally; this is for the page's own testing hooks. */
   testId?: string;
 };
@@ -128,7 +130,11 @@ function CommentsPanel({ comments, onClose, className, autoFocusKey }: { comment
   );
 }
 
-export function ScoutingWorkspace({ video, videoNote, form, actions, notice, comments = null, testId = "scouting-workspace" }: ScoutingWorkspaceProps) {
+export function ScoutingWorkspace({ video, videoNote, form, actions, notice, comments = null, formKey, testId = "scouting-workspace" }: ScoutingWorkspaceProps) {
+  const formScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (formScrollRef.current) formScrollRef.current.scrollTop = 0;
+  }, [formKey]);
   const wide = useMediaQuery(WIDE_QUERY);
   const { setImmersive } = useImmersive();
   const { formFraction, setFormFraction, phoneSplit, setPhoneSplit, saveError: layoutSaveError } = useWorkspacePrefs();
@@ -357,7 +363,7 @@ export function ScoutingWorkspace({ video, videoNote, form, actions, notice, com
     // Below 520px (a phone, T-313) the bar is also shorter: less padding and 44px buttons; the screens drop button words there with `@max-[519px]:`.
     <div data-testid="workspace-form-panel" className="@container flex h-full min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <div data-testid="workspace-form-scroll" className="h-full overflow-y-auto overscroll-contain pb-2 pr-1">
+        <div ref={formScrollRef} data-testid="workspace-form-scroll" className="h-full overflow-y-auto overscroll-contain pb-2 pr-1">
           {form}
         </div>
         {overlay}
