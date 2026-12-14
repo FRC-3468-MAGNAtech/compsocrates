@@ -70,8 +70,8 @@ describe("Team Mentor role", () => {
 
 describe("firestore.rules", () => {
   const rules = readFileSync(path.resolve(__dirname, "../firestore.rules"), "utf8").split("\n");
-  // The legacy-spelling expansion (`team-coach` -> the stored value `coach`) is the one line that names the coach alone.
-  const coachLines = rules.filter((line) => line.includes("'team-coach'") && !line.includes("? ['coach']"));
+  // The legacy-spelling expansion (`team-coach` -> the stored value `coach`) and the Test Account line (T-288: it is given Team Coach powers) name the coach alone.
+  const coachLines = rules.filter((line) => line.includes("'team-coach'") && !line.includes("? ['coach']") && !line.includes("hasAny(['test-account'])"));
 
   it("names the Team Mentor on every line that names the Team Coach", () => {
     expect(coachLines.length).toBeGreaterThanOrEqual(9);
