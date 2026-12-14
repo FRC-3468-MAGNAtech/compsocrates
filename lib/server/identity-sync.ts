@@ -101,7 +101,7 @@ export async function syncIdentity(db: Firestore, input: IdentitySyncInput): Pro
       for (const m of mems.docs) {
         const stored = text(m.data().preferredName).trim();
         if (stored === wanted && (wanted !== "" || m.data().preferredName === undefined)) continue;
-        batch.update(m.ref, { preferredName: wanted === "" ? FieldValue.delete() : wanted });
+        batch.update(m.ref, { preferredName: wanted === "" ? FieldValue.delete() : wanted, ...rosterStamp() });
         fields.push(`${program}.memberships.preferredName`);
       }
     }

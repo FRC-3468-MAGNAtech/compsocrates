@@ -288,9 +288,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setDemoUntil(null);
       return;
     }
-    void user
-      .getIdTokenResult()
+    // A test double without the method has no claims, so no demo limit.
+    void Promise.resolve(typeof user.getIdTokenResult === "function" ? user.getIdTokenResult() : null)
       .then((result) => {
+        if (!result) return;
         if (cancelled) return;
         const until = demoUntilOf(result.claims);
         setDemoUntil(until);

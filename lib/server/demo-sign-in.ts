@@ -1,4 +1,5 @@
 import "server-only";
+import { rosterStamp } from "@/lib/roster-stamp";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Auth } from "firebase-admin/auth";
 import type { Firestore } from "firebase-admin/firestore";
@@ -77,6 +78,7 @@ export async function startDemoRequest(db: Firestore, ip: string, nowMs: number 
     const code = demoCodeFromBytes(randomBytes(8));
     const secret = randomBytes(24).toString("hex");
     const ref = db.collection(REQUESTS).doc();
+    // stamps rosterChangedAt: not a user or membership doc (the demo request)
     await ref.set({ code, status: "pending", secretHash: sha(secret), createdAt: nowMs, expiresAt: nowMs + DEMO_REQUEST_MS });
     return ok({ requestId: ref.id, code, secret, expiresAt: nowMs + DEMO_REQUEST_MS });
   });
@@ -96,6 +98,7 @@ export async function pollDemoRequest(db: Firestore, adminAuth: Auth, input: { r
       if (state !== "ready") return ok({ state });
       if (!doc.demoUid || typeof doc.demoUntil !== "number") return ok({ state: "expired" });
       const token = await adminAuth.createCustomToken(doc.demoUid, { [DEMO_CLAIM]: doc.demoUntil });
+      // stamps rosterChangedAt: not a user or membership doc (the demo request)
       txn.update(ref, { status: "claimed", claimedAt: nowMs });
       return ok({ state, token, demoUntil: doc.demoUntil });
     });
@@ -136,7 +139,7 @@ async function endSession(db: Firestore, adminAuth: Auth, actor: Actor, session:
   await adminAuth.updateUser(session.demoUid, { disabled: true }).catch(() => undefined);
   const batch = db.batch();
   for (const { program, teamId } of session.teams) {
-    batch.set(db.doc(`${programPath(program, "users")}/${session.demoUid}`), { teamId: "" }, { merge: true });
+    batch.set(db.doc(`${programPath(program, "users")}/${session.demoUid}`), { teamId: "", ...rosterStamp() }, { merge: true });
     batch.set(db.collection(programPath(program, "auditLog")).doc(), teamAuditDoc(teamId, actor.uid, actor.name, "end-demo", { reason, demoUntil: session.demoUntil }, null, null));
   }
   batch.set(db.collection(SESSIONS).doc(actor.uid), { endedAt: nowMs }, { merge: true });
@@ -195,10 +198,11 @@ export async function demoAdminFlow(db: Firestore, adminAuth: Auth, actor: Actor
     const demoUntil = nowMs + DEMO_SESSION_MS;
     const batch = db.batch();
     for (const t of teams) {
-      batch.set(db.doc(`${programPath(t.program, "users")}/${demoUid}`), demoUserDoc(t.program, t.teamId), { merge: true });
+      batch.set(db.doc(`${programPath(t.program, "users")}/${demoUid}`), { ...demoUserDoc(t.program, t.teamId), ...rosterStamp() }, { merge: true });
       batch.set(db.collection(programPath(t.program, "auditLog")).doc(), teamAuditDoc(t.teamId, actor.uid, actor.name, "start-demo", { demoUntil }, null, null));
     }
     batch.set(sessionRef, { demoUid, demoUntil, teams: teams.map(({ program, teamId }) => ({ program, teamId })), startedAt: nowMs, requestId: target.id, endedAt: null });
+    // stamps rosterChangedAt: not a user or membership doc (the demo request)
     batch.update(target.ref, { status: "approved", approverUid: actor.uid, demoUid, demoUntil, approvedAt: nowMs });
     await batch.commit();
     return ok({ active: true, demoUntil });
