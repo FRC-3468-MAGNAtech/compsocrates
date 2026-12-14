@@ -1,6 +1,6 @@
 "use client";
 
-import { addDoc, deleteDoc, onSnapshot, query, runTransaction, where, writeBatch } from "@/lib/firebase/metered";
+import { addDoc, deleteDoc, getDocs, onSnapshot, query, runTransaction, where, writeBatch } from "@/lib/firebase/metered";
 import { useEffect, useMemo, useState } from "react";
 import { db, isFirebaseConfigured } from "@/lib/firebase/client";
 import { programCollection, programDoc, programPath } from "@/lib/firebase/paths";
@@ -45,6 +45,35 @@ export function useSubInRequests(teamId: string | null): { requests: SubInReques
     if (!connected || !teamId || !isFirebaseConfigured()) return { requests: [], loaded: true };
     return held?.teamId === teamId ? { requests: held.requests, loaded: true } : { requests: [], loaded: false };
   }, [connected, teamId, held]);
+}
+
+/**
+ * T-370 / T-372: the team's sub-in requests read ONCE (no listener: Scout Status is an analytics view and must not add a realtime listener; it
+ * reads again when the page is opened again). `failed` is set when the read failed (already reported); the page then shows no sub-ins.
+ */
+export function useSubInRequestsOnce(teamId: string | null): { requests: SubInRequest[]; loaded: boolean; failed: boolean } {
+  const program = useProgram();
+  const { subIns: connected } = useProgramConfig().connection.features;
+  const [held, setHeld] = useState<{ key: string; requests: SubInRequest[]; failed: boolean } | null>(null);
+  const key = `${program}:${teamId ?? ""}`;
+  useEffect(() => {
+    if (!connected || !teamId || !isFirebaseConfigured()) return;
+    let cancelled = false;
+    getDocs(query(programCollection(db, program, SUB_IN_COLLECTION), where("teamId", "==", teamId))).then(
+      (snap) => {
+        if (!cancelled) setHeld({ key, requests: snap.docs.map((d) => parseSubInRequest(d.id, d.data())), failed: false });
+      },
+      (err) => {
+        reportFirestoreError("sub-in requests read failed", err, `${programPath(program, SUB_IN_COLLECTION)} where teamId == ${teamId}`);
+        if (!cancelled) setHeld({ key, requests: [], failed: true });
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [connected, program, teamId, key]);
+  if (!connected || !teamId || !isFirebaseConfigured()) return { requests: [], loaded: true, failed: false };
+  return held?.key === key ? { requests: held.requests, loaded: true, failed: held.failed } : { requests: [], loaded: false, failed: false };
 }
 
 export type SubInResult = { ok: true } | { ok: false; reason: string };

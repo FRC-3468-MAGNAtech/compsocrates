@@ -7,7 +7,7 @@ import { type ScoutEntry } from "@/lib/scout-entries";
 import type { ScheduleSlot } from "@/lib/scheduler/types";
 import { canEditScoutTargets } from "./permissions";
 import { classifyMatch, finalsMatchNumbers, statusMatchLabel } from "./categories";
-import { EMPTY_SETUP, buildCoverage, buildEventContext, buildScoutRows, individualTargets, matchKeyOf, maxTargets, playedFractionOf, scoutStatusPill, sumTargets, summarizeAssignments, targetScouts, totalsRow, type EventSetup } from "./compute";
+import { EMPTY_SETUP, assignedEntriesOnly, assigneesBySlot, withClaimedSubIns, type StatusSubIn, buildCoverage, buildEventContext, buildScoutRows, individualTargets, matchKeyOf, maxTargets, playedFractionOf, scoutStatusPill, sumTargets, summarizeAssignments, targetScouts, totalsRow, type EventSetup } from "./compute";
 import { countInRanges, formatRanges, inRanges, parseRangeText, rangeNumbers } from "./ranges";
 
 // ---------------------------------------------------------------------------------------------
@@ -479,5 +479,42 @@ describe("who can edit targets", () => {
     expect(canEditScoutTargets({ isAdmin: false, primaryRole: "match-scout", secondaryRoles: [] })).toBe(false);
     expect(canEditScoutTargets({ isAdmin: false, primaryRole: "lead-strategist", secondaryRoles: [] })).toBe(false);
     expect(canEditScoutTargets(null)).toBe(false);
+  });
+});
+
+describe("assignments, sub-ins and the only-assigned view (T-370 / T-372)", () => {
+  const ctx = buildEventContext({ eventCode: "EV1", matches: [official("Qualification", 1), official("Qualification", 2)], setup: EMPTY_SETUP, enabled: ALL });
+  const slot = (matchNumber: number, scoutUid: string, teamNumber: number): ScheduleSlot => ({ matchType: "Qualification", matchNumber, slot: "red1", teamNumber, scoutUid });
+  const assigned = summarizeAssignments(ctx, [slot(1, "ann", 101), slot(2, "ann", 102)]);
+  const subIn = (over: Partial<StatusSubIn> = {}): StatusSubIn => ({ matchType: "Qualification", matchNumber: 2, teamNumber: 102, requestedById: "ann", requestedByName: "Ann", claimedById: "bo", claimedByName: "Bo", status: "claimed", ...over });
+
+  it("a claimed sub-in moves the robot to the scout who took it; an open one changes nothing", () => {
+    const moved = withClaimedSubIns(ctx, assigned, [subIn()]);
+    expect([...moved.slots.get("ann")!]).toEqual(["EV1|Qualification|1|101"]);
+    expect([...moved.slots.get("bo")!]).toEqual(["EV1|Qualification|2|102"]);
+    expect(moved.counts).toBe(assigned.counts);
+    expect(withClaimedSubIns(ctx, assigned, [subIn({ status: "open", claimedById: null, claimedByName: null })])).toBe(assigned);
+  });
+
+  it("only-assigned keeps a scout's entries for matches they were assigned (any robot of the match)", () => {
+    const slots = withClaimedSubIns(ctx, assigned, [subIn()]).slots;
+    const kept = assignedEntriesOnly([entry("ann", "Qualification", 1, 201), entry("ann", "Qualification", 2, 102), entry("bo", "Qualification", 2, 102), entry("cy", "Qualification", 1, 101)], slots);
+    expect(kept.map((e) => e.id)).toEqual(["ann-Qualification-1-201", "bo-Qualification-2-102"]);
+  });
+
+  it("coverage names the assigned scout and the sub-in of each robot", () => {
+    const slots = withClaimedSubIns(ctx, assigned, [subIn()]).slots;
+    const coverage = buildCoverage({
+      events: [ctx],
+      entries: [],
+      practiceDataset: false,
+      assignees: assigneesBySlot(slots),
+      subIns: new Map([["EV1", [subIn(), subIn({ matchNumber: 1, teamNumber: 201, status: "open", claimedById: null, claimedByName: null })]]]),
+      nameFor: (uid) => ({ ann: "Ann", bo: "Bo" })[uid] ?? "?",
+    });
+    const robot = (n: number, team: number) => coverage.find((c) => c.match.matchNumber === n)!.robots.find((r) => r.teamNumber === team)!;
+    expect(robot(1, 101).assignedTo).toEqual([{ uid: "ann", name: "Ann" }]);
+    expect(robot(2, 102)).toMatchObject({ assignedTo: [{ uid: "bo", name: "Bo" }], subIn: { status: "claimed", requestedByName: "Ann", claimedByName: "Bo" } });
+    expect(robot(1, 201)).toMatchObject({ assignedTo: [], subIn: { status: "open" } });
   });
 });

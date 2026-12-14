@@ -8,6 +8,7 @@ import { FormStatusPanel } from "@/components/scout-status/form-status-panel";
 import { IndividualTargets, MaxTargets, RangeEntry, type SetupChange } from "@/components/scout-status/setup-panels";
 import { StatusTable } from "@/components/scout-status/status-table";
 import { LoadError } from "@/components/practice/load-error";
+import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Shimmer } from "@/components/ui/shimmer";
 import { useAuth } from "@/lib/auth";
@@ -51,7 +52,9 @@ export default function ScoutStatusPage() {
 
   const [enabledList, setEnabledList] = useState<StatusCategory[]>(CATEGORY_IDS);
   const enabled = useMemo(() => new Set(enabledList), [enabledList]);
-  const status = useScoutStatus(enabled);
+  // T-372: count only the matches each scout was assigned (or took as a sub-in).
+  const [onlyAssigned, setOnlyAssigned] = useState(false);
+  const status = useScoutStatus(enabled, { onlyAssigned });
   // P31: what Assignments gave each scout prefills the teams-per-scout targets of Pit Scout and Team Strategy ("from assignments"); a manual number overrides it
   const teamAssignments = useTeamAssignmentDocs(profile?.teamId ?? null);
   const assignKind = formType.id === "pit-scout" ? "pit" : formType.id === "team-strategy" ? "teamStrategy" : null;
@@ -181,9 +184,16 @@ export default function ScoutStatusPage() {
           <>
           {/* 6. Scout status table */}
           <GlassPanel className="flex flex-col gap-3">
-            <h3 className="text-sm font-semibold">Scout status table</h3>
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="text-sm font-semibold">Scout status table</h3>
+              {status.hasAssignments && (
+                <Button size="sm" variant={onlyAssigned ? "primary" : "glass"} aria-pressed={onlyAssigned} onClick={() => setOnlyAssigned((v) => !v)} data-testid="only-assigned-toggle">
+                  Only assigned matches
+                </Button>
+              )}
+            </div>
             <p className="text-xs text-[var(--muted-foreground)]">
-              {status.entriesUsed} of {status.entriesInScope} entries count under the current filters. Entries are forms (a scout can scout more than one robot in a match); matches scouted counts each match once.
+              {status.entriesUsed} of {status.entriesInScope} entries count under the current filters{onlyAssigned && status.hasAssignments ? " and only for matches each scout was assigned (or took as a sub-in)" : ""}. Entries are forms (a scout can scout more than one robot in a match); matches scouted counts each match once.
             </p>
             <StatusTable rows={status.rows} totals={status.totals} entries={status.entriesFiltered} events={status.views.map((v) => v.ctx)} enabled={enabled} hasAssignments={status.hasAssignments} now={now} />
           </GlassPanel>

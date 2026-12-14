@@ -9,7 +9,7 @@ const text = (html: string) => html.replace(/<!-- -->/g, "");
 
 const ALL = new Set(["practice", "qualification", "semi", "final"] as const);
 
-const robot = (teamNumber: number, alliance: "red" | "blue", names: string[] = []) => ({ teamNumber, alliance, scouts: names.map((name, i) => ({ uid: `${name}${i}`, name })) });
+const robot = (teamNumber: number, alliance: "red" | "blue", names: string[] = []) => ({ teamNumber, alliance, scouts: names.map((name, i) => ({ uid: `${name}${i}`, name })), assignedTo: [] as { uid: string; name: string }[], subIn: null });
 const match = (n: number, state: "played" | "upcoming", robots: ReturnType<typeof robot>[]): MatchCoverage => ({
   match: { key: `EV|Qualification|${n}`, eventCode: "EV", matchType: "Qualification", matchNumber: n, category: "qualification", label: `Q${n}`, played: state === "played", red: [], blue: [] },
   robots,
