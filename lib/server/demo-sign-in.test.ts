@@ -9,7 +9,7 @@ describe("the Demo account's user document (T-393)", () => {
   for (const program of PROGRAM_IDS) {
     it(`${program}: on the team, Test Account, never an admin or owner`, () => {
       const m = PROGRAMS[program].membership;
-      const doc = demoUserDoc(program, "TEAM1", { [m.userFields.isAdmin]: true });
+      const doc = demoUserDoc(program, "TEAM1");
       expect(doc.teamId).toBe("TEAM1");
       expect(doc[m.userFields.secondaryRoles]).toEqual([TEST_ACCOUNT_ROLE]);
       expect(doc[m.userFields.isAdmin]).toBe(false);

@@ -112,8 +112,8 @@ function readSession(data: Record<string, unknown> | undefined): SessionDoc | nu
   return { demoUid: data.demoUid, demoUntil: data.demoUntil, teams, endedAt: typeof data.endedAt === "number" ? data.endedAt : undefined };
 }
 
-/** The Demo account's user document fields in one program: on the approver's team, a match scout with the Test Account role, never an admin. */
-export function demoUserDoc(program: ProgramId, teamId: string, approverDoc: Record<string, unknown> | undefined): Record<string, unknown> {
+/** The Demo account's user document fields in one program: on the approver's team, a match scout with the Test Account role, never an admin. No unit list: it sees all of the team's. */
+export function demoUserDoc(program: ProgramId, teamId: string): Record<string, unknown> {
   const m = PROGRAMS[program].membership;
   const doc: Record<string, unknown> = {
     teamId,
@@ -127,8 +127,6 @@ export function demoUserDoc(program: ProgramId, teamId: string, approverDoc: Rec
   };
   if (m.userFields.roles) doc[m.userFields.roles] = [DEFAULT_ROLE_ID, TEST_ACCOUNT_ROLE];
   for (const field of m.nameFields) doc[field] = DEMO_NAME;
-  const fieldTeams = m.userFields.fieldTeamIds;
-  if (fieldTeams && Array.isArray(approverDoc?.[fieldTeams])) doc[fieldTeams] = approverDoc[fieldTeams];
   return doc;
 }
 
@@ -179,11 +177,11 @@ export async function demoAdminFlow(db: Firestore, adminAuth: Auth, actor: Actor
     if (!target) return flowFail(404, "code_not_found", "No demo computer is waiting with that code. Codes last 10 minutes: reload the demo page for a new one.");
 
     // The teams the Demo account joins: the approver's team in every program where they have one.
-    const teams: { program: ProgramId; teamId: string; approverDoc: Record<string, unknown> | undefined }[] = [];
+    const teams: { program: ProgramId; teamId: string }[] = [];
     for (const program of PROGRAM_IDS) {
       const doc = program === parsed.program ? myDoc : (await db.doc(`${programPath(program, "users")}/${actor.uid}`).get()).data();
       const teamId = pointerOf(doc);
-      if (teamId) teams.push({ program, teamId, approverDoc: doc });
+      if (teamId) teams.push({ program, teamId });
     }
 
     if (active) await endSession(db, adminAuth, actor, active, "ended", nowMs);
@@ -197,7 +195,7 @@ export async function demoAdminFlow(db: Firestore, adminAuth: Auth, actor: Actor
     const demoUntil = nowMs + DEMO_SESSION_MS;
     const batch = db.batch();
     for (const t of teams) {
-      batch.set(db.doc(`${programPath(t.program, "users")}/${demoUid}`), demoUserDoc(t.program, t.teamId, t.approverDoc), { merge: true });
+      batch.set(db.doc(`${programPath(t.program, "users")}/${demoUid}`), demoUserDoc(t.program, t.teamId), { merge: true });
       batch.set(db.collection(programPath(t.program, "auditLog")).doc(), teamAuditDoc(t.teamId, actor.uid, actor.name, "start-demo", { demoUntil }, null, null));
     }
     batch.set(sessionRef, { demoUid, demoUntil, teams: teams.map(({ program, teamId }) => ({ program, teamId })), startedAt: nowMs, requestId: target.id, endedAt: null });
