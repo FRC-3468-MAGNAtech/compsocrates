@@ -102,7 +102,7 @@ describe("the other program goes through its own session store, and never touche
     h.port.getSession.mockResolvedValue(null);
     h.port.hasCompletedAttempt.mockResolvedValue(true);
     expect(await claimSessionId("T1", "u1", "solo", 5, "ftc")).toBe("PS-NEW");
-    expect(h.port.claimSession).toHaveBeenCalledWith("T1", "u1", "solo");
+    expect(h.port.claimSession).toHaveBeenCalledWith("T1", "u1", "solo", {});
     await updatePracticeSession("PS-A", { status: "completed", accuracy: null }, undefined, "ftc");
     expect(h.port.updateSession).toHaveBeenCalledWith("PS-A", { status: "completed", accuracy: null });
     await getPracticeSession("PS-A", "ftc");

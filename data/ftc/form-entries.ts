@@ -49,6 +49,7 @@ export function ftcDocToFormEntry(id: string, doc: FtcFormEntryDoc): FormEntry {
     ...(planDifferences !== null ? { planDifferences } : {}),
     flags: readFlags(doc.flags),
     excluded: doc.excluded === true,
+    ...(doc.isTest === true ? { isTest: true } : {}),
     createdAtMs: toEpochMs(doc.createdAt),
     updatedAtMs: toEpochMs(doc.updatedAt),
   };

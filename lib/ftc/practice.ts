@@ -82,6 +82,7 @@ export function ftcDocToPracticeSession(id: string, data: Record<string, unknown
     streamUrl: nonEmptyString(data.streamUrl),
     streamStartSec: finiteNumber(data.streamStartSec),
     streamEndSec: finiteNumber(data.streamEndSec),
+    ...(data.isTest === true ? { isTest: true } : {}),
     ...(problems.length > 0 ? { malformed: problems.join(", ") } : {}),
   };
 }

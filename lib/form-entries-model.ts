@@ -66,6 +66,8 @@ export type FormEntry = {
   planDifferences?: number;
   flags: FormEntryFlag[];
   excluded: boolean;
+  /** T-288: saved by a Test Account: left out of every real analytics view, stat, leaderboard and achievement. Absent on real data. */
+  isTest?: boolean;
   createdAtMs: number;
   updatedAtMs: number;
   /** Set on entries read from CS's collections (see `FormEntryLegacy`). */
@@ -83,6 +85,8 @@ export function parseFormMatchKey(key: string | null | undefined): { matchType: 
 }
 
 export type NewFormEntry = {
+  /** T-288: set by `saveFormEntry` for a Test Account; callers leave it out. */
+  isTest?: boolean;
   scoutName: string;
   formId: string;
   formVersion: number;
@@ -124,6 +128,7 @@ export function formEntryDoc(teamId: string, uid: string, input: NewFormEntry, n
     ...(input.planDifferences !== undefined ? { planDifferences: input.planDifferences } : {}),
     flags: [],
     excluded: false,
+    ...(input.isTest ? { isTest: true } : {}),
     createdAt: now(),
     updatedAt: now(),
   };
@@ -157,6 +162,7 @@ export function toFormEntry(id: string, data: Record<string, unknown>): FormEntr
     planDifferences: typeof data.planDifferences === "number" ? data.planDifferences : undefined,
     flags: Array.isArray(data.flags) ? (data.flags as FormEntryFlag[]) : [],
     excluded: data.excluded === true,
+    ...(data.isTest === true ? { isTest: true } : {}),
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
   };

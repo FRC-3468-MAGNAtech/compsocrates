@@ -20,6 +20,7 @@ import { computeScoutStats } from "./engine";
 import { splitGuests } from "./guests";
 import { isLeftOutEntry } from "./grade-left-out";
 import type { RankingBasisId, RealEventCalculationScope, ScoutCategory, ScoutStatsResult } from "./types";
+import { withoutTestRecords } from "@/lib/test-account";
 
 /** Every realtime source Scout Accuracy / My Scouting need, wired together — kept separate from the pure `computeScoutStats` so that function stays unit-testable with plain fixtures. */
 /** One data source that failed: `title` names it in the user's words ("Could not load practice sessions"), `failure` carries the code and path. */
@@ -53,8 +54,11 @@ export function useScoutStatsSources(teamId: string | null, guests: GuestScope =
   // Practice sessions and the match library are the default program's collections: a program without them connected asks for neither (a null team reads nothing).
   const { practice, library } = useProgramConfig().connection.features;
   const { members: allMembers, loaded: membersLoaded, error: membersError } = useTeamMembers(teamId);
-  const { sessions: allSessions, loaded: sessionsLoaded, error: sessionsError } = useTeamPracticeSessions(practice ? teamId : null);
-  const { entries: allEntries, loaded: entriesLoaded, error: entriesError } = useTeamScoutEntries(teamId);
+  const { sessions: readSessions, loaded: sessionsLoaded, error: sessionsError } = useTeamPracticeSessions(practice ? teamId : null);
+  const { entries: readEntries, loaded: entriesLoaded, error: entriesError } = useTeamScoutEntries(teamId);
+  // T-288: what a Test Account saved is test data: left out of every stat, leaderboard, achievement and recap built from these sources (the same arrays when there is none).
+  const allSessions = useMemo(() => withoutTestRecords(readSessions), [readSessions]);
+  const allEntries = useMemo(() => withoutTestRecords(readEntries), [readEntries]);
   // `include` hands the very same arrays through (nothing is copied), so a reader that does not care about guests sees no change.
   const split = useMemo(() => (guests === "include" ? null : splitGuests(allMembers, allSessions, allEntries)), [guests, allMembers, allSessions, allEntries]);
   const picked = split ? (guests === "only" ? split.guests : split.team) : { members: allMembers, sessions: allSessions, entries: allEntries };

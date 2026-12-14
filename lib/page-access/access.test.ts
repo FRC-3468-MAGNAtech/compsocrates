@@ -87,7 +87,7 @@ describe("canAccessPage", () => {
 
   it("restricted pages follow the default roles, by primary role", () => {
     for (const [pageId, roles] of Object.entries(DEFAULTS)) {
-      for (const role of ROLES) expect(canAccessPage(user({ primaryRole: role.id }), pageId, cfg), `${role.id} -> ${pageId}`).toBe(roles.includes(role.id));
+      for (const role of ROLES) expect(canAccessPage(user({ primaryRole: role.id }), pageId, cfg), `${role.id} -> ${pageId}`).toBe(role.id === "test-account" || roles.includes(role.id)); // T-288: a Test Account opens every restricted page
     }
   });
 

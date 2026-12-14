@@ -121,6 +121,7 @@ export function ftcDocToScoutEntry(id: string, doc: FtcScoutEntryDoc): ScoutEntr
     ...(finiteNumber(doc.planDifferences) !== null ? { planDifferences: doc.planDifferences as number } : {}),
     submittedAt,
     excluded: doc.excluded === true,
+    ...(doc.isTest === true ? { isTest: true } : {}),
     autoFlags: readAutoFlags(doc.autoFlags),
     manualFlags: readManualFlags(doc.manualFlags),
     accuracy: readAccuracy(doc.accuracy),

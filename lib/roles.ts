@@ -66,12 +66,27 @@ export const COACH_LEVEL_ROLE_IDS: readonly RoleId[] = ["team-coach", "team-ment
  * Match Scout, the other roles stay. `coachPowers` true (the default) returns the person unchanged. firestore.rules' `myRoleList` and
  * `ftc_myRoleList` are the twins of this.
  */
-export function withCoachPowers<T extends { primaryRole?: RoleId; secondaryRoles?: readonly RoleId[] }>(person: T, coachPowers: boolean): T {
+export function withCoachPowers<T extends { primaryRole?: RoleId; secondaryRoles?: readonly RoleId[] }>(input: T, coachPowers: boolean): T {
+  // T-288 (owner decision 2026-12-13): a Test Account has everything a Team Coach has, so its powers read as Team Coach too. firestore.rules' role lists do the same.
+  const person = withTestAccountPowers(input);
   const secondary = person.secondaryRoles ?? [];
   if (coachPowers || (person.primaryRole !== "team-mentor" && !secondary.includes("team-mentor"))) return person;
   const swap = (r: RoleId): RoleId => (r === "team-mentor" ? "match-scout" : r);
   const primaryRole = person.primaryRole === undefined ? undefined : swap(person.primaryRole);
   return { ...person, primaryRole, secondaryRoles: [...new Set(secondary.map(swap))].filter((r) => r !== primaryRole) };
+}
+
+/** T-288: the role that tries the app: every page but the Admin Panel, a Team Coach's powers, and everything it saves marked as test data. */
+export const TEST_ACCOUNT_ROLE: RoleId = "test-account";
+
+/** True when the person holds the Test Account role (primary or secondary). */
+export const isTestAccount = (person: { primaryRole?: RoleId | null; secondaryRoles?: readonly RoleId[] | null } | null | undefined): boolean =>
+  !!person && (person.primaryRole === TEST_ACCOUNT_ROLE || (person.secondaryRoles ?? []).includes(TEST_ACCOUNT_ROLE));
+
+/** T-288: a Test Account also holds Team Coach (as a secondary role, for powers only: never written back). */
+function withTestAccountPowers<T extends { primaryRole?: RoleId; secondaryRoles?: readonly RoleId[] }>(person: T): T {
+  if (!isTestAccount(person) || person.primaryRole === "team-coach" || (person.secondaryRoles ?? []).includes("team-coach")) return person;
+  return { ...person, secondaryRoles: [...(person.secondaryRoles ?? []), "team-coach"] };
 }
 
 /** True for one of the eleven canonical role ids. */

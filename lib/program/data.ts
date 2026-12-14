@@ -227,7 +227,8 @@ export type ProgramData = {
     subscribeSession(sessionId: string, onData: (session: PracticeSession | null) => void, onError: DataError): Unsubscribe;
     getSession(sessionId: string): Promise<PracticeSession | null>;
     /** Reserves a unique session id (a stub doc) and returns it. */
-    claimSession(teamId: string, uid: string, kind: SessionKind): Promise<string>;
+    /** `extra` (T-288): `{ isTest: true }` for a Test Account's session. */
+    claimSession(teamId: string, uid: string, kind: SessionKind, extra?: { isTest?: true }): Promise<string>;
     updateSession(sessionId: string, patch: Partial<PracticeSession>): Promise<void>;
     deleteSession(sessionId: string): Promise<void>;
     hasCompletedAttempt(teamId: string, uid: string, libraryMatchId: string, alliance: AllianceColor): Promise<boolean>;

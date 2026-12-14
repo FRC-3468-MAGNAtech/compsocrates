@@ -37,6 +37,7 @@ import {
   type CsFormType,
 } from "@/data/cs/forms";
 import type { CsFlagState, CsRecord } from "@/data/cs/types";
+import { testStamp } from "@/lib/test-account";
 
 // Form entries (vault/ROUTES D1). Lead Scout, Pit Scout, Team Strategy, Match Strategy, Drive Reflection and Helper entries live in CS's six collections
 // (`pitScouting`, `leadScouting`, `strategyScouting`, `matchStrategyPlans`, `driveScouting`, `helperReports`) in CS's shapes; `data/cs/forms.ts` converts both
@@ -118,6 +119,8 @@ export function csGameOfSeason(seasonId: string | null | undefined): string | un
 export async function saveFormEntry(teamId: string, uid: string, input: NewFormEntry, program: ProgramId = DEFAULT_PROGRAM): Promise<string> {
   // Session E: the team's submission switches, enforced here for every new entry (the one place; edits are never gated).
   assertSubmissionOpen(program, teamId, input.gate);
+  // T-288: a Test Account's entry is test data.
+  input = { ...input, ...testStamp(program) };
   // A namespaced program stores every form's entries in its own `formEntries` collection, written through its data port.
   const data = programData(program);
   if (data) return data.formEntries.save(teamId, uid, input);
@@ -150,6 +153,7 @@ export async function saveFormEntry(teamId: string, uid: string, input: NewFormE
     updatedAtMs: now,
   };
   const csDoc = withoutUndefined(formEntryToCsPatch(entry));
+  if (input.isTest) csDoc.isTest = true;
   // Session E: a new entry carries the season it was scouted for (the adapter's own default is the current game).
   const game = csGameOfSeason(input.gate?.seasonId);
   if (game) csDoc.game = game;

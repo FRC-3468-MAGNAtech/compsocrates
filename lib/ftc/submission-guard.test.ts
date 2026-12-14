@@ -24,6 +24,7 @@ vi.mock("@/data/ftc/write", () => ({
   setFormSubmissionSettings: (...args: unknown[]) => h.other(...args),
   setAllowMemberRoleChoice: (...args: unknown[]) => h.other(...args),
   setAccountName: (...args: unknown[]) => h.other(...args),
+  setAdminsSeeAllProfiles: (...args: unknown[]) => h.other(...args),
   saveAccountTeams: (...args: unknown[]) => h.other(...args),
   setActiveForm: (...args: unknown[]) => h.other(...args),
   saveFormEntry: (...args: unknown[]) => h.saveForm(...args),

@@ -30,8 +30,8 @@ const ROLE_PAGES: Record<RoleId, string[]> = {
   "judge-awards": [],
   // T-048: a guest starts with every restrictable open page closed (ROLE_DEFAULT_OPEN_RESTRICTIONS), and opens its own accuracy page.
   guest: ["guest-scout-accuracy"],
-  // T-268: no restricted page by default (its own permissions come later).
-  "test-account": [],
+  // T-288: a Test Account opens every restricted page (never the Admin Panel).
+  "test-account": PAGES.filter((p) => p.access === "restricted").map((p) => p.id),
 };
 
 describe("characterization: effective access per role (no config, empty config, defaults)", () => {
