@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RESCOUT_FLAG_ID, isRescoutExcluded } from "@/lib/analytics/rescout-flag";
-import { flagFailedRescouts, rescoutChecks, scoutRescoutMarks, withRescoutFlags } from "@/lib/analytics/rescout-checks";
+import { flagFailedRescouts, rescoutChecks, scoutRescoutMarks, verifiedEntryIds, withRescoutFlags, type AllianceCheck } from "@/lib/analytics/rescout-checks";
+import { showsVerifiedCheck } from "@/components/analytics/verified-check";
 import { toRescout } from "@/lib/analytics/rescouts";
 import type { ScoutEntry } from "@/lib/scout-entries";
 
@@ -157,5 +158,22 @@ describe("scoutRescoutMarks", () => {
     const shares = ["u1", "u2", "u3"].map((u) => marks.get(u)!.flagged[0].suspicion ?? 0);
     expect(shares.reduce((a, b) => a + b, 0)).toBe(100);
     expect(marks.get("u2")!.flagged[0].suspicion).toBe(0);
+  });
+});
+
+describe("verifiedEntryIds (T-368)", () => {
+  const check = (key: string, status: string, entryIds: string[], sessionId: string | null = null) => [key, { key, verdict: { status }, entryIds, sessionId } as unknown as AllianceCheck] as const;
+
+  it("lists the real-event entries of passed checks only", () => {
+    const checks = new Map([check("a", "passed", ["e1", "e2"]), check("b", "failed", ["e3"]), check("c", "passed", ["p1"], "session-1")]);
+    expect([...verifiedEntryIds(checks)]).toEqual(["e1", "e2"]);
+    expect(verifiedEntryIds(undefined).size).toBe(0);
+  });
+
+  it("the check shows only for a verified accuracy of 75% or more", () => {
+    expect(showsVerifiedCheck(75, true)).toBe(true);
+    expect(showsVerifiedCheck(74.4, true)).toBe(false);
+    expect(showsVerifiedCheck(90, false)).toBe(false);
+    expect(showsVerifiedCheck(null, true)).toBe(false);
   });
 });

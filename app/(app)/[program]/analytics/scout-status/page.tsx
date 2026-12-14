@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { Shimmer } from "@/components/ui/shimmer";
 import { useAuth } from "@/lib/auth";
+import { useAnalyticsData } from "@/lib/analytics/data-context";
 import { useProgram } from "@/lib/program/context";
 import { usePermissions } from "@/lib/permissions";
 import { CATEGORY_IDS, STATUS_CATEGORIES, type StatusCategory } from "@/lib/scout-status/categories";
@@ -55,6 +56,7 @@ export default function ScoutStatusPage() {
   // T-372: count only the matches each scout was assigned (or took as a sub-in).
   const [onlyAssigned, setOnlyAssigned] = useState(false);
   const status = useScoutStatus(enabled, { onlyAssigned });
+  const { verifiedEntryIds } = useAnalyticsData();
   // P31: what Assignments gave each scout prefills the teams-per-scout targets of Pit Scout and Team Strategy ("from assignments"); a manual number overrides it
   const teamAssignments = useTeamAssignmentDocs(profile?.teamId ?? null);
   const assignKind = formType.id === "pit-scout" ? "pit" : formType.id === "team-strategy" ? "teamStrategy" : null;
@@ -195,7 +197,7 @@ export default function ScoutStatusPage() {
             <p className="text-xs text-[var(--muted-foreground)]">
               {status.entriesUsed} of {status.entriesInScope} entries count under the current filters{onlyAssigned && status.hasAssignments ? " and only for matches each scout was assigned (or took as a sub-in)" : ""}. Entries are forms (a scout can scout more than one robot in a match); matches scouted counts each match once.
             </p>
-            <StatusTable rows={status.rows} totals={status.totals} entries={status.entriesFiltered} events={status.views.map((v) => v.ctx)} enabled={enabled} hasAssignments={status.hasAssignments} now={now} />
+            <StatusTable rows={status.rows} totals={status.totals} entries={status.entriesFiltered} events={status.views.map((v) => v.ctx)} enabled={enabled} hasAssignments={status.hasAssignments} now={now} verifiedEntryIds={verifiedEntryIds} />
           </GlassPanel>
 
           {/* 7. Match coverage */}

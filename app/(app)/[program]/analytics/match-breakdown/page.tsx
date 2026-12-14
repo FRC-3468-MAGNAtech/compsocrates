@@ -182,6 +182,7 @@ export default function MatchBreakdownPage() {
               expanded={expandedKey === b.key}
               onToggle={() => setPicked(expandedKey === b.key ? null : b.key)}
               showEvent={showEvent}
+              verifiedEntryIds={data.verifiedEntryIds}
             />
           ))}
         </div>

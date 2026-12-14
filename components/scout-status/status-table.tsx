@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronRight, Search } from "lucide-react";
 import { AnalyticsLink } from "@/components/analytics/analytics-link";
+import { VerifiedCheck } from "@/components/analytics/verified-check";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import type { AnalyticsEntry } from "@/lib/analytics/entries";
@@ -64,6 +65,7 @@ export function StatusTable({
   enabled,
   hasAssignments,
   now,
+  verifiedEntryIds,
 }: {
   rows: ScoutRow[];
   totals: { matchesScouted: number; entries: number; target: number | null; flagged: number; avgAccuracy: number | null };
@@ -73,6 +75,8 @@ export function StatusTable({
   hasAssignments: boolean;
   /** Passed in so rendering stays pure. */
   now: number;
+  /** T-368: entries of alliances a re-scout verified. */
+  verifiedEntryIds?: ReadonlySet<string>;
 }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "status", dir: "asc" });
@@ -191,7 +195,7 @@ export function StatusTable({
                   {expanded && (
                     <tr>
                       <td colSpan={hasAssignments ? 8 : 7} className="bg-white/3 px-4 py-3">
-                        <EntryList entries={entriesOf(r.uid)} scoutName={r.name} events={eventsByCode} now={now} />
+                        <EntryList entries={entriesOf(r.uid)} scoutName={r.name} events={eventsByCode} now={now} verifiedEntryIds={verifiedEntryIds} />
                       </td>
                     </tr>
                   )}
@@ -224,7 +228,7 @@ function RowGroup({ children }: { children: React.ReactNode; expanded: boolean }
   return <>{children}</>;
 }
 
-function EntryList({ entries, scoutName, events, now }: { entries: AnalyticsEntry[]; scoutName: string; events: Map<string, EventContext>; now: number }) {
+function EntryList({ entries, scoutName, events, now, verifiedEntryIds }: { entries: AnalyticsEntry[]; scoutName: string; events: Map<string, EventContext>; now: number; verifiedEntryIds?: ReadonlySet<string> }) {
   if (entries.length === 0) return <p className="text-sm text-[var(--muted-foreground)]">No entries in the current filters.</p>;
   return (
     <div className="flex flex-col gap-2">
@@ -243,7 +247,7 @@ function EntryList({ entries, scoutName, events, now }: { entries: AnalyticsEntr
               <span className="text-[var(--muted-foreground)]" title={new Date(e.submittedAt).toLocaleString()}>
                 {relativeTime(Date.parse(e.submittedAt) || 0, now)}
               </span>
-              <span className={cn("ml-auto tabular-nums", e.allianceAccuracy !== null && getPercentColor(e.allianceAccuracy))}>{e.allianceAccuracy === null ? "—" : `${Math.round(e.allianceAccuracy)}%`}</span>
+              <span className={cn("ml-auto tabular-nums", e.allianceAccuracy !== null && getPercentColor(e.allianceAccuracy))}>{e.allianceAccuracy === null ? "—" : `${Math.round(e.allianceAccuracy)}%`} <VerifiedCheck accuracy={e.allianceAccuracy} verified={verifiedEntryIds?.has(e.id) ?? false} /></span>
               {flagged && <Badge variant="warning" className="text-[10px]">Flag</Badge>}
             </li>
           );

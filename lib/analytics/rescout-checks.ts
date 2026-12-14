@@ -142,6 +142,13 @@ export function flagFailedRescouts(entries: readonly ScoutEntry[], rescouts: rea
   return withRescoutFlags(entries, checks, dismissed);
 }
 
+/** T-368: the real-event entries of every alliance whose re-scout check PASSED (verified): derived, nothing stored. */
+export function verifiedEntryIds(checks: ReadonlyMap<string, AllianceCheck> | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const check of checks?.values() ?? []) if (check.verdict.status === "passed" && check.sessionId === null) for (const id of check.entryIds) out.add(id);
+  return out;
+}
+
 /** What the checks say about one scout. */
 export type ScoutRescoutMarks = {
   /** Alliances whose re-scout passed the check with this scout among its live scouts. */

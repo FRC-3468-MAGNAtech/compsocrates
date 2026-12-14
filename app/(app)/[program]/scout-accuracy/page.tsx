@@ -14,7 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { useEffectiveProfile, usePageAccess } from "@/lib/page-access/store";
 import { ScoutBestScout } from "@/components/achievements/scout-best-scout";
 import { useBestScoutSeason, useRecommendTools, useShowcaseRecords, useShowcaseStandings } from "@/lib/achievements/use-achievements";
-import { rescoutChecks, scoutRescoutMarks } from "@/lib/analytics/rescout-checks";
+import { rescoutChecks, scoutRescoutMarks, verifiedEntryIds } from "@/lib/analytics/rescout-checks";
 import { ACCURACY_VERIFICATION_PATH } from "@/lib/analytics/rescout-flow";
 import { useTeamRescouts } from "@/lib/analytics/team-rescouts";
 import { useProgramConfig } from "@/lib/program/context";
@@ -137,6 +137,8 @@ export default function ScoutAccuracyPage() {
     [teamRescouts, sources.entries, programConfig.event.allianceSize]
   );
   const rescoutMarks = useMemo(() => (checks ? scoutRescoutMarks(checks, category) : undefined), [checks, category]);
+  // T-368: a check beside a 75%+ accuracy of a verified alliance in the scout's details.
+  const verified = useMemo(() => verifiedEntryIds(checks), [checks]);
   const showRescoutFlags = canSeeRescoutFlags(effectiveProfile);
 
   // T-377: the Grade view of Real Event, for admins and Team Coaches; one competition at a time (the Real Event calculation's event).
@@ -333,6 +335,7 @@ export default function ScoutAccuracyPage() {
           actorName={profile?.name ?? ""}
           allSessionsForScout={allSessionsForSelectedScout}
           rescoutLines={showRescoutFlags && selectedUid ? flagSummary(rescoutMarks?.get(selectedUid)).lines : undefined}
+          verifiedEntryIds={verified}
           bestScout={
             selectedDetail ? (
               <ScoutBestScout key={selectedDetail.uid} uid={selectedDetail.uid} name={selectedDetail.name} showStandings={showStandings} rows={standings.rows} failed={standings.failed} recommend={recommend} />
