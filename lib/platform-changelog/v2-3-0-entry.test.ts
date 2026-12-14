@@ -22,7 +22,7 @@ describe("the v2.3.0 entry and its editor template", () => {
     if (parsed.ok) expect(parsed.value.items).toHaveLength(V2_3_0_ITEMS.length);
     for (const i of t.items) {
       expect(Object.keys(i).sort()).toEqual(["category", "programs", "text"]);
-      expect(i.programs.length).toBeGreaterThan(0);
+      expect(i.programs?.length ?? 0).toBeGreaterThan(0);
     }
   });
 
