@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RESCOUT_FLAG_ID, isRescoutExcluded } from "@/lib/analytics/rescout-flag";
-import { flagFailedRescouts, rescoutChecks, scoutRescoutMarks, verifiedEntryIds, withRescoutFlags, type AllianceCheck } from "@/lib/analytics/rescout-checks";
+import { applyRescoutChecks, flagFailedRescouts, liftVerifiedRescouts, rescoutChecks, scoutRescoutMarks, verifiedEntryIds, withRescoutFlags, type AllianceCheck } from "@/lib/analytics/rescout-checks";
 import { showsVerifiedCheck } from "@/components/analytics/verified-check";
 import { toRescout } from "@/lib/analytics/rescouts";
 import type { ScoutEntry } from "@/lib/scout-entries";
@@ -175,5 +175,28 @@ describe("verifiedEntryIds (T-368)", () => {
     expect(showsVerifiedCheck(74.4, true)).toBe(false);
     expect(showsVerifiedCheck(90, false)).toBe(false);
     expect(showsVerifiedCheck(null, true)).toBe(false);
+  });
+});
+
+describe("liftVerifiedRescouts (T-321)", () => {
+  const check = (status: string, entryIds: string[], accuracy: number | null, sessionId: string | null = null) =>
+    ["k", { key: "k", verdict: { status }, entryIds, sessionId, group: { accuracy } } as unknown as AllianceCheck] as const;
+  const low = [live("e1", 1, "u1", 40, {}, 60), live("e2", 2, "u2", 30, {}, 60), live("e3", 3, "u3", 30, {}, 60)];
+
+  it("a passed check lifts its alliance to the re-scout's accuracy, never lowers it", () => {
+    const out = liftVerifiedRescouts(low, new Map([check("passed", ["e1", "e2"], 90)]));
+    expect(out.map((e) => e.accuracy?.value)).toEqual([0.9, 0.9, 0.6]);
+    const high = [live("e1", 1, "u1", 40, {}, 95)];
+    expect(liftVerifiedRescouts(high, new Map([check("passed", ["e1"], 90)]))[0].accuracy?.value).toBe(0.95);
+  });
+
+  it("failed, pending and practice checks change nothing", () => {
+    for (const c of [check("failed", ["e1"], 90), check("pending", ["e1"], 90), check("passed", ["e1"], 90, "session-1"), check("passed", ["e1"], null)]) {
+      expect(liftVerifiedRescouts(low, new Map([c]))[0].accuracy?.value).toBe(0.6);
+    }
+  });
+
+  it("applyRescoutChecks returns the entries unchanged with no re-scouts", () => {
+    expect(applyRescoutChecks(low, [], 3, () => false)).toBe(low);
   });
 });

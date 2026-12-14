@@ -142,6 +142,35 @@ export function flagFailedRescouts(entries: readonly ScoutEntry[], rescouts: rea
   return withRescoutFlags(entries, checks, dismissed);
 }
 
+/**
+ * T-321: a PASSED re-scout check counts as verified: each real-event entry of that alliance takes the higher of its own accuracy and the re-scout's (owner decision
+ * 2026-12-13). Derived on read, nothing stored. Every entry of one alliance carries the same accuracy, so the alliance's partners still match after the lift.
+ */
+export function liftVerifiedRescouts(entries: readonly ScoutEntry[], checks: ReadonlyMap<string, AllianceCheck>): ScoutEntry[] {
+  const lift = new Map<string, number>();
+  for (const check of checks.values()) {
+    const rescout = check.group.accuracy;
+    if (check.verdict.status !== "passed" || check.sessionId !== null || typeof rescout !== "number" || !Number.isFinite(rescout)) continue;
+    // The re-scout accuracy is a whole percent (calculateRescoutAccuracy); an entry stores a fraction (0-1).
+    for (const id of check.entryIds) lift.set(id, Math.max(lift.get(id) ?? -Infinity, rescout / 100));
+  }
+  if (lift.size === 0) return entries as ScoutEntry[];
+  return entries.map((entry) => {
+    const to = lift.get(entry.id);
+    const value = entry.accuracy?.value;
+    if (to === undefined || !entry.accuracy || entry.accuracy.status !== "complete" || typeof value !== "number" || value >= to) return entry;
+    return { ...entry, accuracy: { ...entry.accuracy, value: to } };
+  });
+}
+
+/** T-201 + T-321: the failed checks flag their alliances (which then leave scouts' accuracy) and the passed ones lift theirs; one derivation of the checks. */
+export function applyRescoutChecks(entries: readonly ScoutEntry[], rescouts: readonly Rescout[], allianceSize: number | undefined, isDismissed: (entryId: string) => boolean): ScoutEntry[] {
+  if (rescouts.length === 0) return entries as ScoutEntry[];
+  const checks = rescoutChecks(rescouts, entries, allianceSize);
+  const dismissed = new Set(entries.filter((e) => isDismissed(e.id)).map((e) => e.id));
+  return liftVerifiedRescouts(withRescoutFlags(entries, checks, dismissed), checks);
+}
+
 /** T-368: the real-event entries of every alliance whose re-scout check PASSED (verified): derived, nothing stored. */
 export function verifiedEntryIds(checks: ReadonlyMap<string, AllianceCheck> | undefined): Set<string> {
   const out = new Set<string>();
