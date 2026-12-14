@@ -92,6 +92,11 @@ export type RescoutFieldSpec = {
    * is not a zero the re-scout contradicts.
    */
   skipWhenAbsent?: boolean;
+  /**
+   * T-386: for a `sum` row, the field holding the scout's own count of the same balls (`overrideKey` of the tally list). When it is above 0 it is the row's value,
+   * exactly as the score reads it, so 2 balls counted by hand and one volley of 2 are the same 2.
+   */
+  overrideKey?: string;
 };
 
 /** Weight CS gives each kind unless a field overrides it (rescoutComparison.ts). */

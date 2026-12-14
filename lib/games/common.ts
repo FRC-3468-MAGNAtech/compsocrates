@@ -218,9 +218,14 @@ function compareField(spec: RescoutFieldSpec, original: unknown, exemplar: unkno
 }
 
 export function computeRescoutDiff(original: CsDoc, exemplar: CsDoc, specs: readonly RescoutFieldSpec[]): RescoutDiff {
+  // T-386: a hand count above 0 stands for its tally list, as in the score.
+  const valueOf = (doc: CsDoc, spec: RescoutFieldSpec): unknown => {
+    const override = spec.overrideKey ? toNumber(readPath(doc, spec.overrideKey)) : 0;
+    return override > 0 ? override : readPath(doc, spec.key);
+  };
   const fields = specs
     .filter((spec) => !(spec.skipWhenAbsent === true && isAbsent(readPath(original, spec.key))))
-    .map((spec) => compareField(spec, readPath(original, spec.key), readPath(exemplar, spec.key)));
+    .map((spec) => compareField(spec, valueOf(original, spec), valueOf(exemplar, spec)));
   const totalWeight = fields.reduce((sum, f) => sum + f.weight, 0) || 1;
   const weightedDiff = fields.reduce((sum, f) => sum + f.diff * f.weight, 0);
   const diffPercent = Math.round((weightedDiff / totalWeight) * 1000) / 10;

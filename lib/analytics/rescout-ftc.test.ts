@@ -180,3 +180,15 @@ describe("the pages and the re-scout flow are on for the program", () => {
     expect(PROGRAMS.frc.verification.leadLogs).toBe(true);
   });
 });
+
+describe("T-386: balls counted by hand weigh the same as the same balls in volleys", () => {
+  const specs = FTC_GAME_DEFINITIONS.BIOBUZZ.rescoutFields.filter((f) => f.key === "teleVolleys" || f.key === "gardenPushes");
+  it("2 counted by hand against one volley of 2 is a 0% difference", () => {
+    expect(computeRescoutDiff({ teleVolleys: [], teleHiveBalls: 2 }, { teleVolleys: [2], teleHiveBalls: 0 }, specs).diffPercent).toBe(0);
+    expect(computeRescoutDiff({ teleVolleys: [2] }, { teleVolleys: [], teleHiveBalls: 2 }, specs).diffPercent).toBe(0);
+    expect(computeRescoutDiff({ gardenPushes: [4, 1] }, { gardenPushedBalls: 5 }, specs).diffPercent).toBe(0);
+  });
+  it("a real difference still counts", () => {
+    expect(computeRescoutDiff({ teleVolleys: [4] }, { teleVolleys: [], teleHiveBalls: 2 }, specs).diffPercent).toBeGreaterThan(0);
+  });
+});
