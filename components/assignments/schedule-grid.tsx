@@ -112,7 +112,8 @@ export function ScheduleGrid({
                       type="button"
                       disabled={!onSwap}
                       onClick={() => setEditing({ matchType, matchNumber, slot })}
-                      className={onSwap ? "underline-offset-4 hover:underline" : undefined}
+                      aria-label={onSwap ? `Change who scouts team ${slotData.teamNumber} in ${levelMatchLabel({ matchType: matchType as MatchType, matchNumber }, finals)}` : undefined}
+                      className={onSwap ? "min-h-9 rounded-lg border border-dashed border-[var(--glass-border)] px-2 hover:border-[var(--color-primary)] pointer-coarse:min-h-11" : undefined}
                     >
                       {nameFor(members, slotData.scoutUid)}
                     </button>

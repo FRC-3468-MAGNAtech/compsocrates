@@ -135,6 +135,8 @@ export type ProgramData = {
     getTeam(teamId: string): Promise<AssignmentsDoc[]>;
     publish(teamId: string, eventCode: string, version: AssignmentVersion): Promise<void>;
     undo(teamId: string, eventCode: string): Promise<void>;
+    /** T-285: clears the published version (`current` null); it becomes `previous`, so Undo brings it back, and anything older is gone. */
+    clear(teamId: string, eventCode: string): Promise<void>;
     swapSlot(teamId: string, eventCode: string, matchType: MatchType, matchNumber: number, slot: ScheduleSlot["slot"], newScoutUid: string | null): Promise<void>;
   };
   teamAssignments: {
@@ -142,6 +144,8 @@ export type ProgramData = {
     subscribeTeam(teamId: string, onData: (docs: TeamAssignmentsDoc[]) => void, onError: DataError): Unsubscribe;
     publish(teamId: string, eventCode: string, kind: TeamAssignKind, version: TeamAssignVersion, existing: TeamAssignmentsDoc | null): Promise<void>;
     undo(teamId: string, eventCode: string, kind: TeamAssignKind, existing: TeamAssignmentsDoc): Promise<void>;
+    /** T-285: as `assignments.clear`, for one kind. */
+    clear(teamId: string, eventCode: string, kind: TeamAssignKind, existing: TeamAssignmentsDoc): Promise<void>;
   };
   pickList: {
     /** One event's shared pick list (null while it has never been written). */

@@ -14,7 +14,7 @@ import { eligibleFormScouts } from "@/lib/scout-status/form-status";
 import type { TeamMember } from "@/lib/team-members";
 import { personName } from "@/lib/people/display-name";
 import { TEAM_ASSIGN_KIND_INFO, type TeamAssignKind } from "@/lib/team-assignments/model";
-import { KIND_FORM_TYPE, findTeamAssignments, publishTeamAssignments, undoTeamAssignments, useTeamAssignmentDocs } from "@/lib/team-assignments/store";
+import { KIND_FORM_TYPE, findTeamAssignments, clearTeamAssignments, publishTeamAssignments, undoTeamAssignments, useTeamAssignmentDocs } from "@/lib/team-assignments/store";
 
 /** The Pit Scouting / Team Strategy tab on live data: the event's FIRST teams, who can open the form (P26), the published doc, and the person's own entries. */
 export function TeamAssignmentsPanel({ kind, eventCode, season, members, attendingUids, canEdit }: { kind: TeamAssignKind; eventCode: string; season: number; members: TeamMember[]; attendingUids: string[]; canEdit: boolean }) {
@@ -72,6 +72,7 @@ export function TeamAssignmentsPanel({ kind, eventCode, season, members, attendi
       onUndo={() => {
         if (teamId && published) void undoTeamAssignments(teamId, eventCode, kind, published, program).catch((err) => console.error("couldn't undo:", err));
       }}
+      onClear={teamId && published ? () => clearTeamAssignments(teamId, eventCode, kind, published, program) : undefined}
     />
   );
 }

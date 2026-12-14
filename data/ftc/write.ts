@@ -358,6 +358,16 @@ export async function undoAssignments(teamId: string, eventCode: string): Promis
   await reported("Couldn't undo the assignments", assignmentPath(id), () => updateDoc(programDoc(db, PROGRAM, ASSIGNMENTS, id), { current: existing.previous, previous: null, updatedAt: serverTimestamp() }));
 }
 
+/**
+ * T-285 (owner, 2026-12-11: cleared, not deleted, and only one version back): `current` becomes null and the cleared version becomes `previous` (Undo restores it);
+ * the version before that is dropped. An update of the same team's doc, so the rules need no change. Nothing published does nothing.
+ */
+export async function clearAssignments(teamId: string, eventCode: string): Promise<void> {
+  const existing = await getAssignments(teamId, eventCode);
+  if (!existing?.current) return;
+  await reported("Couldn't clear the assignments", assignmentPath(existing.id), () => updateDoc(programDoc(db, PROGRAM, ASSIGNMENTS, existing.id), { current: null, previous: existing.current, updatedAt: serverTimestamp() }));
+}
+
 /** One manual cell edit of the published version: re-point a slot at another scout, or clear it. Nothing published, or no such slot, does nothing. */
 export async function swapAssignmentSlot(teamId: string, eventCode: string, matchType: MatchType, matchNumber: number, slot: ScheduleSlot["slot"], newScoutUid: string | null): Promise<void> {
   const existing = await getAssignments(teamId, eventCode);
@@ -372,6 +382,13 @@ export async function swapAssignmentSlot(teamId: string, eventCode: string, matc
 export function publishTeamAssignments(teamId: string, eventCode: string, kind: TeamAssignKind, version: TeamAssignVersion, existing: TeamAssignmentsDoc | null): Promise<void> {
   const id = ftcTeamAssignmentDocId(teamId, eventCode, kind);
   return reported("Couldn't publish the assignments", assignmentPath(id), () => setDoc(programDoc(db, PROGRAM, ASSIGNMENTS, id), ftcTeamAssignmentsDoc(teamId, eventCode, kind, version, existing?.current ?? null, serverTimestamp)));
+}
+
+/** T-285: clears a pit scouting or team strategy version, as `clearAssignments`. */
+export function clearTeamAssignments(teamId: string, eventCode: string, kind: TeamAssignKind, existing: TeamAssignmentsDoc): Promise<void> {
+  if (!existing.current) return Promise.resolve();
+  const id = ftcTeamAssignmentDocId(teamId, eventCode, kind);
+  return reported("Couldn't clear the assignments", assignmentPath(id), () => updateDoc(programDoc(db, PROGRAM, ASSIGNMENTS, id), { current: null, previous: existing.current, updatedAt: serverTimestamp() }));
 }
 
 /** Swaps a pit scouting or team strategy `current` back to `previous`. */
