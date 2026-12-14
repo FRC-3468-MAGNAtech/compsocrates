@@ -1,7 +1,7 @@
 import type { BracketMatch, BracketStructure, EventMatch } from "@/lib/events/types";
 
 // T-365: the playoff bracket shapes, by number of alliances. Pure.
-// The 8-alliance shape is the one Match Scout always drew. The 2-, 4- and 6-alliance shapes are copied from the FTC Competition Manual (2026-2027, section 13.7,
+// The 8-alliance shape is the one Match Scout always drew. The 2-, 4- and 6-alliance shapes are copied from the second program's Competition Manual (2026-2027, section 13.7,
 // Tables 13-3 to 13-5): match numbers, which alliances or earlier winners and losers play, and red and blue. A program whose events choose the bracket size from the
 // number of teams (`ProgramEventRules.playoffAlliances`) gets the right one; a program with no rule always gets 8.
 
@@ -11,7 +11,7 @@ export type BracketSide = "upper" | "lower" | "finals";
 export type BracketSlot = {
   /** "M5": the playoff match number. */
   id: string;
-  /** The match number it shows (the API's playoff number, see `lib/ftc/match-numbering.ts`). */
+  /** The match number it shows (the API's playoff match number). */
   number: number;
   col: number;
   row: number;
@@ -119,7 +119,7 @@ const TWO: BracketLayout = {
 
 export const BRACKET_LAYOUTS: Record<BracketSize, BracketLayout> = { 2: TWO, 4: FOUR, 6: SIX, 8: EIGHT };
 
-/** A program's rule for the bracket size: the most teams for each size, smallest first (FTC's Table 13-2). */
+/** A program's rule for the bracket size: the most teams for each size, smallest first (the competition manual's Table 13-2). */
 export type PlayoffAllianceRule = readonly { maxTeams: number; alliances: BracketSize }[];
 
 /**
