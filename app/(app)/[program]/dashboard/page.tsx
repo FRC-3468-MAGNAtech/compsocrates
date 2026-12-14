@@ -22,6 +22,7 @@ import { useSavedDashboardRole } from "@/lib/dashboard/prefs";
 import { resolveViewRole, roleFromLink, userRoles } from "@/lib/dashboard/roles";
 import { getRole, type RoleId } from "@/lib/roles";
 import { cn } from "@/lib/utils";
+import { shownName } from "@/lib/people/display-name";
 
 // useSearchParams needs a Suspense boundary so the page can still be prerendered.
 export default function DashboardPage() {
@@ -61,7 +62,7 @@ function DashboardPageInner() {
         <SharePracticePrompt auto />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Welcome back, {profile.name.split(" ")[0] || "scout"}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Welcome back, {shownName(profile).split(" ")[0] || "scout"}</h1>
             <p className="text-sm text-[var(--muted-foreground)]">
               Your <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", getRole(role).className)}>{getRole(role).label}</span> dashboard — what matters for your job at this event.
             </p>

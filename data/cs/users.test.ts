@@ -177,3 +177,11 @@ describe("parseUidList", () => {
     expect(parseUidList(undefined)).toEqual([]);
   });
 });
+
+describe("T-324 preferred name", () => {
+  it("is read onto the profile and the roster row, never in place of the legal name, and written as is", () => {
+    expect(csUserToMember("u", csUser({ displayName: "Alexandra Kim", preferredName: " Alex " }), { ownerUids: [] })).toMatchObject({ name: "Alexandra Kim", preferredName: "Alex" });
+    expect(csUserToProfile("u", csUser({ displayName: "Alexandra Kim", preferredName: "" }), { ownerUids: [] })).not.toHaveProperty("preferredName");
+    expect(profilePatchToCsUser({ preferredName: "Alex" })).toEqual({ preferredName: "Alex" });
+  });
+});

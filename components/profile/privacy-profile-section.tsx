@@ -280,9 +280,9 @@ export function ProfileEditorForm({
       {/* Text */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <Label htmlFor={`${ids}-name`}>Display name</Label>
+          <Label htmlFor={`${ids}-name`}>Legal name</Label>
           <Input id={`${ids}-name`} value={displayName} maxLength={DISPLAY_NAME_MAX} placeholder={accountName} onChange={(e) => setDisplayName(e.target.value)} />
-          <p className="mt-1 text-xs text-[var(--muted-foreground)]">Once saved, this is your name everywhere, in both programs. Leave it empty to stay &ldquo;{accountName}&rdquo;.</p>
+          <p className="mt-1 text-xs text-[var(--muted-foreground)]">Once saved, this is your legal name in both programs. Leave it empty to stay &ldquo;{accountName}&rdquo;. A preferred name is set under Profile above.</p>
         </div>
         <div>
           <Label htmlFor={`${ids}-pronouns`}>Pronouns (optional)</Label>

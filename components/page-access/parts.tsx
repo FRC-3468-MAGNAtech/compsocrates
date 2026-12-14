@@ -11,6 +11,7 @@ import type { PageAccessRequest } from "@/lib/page-access/store";
 import { NAV_PAGES } from "@/lib/nav";
 import { getRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
+import { shownName } from "@/lib/people/display-name";
 
 // P26: the pieces of the Admin Panel's Page Access screen, as plain props (the connected panel wires them to Firestore; the
 // browser-test fixture to memory). What a person can open is always decided by lib/page-access/access.ts, never here.
@@ -33,7 +34,7 @@ export function MemberAccessEditor({ member, config, onSet, disabled }: { member
   if (member.isAdmin || member.isOwner) {
     return (
       <p data-testid="member-admin-note" className="glass-card flex items-center gap-2 px-4 py-3 text-sm text-[var(--muted-foreground)]">
-        <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden /> {member.name} is {member.isOwner ? "the owner" : "an admin"}, so they can always open every page. Page access only applies to members who aren&apos;t admins.
+        <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden /> {shownName(member)} is {member.isOwner ? "the owner" : "an admin"}, so they can always open every page. Page access only applies to members who aren&apos;t admins.
       </p>
     );
   }
@@ -87,7 +88,7 @@ export function PreviewAsMember({ member, config }: { member: AccessUser & { nam
   return (
     <div className="grid gap-4 md:grid-cols-2" data-testid="preview-as-member">
       <div className="glass-card flex flex-col gap-2 p-4">
-        <h4 className="text-sm font-semibold">Navigation {member.name} sees</h4>
+        <h4 className="text-sm font-semibold">Navigation {shownName(member)} sees</h4>
         <ul className="flex flex-wrap gap-1.5" data-testid="preview-nav">
           {navItems.map((i) => (
             <li key={i.href}>

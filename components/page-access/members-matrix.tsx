@@ -12,6 +12,7 @@ import { filterGroups, type AccessPageGroup, type AccessPageRow } from "@/lib/pa
 import { ROLES, getRole, type RoleId } from "@/lib/roles";
 import type { TeamMember } from "@/lib/team-members";
 import { cn } from "@/lib/utils";
+import { shownName } from "@/lib/people/display-name";
 
 // Session 6: the All Members matrix. Rows are the team's ACTIVE members (the roster read, so a person who left is never listed), columns the pages in sidebar
 // group order. Every cell comes from `cellState` (which asks `explainAccess`): solid check = granted to this member, grey check = through a role (or open to
@@ -80,7 +81,7 @@ const MatrixRow = memo(function MatrixRow({ member, r, cols, states, activeC }: 
   return (
     <tr data-member={member.uid}>
       <th scope="row" className={cn(PINNED, "min-w-[10.5rem] max-w-[14rem] px-3 py-1.5 text-left font-medium")}>
-        <div className="truncate">{member.name}</div>
+        <div className="truncate">{shownName(member)}</div>
         <div className="flex flex-wrap gap-1 pt-0.5">
           {member.isOwner || member.isAdmin ? <span className="rounded-full border border-[var(--glass-border)] px-1.5 text-[10px] text-[var(--muted-foreground)]">{member.isOwner ? "Owner" : "Admin"}</span> : null}
           {roles.map((id) => (
@@ -177,12 +178,12 @@ export function MembersMatrix({ config, members, groups, onSetMemberPage, onOpen
   const explain = useCallback(
     (member: TeamMember, row: AccessPageRow, state: CellState) => {
       const key = `${member.uid}:${row.id}`;
-      if (state.kind === "role" && state.admin) setNote({ key, text: `${member.name} is ${member.isOwner ? "the owner" : "an admin"}, so they can open every page. Admin access comes with the admin setting, not a role.` });
+      if (state.kind === "role" && state.admin) setNote({ key, text: `${shownName(member)} is ${member.isOwner ? "the owner" : "an admin"}, so they can open every page. Admin access comes with the admin setting, not a role.` });
       else if (state.kind === "role") {
         const names = state.roles.map((r) => getRole(r).label).join(", ");
-        setNote({ key, text: `${member.name} opens ${row.title} through the role ${names}. A role's pages are changed in Roles, not here.`, roleLink: state.roles[0] });
+        setNote({ key, text: `${shownName(member)} opens ${row.title} through the role ${names}. A role's pages are changed in Roles, not here.`, roleLink: state.roles[0] });
       } else if (state.kind === "open") setNote({ key, text: `${row.title} is open to everyone by default. To close it for a role, untick that role in Roles.` });
-      else if (state.kind === "blocked") setNote({ key, text: `${row.title} is blocked for ${member.name} on its own, even where a role would open it.`, unblock: { uid: member.uid, pageId: row.id } });
+      else if (state.kind === "blocked") setNote({ key, text: `${row.title} is blocked for ${shownName(member)} on its own, even where a role would open it.`, unblock: { uid: member.uid, pageId: row.id } });
       else if (row.kind === "admin") setNote({ key, text: `${row.title} is for admins only. It can't be given to a member.` });
     },
     []

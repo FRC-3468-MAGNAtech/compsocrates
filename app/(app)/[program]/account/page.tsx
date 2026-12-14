@@ -16,6 +16,7 @@ import { RelinkSection } from "@/components/account/relink-section";
 import { NotificationsSection } from "@/components/account/notifications-section";
 import { useAuth } from "@/lib/auth";
 import { requestIdentitySync } from "@/lib/profile/identity-sync-client";
+import { DISPLAY_NAME_MAX } from "@/lib/profile/config";
 import { usePersonalMode } from "@/lib/personal/context";
 import { PERSONAL_PROFILE_NOTE, PERSONAL_SETTINGS_NOTE } from "@/lib/personal/strings";
 import { getRole } from "@/lib/roles";
@@ -46,6 +47,8 @@ export default function AccountSettingsPage() {
     }
   };
   const [displayName, setDisplayName] = useState(profile?.name ?? "");
+  // T-324: the optional preferred name, shown in place of the legal name everywhere a person is named.
+  const [preferredName, setPreferredName] = useState(profile?.preferredName ?? "");
   const [savingName, setSavingName] = useState(false);
   const [nameSaved, setNameSaved] = useState(false);
 
@@ -65,6 +68,7 @@ export default function AccountSettingsPage() {
     if (profile && !didInitDisplayName.current) {
       didInitDisplayName.current = true;
       setDisplayName(profile.name);
+      setPreferredName(profile.preferredName ?? "");
     }
   }, [profile]);
 
@@ -72,9 +76,10 @@ export default function AccountSettingsPage() {
     setSavingName(true);
     setNameSaved(false);
     try {
-      await updateUserProfile({ name: displayName });
-      // T-236: the same name in both programs (the person's own save above has already succeeded).
-      await requestIdentitySync(displayName);
+      const preferred = preferredName.trim();
+      await updateUserProfile({ name: displayName, preferredName: preferred });
+      // T-236: the same name in both programs (the person's own save above has already succeeded); T-324: the preferred name too.
+      await requestIdentitySync(displayName, preferred);
       setNameSaved(true);
     } finally {
       setSavingName(false);
@@ -114,9 +119,9 @@ export default function AccountSettingsPage() {
       </div>
 
       <GlassPanel className="flex items-center gap-4">
-        <Avatar name={displayName || profile?.name || ""} size="lg" />
+        <Avatar name={preferredName.trim() || displayName || profile?.name || ""} size="lg" />
         <div>
-          <div className="font-semibold">{displayName || profile?.name}</div>
+          <div className="font-semibold">{preferredName.trim() || displayName || profile?.name}</div>
           <div className="mt-1 flex flex-wrap gap-1.5">
             {primaryRole && <Badge className={primaryRole.className}>{primaryRole.label}</Badge>}
             {profile?.isOwner && (
@@ -157,7 +162,7 @@ export default function AccountSettingsPage() {
         <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Profile</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <Label htmlFor="display-name">Display name</Label>
+            <Label htmlFor="display-name">Legal name</Label>
             <Input
               id="display-name"
               value={displayName}
@@ -167,6 +172,21 @@ export default function AccountSettingsPage() {
                 setNameSaved(false);
               }}
             />
+          </div>
+          <div>
+            <Label htmlFor="preferred-name">Preferred name (optional)</Label>
+            <Input
+              id="preferred-name"
+              value={preferredName}
+              readOnly={personal}
+              maxLength={DISPLAY_NAME_MAX}
+              placeholder={displayName || "The name people call you"}
+              onChange={(e) => {
+                setPreferredName(e.target.value);
+                setNameSaved(false);
+              }}
+            />
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">Shown in place of your legal name everywhere, in both programs. Admins still see your legal name in Team Management.</p>
           </div>
           <div>
             <Label htmlFor="account-email">Email</Label>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DELETED_ACCOUNT_NAME, isDeletedAccountId } from "@/lib/deletion/constants";
-import { FORMER_MEMBER_NAME, personName } from "@/lib/people/display-name";
+import { FORMER_MEMBER_NAME, personName, shownName } from "@/lib/people/display-name";
 
 const OPAQUE = "deleted-0123456789abcdef0123456789abcdef";
 const members = [
@@ -30,5 +30,16 @@ describe("isDeletedAccountId", () => {
     expect(isDeletedAccountId("deleted-0123456789ABCDEF0123456789abcdef")).toBe(false);
     expect(isDeletedAccountId("a real firebase uid 28 chars")).toBe(false);
     expect(isDeletedAccountId(undefined)).toBe(false);
+  });
+});
+
+describe("T-324 shownName", () => {
+  it("shows the preferred name when set, else the legal name", () => {
+    expect(shownName({ name: "Alexandra Kim", preferredName: "Alex" })).toBe("Alex");
+    expect(shownName({ name: "Alexandra Kim", preferredName: "  " })).toBe("Alexandra Kim");
+    expect(shownName({ name: "Alexandra Kim" })).toBe("Alexandra Kim");
+  });
+  it("personName uses it", () => {
+    expect(personName("u1", [{ uid: "u1", name: "Alexandra Kim", preferredName: "Alex" }])).toBe("Alex");
   });
 });

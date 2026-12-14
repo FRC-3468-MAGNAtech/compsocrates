@@ -27,6 +27,7 @@ import { BRAND, storageKey } from "@/config/brand";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { ProgramSwitcher } from "@/components/program/program-switcher";
 import { TeamSwitcher } from "@/components/team/team-switcher";
+import { shownName } from "@/lib/people/display-name";
 
 function NavLink({
   item,
@@ -193,7 +194,7 @@ export function Sidebar({ mobileOpen, onClose, connection = null }: { mobileOpen
   const [collapsed, setCollapsed] = useState(false);
   const { profile, logout } = useAuth();
   const router = useRouter();
-  const name = profile?.name ?? "";
+  const name = profile ? shownName(profile) : "";
   const isAdmin = profile?.isAdmin ?? false;
   // The one resolver: the code's pages, arranged by the team's config, then hidden by the same access checks as the route guard (P26) and the admin-only Admin Panel.
   // The layout is the cached or default one until the live config arrives, so nothing flashes.

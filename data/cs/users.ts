@@ -119,6 +119,7 @@ export function csUserToProfile(uid: string, doc: CsUserDoc, options: CsUserRead
     ...(typeof doc.profileComplete === "boolean" ? { profileComplete: doc.profileComplete } : {}),
     ...(typeof doc.experiencedScout === "boolean" ? { experiencedScout: doc.experiencedScout } : {}),
     ...(typeof doc.preferredDashboard === "string" && doc.preferredDashboard ? { preferredDashboard: doc.preferredDashboard } : {}),
+    ...preferredNameField(record),
   };
   return profile;
 }
@@ -153,12 +154,19 @@ export function csUserToMember(uid: string, doc: CsUserDoc, options: CsUserReadO
     legacyRole: typeof doc.role === "string" ? doc.role : undefined,
     avatar: avatarOf(record),
     joinedAtMs: createdMs || undefined,
+    ...preferredNameField(record),
   };
+}
+
+/** T-324: the optional preferred name (an additive field CS ignores); absent when empty. */
+function preferredNameField(record: CsRecord): { preferredName?: string } {
+  const value = typeof record.preferredName === "string" ? record.preferredName.trim() : "";
+  return value ? { preferredName: value } : {};
 }
 
 /** What the app may write to the user doc (`updateUserProfile`, member editing, the app-only preference writers). */
 export type ProfilePatch = Partial<
-  Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "customThemes" | "fontId" | "avatar" | "primaryRole" | "secondaryRoles" | "isAdmin" | "bio" | "photoURL" | "profileVisibility" | "profileComplete" | "experiencedScout">
+  Pick<UserDoc, "name" | "preferredName" | "themeId" | "colorMode" | "gradientIntensity" | "customThemes" | "fontId" | "avatar" | "primaryRole" | "secondaryRoles" | "isAdmin" | "bio" | "photoURL" | "profileVisibility" | "profileComplete" | "experiencedScout">
 >;
 
 /**
@@ -199,7 +207,7 @@ export function profilePatchToCsUser(patch: ProfilePatch, current: CsUserDoc = {
   }
 
   if (patch.avatar !== undefined) out.avatar = plainAvatar(patch.avatar);
-  for (const key of ["gradientIntensity", "customThemes", "fontId", "bio", "photoURL", "profileVisibility", "profileComplete", "experiencedScout"] as const) {
+  for (const key of ["preferredName", "gradientIntensity", "customThemes", "fontId", "bio", "photoURL", "profileVisibility", "profileComplete", "experiencedScout"] as const) {
     if (patch[key] !== undefined) out[key] = patch[key];
   }
   return out;

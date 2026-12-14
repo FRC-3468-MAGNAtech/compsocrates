@@ -66,7 +66,7 @@ export type ProgramData = {
   profile: {
     subscribe(uid: string, onData: (profile: UserDoc | null) => void, onError: DataError): Unsubscribe;
     /** A person changes their own name, theme or avatar. */
-    update(uid: string, patch: Partial<Pick<UserDoc, "name" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>): Promise<void>;
+    update(uid: string, patch: Partial<Pick<UserDoc, "name" | "preferredName" | "themeId" | "colorMode" | "gradientIntensity" | "avatar" | "customThemes" | "fontId">>): Promise<void>;
     /**
      * Preference fields of the person's own user doc that the shared UI saves (glass level, workspace layout, changelog last-seen, push tokens).
      * Values may be Firestore sentinels. Callers go through `saveUserFields` (lib/program/user-fields.ts), which turns a failure into an error to show.

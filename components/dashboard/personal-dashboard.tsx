@@ -6,6 +6,7 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import { useAuth } from "@/lib/auth";
 import { useProgramConfig } from "@/lib/program/context";
 import { PERSONAL_DASHBOARD_TEXT } from "@/lib/personal/strings";
+import { shownName } from "@/lib/people/display-name";
 
 const TILES = [
   { href: "/apply-to-team", icon: Users, title: PERSONAL_DASHBOARD_TEXT.join.title, body: PERSONAL_DASHBOARD_TEXT.join.body },
@@ -22,7 +23,7 @@ const TILES = [
 export function PersonalDashboard() {
   const { user, profile } = useAuth();
   const config = useProgramConfig();
-  const first = (profile?.name ?? user?.displayName ?? "").split(" ")[0] || "scout";
+  const first = ((profile ? shownName(profile) : null) ?? user?.displayName ?? "").split(" ")[0] || "scout";
   return (
     <div className="flex flex-col gap-5" data-testid="personal-dashboard">
       <div>

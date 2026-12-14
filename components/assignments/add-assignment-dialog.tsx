@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { slotAlliance, slotLabel } from "@/config/alliance";
-import { personName } from "@/lib/people/display-name";
+import { personName, shownName } from "@/lib/people/display-name";
 import type { MatchType } from "@/lib/events/types";
 import type { TeamMember } from "@/lib/team-members";
 import { manualMatchProblem, manualRowsFor, withRowEdits, type ManualMatchInput, type ManualRow, type ManualRowEdits } from "@/lib/scheduler/manual";
@@ -187,7 +187,7 @@ export function AddAssignmentDialog({
                       <SelectItem value={NONE}>Nobody</SelectItem>
                       {ordered.map((m) => (
                         <SelectItem key={m.uid} value={m.uid}>
-                          {m.name}
+                          {shownName(m)}
                           {attendingUids.includes(m.uid) ? "" : " (not attending)"}
                         </SelectItem>
                       ))}

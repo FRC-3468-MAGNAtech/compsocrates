@@ -19,6 +19,7 @@ import { decidePageAccessRequest, describeSaveFailure, updatePageAccess, usePage
 import { getRole, type RoleId } from "@/lib/roles";
 import type { TeamMember } from "@/lib/team-members";
 import { useTeamMembers } from "@/lib/team-members";
+import { shownName } from "@/lib/people/display-name";
 
 type Tab = "requests" | "roles" | "members";
 
@@ -39,11 +40,11 @@ function CoachPowersSwitch({ member, config, onSet, disabled }: { member: TeamMe
         </label>
         <p className="text-xs text-[var(--muted-foreground)]">
           {on
-            ? `${member.name} has a Team Coach's powers through the Team Mentor role.`
-            : `Off: ${member.name}'s Team Mentor role counts as Match Scout, so they have a Match Scout's powers. Their other roles stay.`}
+            ? `${shownName(member)} has a Team Coach's powers through the Team Mentor role.`
+            : `Off: ${shownName(member)}'s Team Mentor role counts as Match Scout, so they have a Match Scout's powers. Their other roles stay.`}
         </p>
       </div>
-      <Switch id={id} checked={on} disabled={disabled} onCheckedChange={(v) => onSet(v)} aria-label={`Team Coach powers for ${member.name}`} />
+      <Switch id={id} checked={on} disabled={disabled} onCheckedChange={(v) => onSet(v)} aria-label={`Team Coach powers for ${shownName(member)}`} />
     </div>
   );
 }
@@ -73,7 +74,7 @@ export function MemberAccessBody({
       <MemberAccessEditor member={user} config={config} onSet={onSet} disabled={disabled} />
       {!member.isAdmin && !member.isOwner && (
         <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">Preview as {member.name}</h3>
+          <h3 className="text-sm font-semibold">Preview as {shownName(member)}</h3>
           <PreviewAsMember member={user} config={config} />
         </div>
       )}
@@ -185,7 +186,7 @@ export function PageAccessPanelView({
                 }}
               >
                 <SelectTrigger id="pa-member" data-testid="pa-member-select">
-                  <SelectValue placeholder="Pick a member">{member ? `${member.name} · ${getRole(member.primaryRole).label}` : undefined}</SelectValue>
+                  <SelectValue placeholder="Pick a member">{member ? `${shownName(member)} · ${getRole(member.primaryRole).label}` : undefined}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {sorted.map((m) => (
@@ -305,7 +306,7 @@ export function MemberAccessDialog({ member, open, onOpenChange }: { member: Tea
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-        <DialogTitle className="pr-8">Page access for {member.name}</DialogTitle>
+        <DialogTitle className="pr-8">Page access for {shownName(member)}</DialogTitle>
         <DialogDescription>Their roles open some pages. Grant or deny a page for just them; changes save as you pick.</DialogDescription>
         <div className="mt-4 flex flex-col gap-4" data-testid="member-access-dialog">
           {edit.error && (

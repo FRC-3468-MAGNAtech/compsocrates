@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { spring } from "@/lib/motion";
 import type { MemberEditState } from "@/lib/member-access";
 import type { TeamMember } from "@/lib/team-members";
+import { shownName } from "@/lib/people/display-name";
 
 /**
  * One roster row. Roles are always shown the same way — the primary role as a
@@ -63,6 +64,8 @@ export function MemberRow({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="truncate text-sm font-medium">{member.name}</span>
+            {/* T-324: admins see the legal name here, and the preferred name the rest of the app shows. */}
+            {shownName(member) !== member.name && <span className="truncate text-xs text-[var(--muted-foreground)]">goes by {shownName(member)}</span>}
             {member.isOwner && (
               <Badge variant="glass" className="shrink-0 gap-1 text-[10px]">
                 <ShieldCheck className="h-3 w-3" /> Owner

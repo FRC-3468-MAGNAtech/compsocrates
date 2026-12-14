@@ -122,7 +122,7 @@ export { SHARED_RATE_LIMIT_PREFIXES };
 const uidOnly = (...fields: string[]): RewriteSpec => ({ pairs: fields.map((uid) => ({ uid })) });
 
 export const SHARED_ENTRIES: readonly RegistryEntry[] = [
-  { id: "users", collection: "users", action: "delete", fields: ["email", "name", "displayName", "photoURL", "avatar", "avatarUrl", "avatarBlobPath", "avatarSource", "fcmTokens", "bio", "profileVisibility"], finders: [{ kind: "docId" }], note: "the account document: profile, email, push tokens and avatar fields" },
+  { id: "users", collection: "users", action: "delete", fields: ["email", "name", "preferredName", "displayName", "photoURL", "avatar", "avatarUrl", "avatarBlobPath", "avatarSource", "fcmTokens", "bio", "profileVisibility"], finders: [{ kind: "docId" }], note: "the account document: profile, email, push tokens and avatar fields" },
   { id: "profiles", collection: "profiles", action: "delete", fields: ["displayName", "bio", "pronouns", "avatar"], finders: [{ kind: "docId" }], note: "public/private profile" },
   {
     id: "memberships", collection: "memberships", action: "rewrite", fields: ["uid", "name", "verifiedBy"],

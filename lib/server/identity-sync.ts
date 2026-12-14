@@ -1,12 +1,12 @@
 import "server-only";
-import type { Firestore } from "firebase-admin/firestore";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { rosterStamp } from "@/lib/roster-stamp";
 import { DEFAULT_PROGRAM, PROGRAM_IDS, type ProgramId } from "@/config/programs/types";
 import { programPath, sharedProfilesPath } from "@/lib/firebase/paths";
 import { hasIdentityWrites, identityWrites, type IdentityState } from "@/lib/profile/one-name";
 import { plainAvatar } from "@/lib/avatar/model";
 import type { AvatarChoice } from "@/lib/profile/config";
-import { parseAvatar } from "@/lib/profile/model";
+import { parseAvatar, sanitizeDisplayName } from "@/lib/profile/model";
 import { flowFail, runFlow, type Actor, type FlowResult } from "@/lib/server/membership-flows";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 
@@ -23,7 +23,8 @@ const OTHER_PROGRAMS = PROGRAM_IDS.filter((p) => p !== DEFAULT_PROGRAM);
 const sameAvatar = (a: AvatarChoice, b: AvatarChoice) => JSON.stringify(plainAvatar(a)) === JSON.stringify(plainAvatar(b));
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
-export type IdentitySyncInput = { uid: string; email?: string | null; newName?: string | null };
+/** `preferredName` (T-324): sent after the person saves it ("" clears it); left out, nothing is written for it. */
+export type IdentitySyncInput = { uid: string; email?: string | null; newName?: string | null; preferredName?: string };
 export type IdentitySyncResult = { changed: boolean; fields: string[] };
 
 export async function syncIdentity(db: Firestore, input: IdentitySyncInput): Promise<IdentitySyncResult> {
@@ -83,6 +84,18 @@ export async function syncIdentity(db: Firestore, input: IdentitySyncInput): Pro
       fields.push(`${d.program}.avatar`);
     }
   }
+  if (input.preferredName !== undefined) {
+    // T-324: the same preferred name on every program's user document that exists (nothing is created); an empty one removes the field.
+    const wanted = sanitizeDisplayName(input.preferredName);
+    const docs = [{ program: DEFAULT_PROGRAM, ref: rootRef, data: rootData }, ...otherRefs.map((o, i) => ({ program: o.program, ref: o.ref, data: otherSnaps[i].exists ? (otherSnaps[i].data() ?? {}) : null }))];
+    for (const d of docs) {
+      if (!d.data) continue;
+      const stored = text(d.data.preferredName).trim();
+      if (stored === wanted && (wanted !== "" || d.data.preferredName === undefined)) continue;
+      batch.update(d.ref, { preferredName: wanted === "" ? FieldValue.delete() : wanted, ...rosterStamp() });
+      fields.push(`${d.program}.preferredName`);
+    }
+  }
   if (fields.length === 0) return { changed: false, fields };
   await batch.commit();
   return { changed: true, fields };
@@ -92,12 +105,13 @@ export const IDENTITY_SYNCS_PER_HOUR = 30;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** The route's flow: rate limited per person, then `syncIdentity` for the caller with the token's email and the name they chose (if any). */
-export async function identitySyncFlow(db: Firestore, actor: Actor, body: { name?: unknown }, nowMs: number = Date.now()): Promise<FlowResult> {
+export async function identitySyncFlow(db: Firestore, actor: Actor, body: { name?: unknown; preferredName?: unknown }, nowMs: number = Date.now()): Promise<FlowResult> {
   return runFlow(async () => {
     if (body.name !== undefined && typeof body.name !== "string") return flowFail(400, "invalid_name", "The name could not be read.");
+    if (body.preferredName !== undefined && typeof body.preferredName !== "string") return flowFail(400, "invalid_name", "The preferred name could not be read.");
     const limit = await consumeRateLimit(db, `identity-sync_${actor.uid}`, IDENTITY_SYNCS_PER_HOUR, HOUR_MS, nowMs);
     if (!limit.allowed) return flowFail(429, "rate_limited", "Too many requests. Try again later.");
-    const result = await syncIdentity(db, { uid: actor.uid, email: actor.email ?? null, newName: typeof body.name === "string" ? body.name : null });
+    const result = await syncIdentity(db, { uid: actor.uid, email: actor.email ?? null, newName: typeof body.name === "string" ? body.name : null, ...(typeof body.preferredName === "string" ? { preferredName: body.preferredName } : {}) });
     return { status: 200, body: { ok: true, ...result } };
   });
 }

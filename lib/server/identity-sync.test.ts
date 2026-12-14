@@ -101,3 +101,28 @@ describe("T-236 identitySyncFlow", () => {
     expect(r.status).toBe(400);
   });
 });
+
+describe("T-324 the preferred name reaches every program", () => {
+  it("puts a saved preferred name on both documents, and an empty one removes it", async () => {
+    fake.seed(rootUser("p1"), { displayName: "Alexandra Kim" });
+    fake.seed(otherUser("p1"), { name: "Alexandra Kim", email: "a@example.com" });
+    await syncIdentity(fake.asFirestore(), { uid: "p1", preferredName: "  Alex " });
+    expect(fake.read(rootUser("p1"))?.preferredName).toBe("Alex");
+    expect(fake.read(otherUser("p1"))?.preferredName).toBe("Alex");
+    expect(fake.read(rootUser("p1"))?.displayName).toBe("Alexandra Kim");
+    await syncIdentity(fake.asFirestore(), { uid: "p1", preferredName: "" });
+    expect(fake.read(rootUser("p1"))).not.toHaveProperty("preferredName");
+    expect(fake.read(otherUser("p1"))).not.toHaveProperty("preferredName");
+  });
+  it("leaves the preferred name alone when none is sent, and creates no document", async () => {
+    fake.seed(rootUser("p2"), { displayName: "Sam", preferredName: "Sammy" });
+    const r = await syncIdentity(fake.asFirestore(), { uid: "p2" });
+    expect(fake.read(rootUser("p2"))?.preferredName).toBe("Sammy");
+    expect(fake.read(otherUser("p2"))).toBeFalsy();
+    expect(r.fields).not.toContain(`${DEFAULT_PROGRAM}.preferredName`);
+  });
+  it("refuses a preferred name that is not text", async () => {
+    const r = await identitySyncFlow(fake.asFirestore(), { uid: "p3", email: null } as unknown as Actor, { preferredName: 5 });
+    expect(r.status).toBe(400);
+  });
+});

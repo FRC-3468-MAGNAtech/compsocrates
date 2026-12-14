@@ -11,7 +11,8 @@ import { checkableTeams } from "@/lib/scout-status/form-status";
 import { assignmentProgress, countsOf, distributeTeams, setTeamLocked, setTeamScouts, teamsForScout, unassignedTeams, type DistributeMode, type TeamAssignRow } from "@/lib/team-assignments/distribute";
 import { randomSeed } from "@/lib/scheduler/rng";
 import { TEAM_ASSIGN_KIND_INFO, type TeamAssignKind, type TeamAssignmentsDoc, type TeamAssignVersion } from "@/lib/team-assignments/model";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { shownName } from "@/lib/people/display-name";
 
 // P31: one Assignments tab for Pit Scouting or Team Strategy. TeamAssignmentsView is the pure screen (settings, preview/edit table, per-scout totals, publish and undo for
 // someone who can edit; "my teams" for a scout); TeamAssignmentsPanel is wired to live data in team-assignments-connected.tsx.
@@ -190,7 +191,7 @@ function Editor({ kind, teams, isOurs, eligible, others, published, nameOf, publ
               <li key={s.uid}>
                 <label className={cn("flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-sm", excluded.has(s.uid) ? "border-[var(--glass-border)] opacity-50" : "border-[var(--color-primary)]")}>
                   <input type="checkbox" checked={!excluded.has(s.uid)} onChange={() => setExcluded((cur) => { const next = new Set(cur); if (next.has(s.uid)) next.delete(s.uid); else next.add(s.uid); return next; })} aria-label={s.name} />
-                  {s.name}
+                  {shownName(s)}
                   {s.noAccess && <span className="text-[10px] text-amber-300" title="Can't open this form yet">no access</span>}
                 </label>
               </li>
@@ -240,7 +241,7 @@ function Editor({ kind, teams, isOurs, eligible, others, published, nameOf, publ
           <ul className="flex flex-wrap gap-2" data-testid="scout-totals">
             {pool.map((s) => (
               <li key={s.uid} data-testid={`total-${s.uid}`} className="rounded-full border border-[var(--glass-border)] px-3 py-1 text-xs">
-                {s.name} <strong className="ml-1 tabular-nums">{counts[s.uid] ?? 0}</strong>
+                {shownName(s)} <strong className="ml-1 tabular-nums">{counts[s.uid] ?? 0}</strong>
               </li>
             ))}
           </ul>
@@ -279,7 +280,7 @@ function Editor({ kind, teams, isOurs, eligible, others, published, nameOf, publ
                           <option value="">{slot === 0 ? "Unassigned" : "—"}</option>
                           {pool.filter((s) => s.uid !== r.scoutUids[1 - slot]).map((s) => (
                             <option key={s.uid} value={s.uid}>
-                              {s.name}
+                              {shownName(s)}
                             </option>
                           ))}
                         </select>

@@ -9,6 +9,7 @@ import type { AchievementItem } from "@/lib/achievements/view";
 import type { ProfileDoc } from "@/lib/profile/model";
 import type { EventTargetProgress, ProfileStats } from "@/lib/profile/stats";
 import type { TeamMember } from "@/lib/team-members";
+import { shownName } from "@/lib/people/display-name";
 
 /**
  * A profile a viewer is allowed to see, as plain props (no data fetching): the header with its moderation
@@ -83,9 +84,9 @@ export function ProfileBody({
 
       <Dialog open={confirming} onOpenChange={(v) => !busy && setConfirming(v)}>
         <DialogContent className="w-[min(94vw,460px)]">
-          <DialogTitle>Clear {member.name}&apos;s bio and pronouns?</DialogTitle>
+          <DialogTitle>Clear {shownName(member)}&apos;s bio and pronouns?</DialogTitle>
           <DialogDescription>
-            This removes the text for everyone and is recorded in the audit log. Admins can clear a profile but never write one; {member.name} can add new text whenever they like.
+            This removes the text for everyone and is recorded in the audit log. Admins can clear a profile but never write one; {shownName(member)} can add new text whenever they like.
           </DialogDescription>
           {error && (
             <p role="alert" className="text-sm text-red-400">

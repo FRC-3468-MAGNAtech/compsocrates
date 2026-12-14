@@ -4,7 +4,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { ROLES, getRole, type RoleId } from "@/lib/roles";
-import type { TeamMember } from "@/lib/team-members";
+import type { TeamMember } from "@/lib/team-members";
+import { shownName } from "@/lib/people/display-name";
 
 function toggle<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -57,9 +58,9 @@ export function MemberMultiSelect({
           return (
             <label key={m.uid} className="glass-card flex cursor-pointer items-center gap-2.5 p-2.5">
               <Checkbox checked={checked} onCheckedChange={() => onChange(toggle(selected, m.uid))} />
-              <Avatar name={m.name} size="sm" />
+              <Avatar name={shownName(m)} size="sm" />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium">{m.name}</div>
+                <div className="truncate text-sm font-medium">{shownName(m)}</div>
                 <div className="truncate text-[10px] text-[var(--muted-foreground)]">{role.label}</div>
               </div>
             </label>

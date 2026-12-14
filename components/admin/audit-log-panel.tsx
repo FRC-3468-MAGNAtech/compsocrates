@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 import { useTeamMembers } from "@/lib/team-members";
-import { personName, shownPersonName } from "@/lib/people/display-name";
+import { personName, shownPersonName, shownName } from "@/lib/people/display-name";
 import { useAuditLog, type AuditAction, type AuditLogEntry } from "@/lib/audit-log";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
@@ -117,7 +117,7 @@ export function AuditLogPanel() {
             <SelectItem value="all">All actors</SelectItem>
             {members.map((m) => (
               <SelectItem key={m.uid} value={m.uid}>
-                {m.name}
+                {shownName(m)}
               </SelectItem>
             ))}
           </SelectContent>

@@ -13,7 +13,7 @@ import { useAuth } from "@/lib/auth";
 import { useProgram, useProgramConfig } from "@/lib/program/context";
 import { LoadError } from "@/components/practice/load-error";
 import { useTeamMembers } from "@/lib/team-members";
-import { personName } from "@/lib/people/display-name";
+import { personName, shownName } from "@/lib/people/display-name";
 import { getSeason, SEASONS } from "@/lib/seasons";
 import { getPercentColor } from "@/lib/accuracy/engine";
 import { dismissSessionFlag, hardResetScoutData, setSessionExcluded } from "@/lib/scout-stats/actions";
@@ -105,7 +105,7 @@ export function SessionsPanel() {
             <SelectItem value="all">All scouts</SelectItem>
             {members.map((m) => (
               <SelectItem key={m.uid} value={m.uid}>
-                {m.name}
+                {shownName(m)}
               </SelectItem>
             ))}
           </SelectContent>
