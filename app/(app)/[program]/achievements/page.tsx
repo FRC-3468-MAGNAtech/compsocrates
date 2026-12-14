@@ -3,11 +3,11 @@
 import { useCallback, useMemo, useState } from "react";
 import { AchievementsError, AchievementsSkeleton, AchievementsView } from "@/components/achievements/achievements-view";
 import { EarnedAchievementNotice } from "@/components/achievements/earned-notice";
-import { ProgramAchievementsFilter, ProgramPartLoader } from "@/components/achievements/program-parts";
+import { ProgramPartLoader } from "@/components/achievements/program-parts";
 import { PROGRAMS, isPathConnected } from "@/config/programs";
 import { PROGRAM_IDS, type ProgramId } from "@/config/programs/types";
 import { useAuth } from "@/lib/auth";
-import { combineBases, combinedItems, itemsForProgram, streakNumbersFromBasis, type ProgramAchievementPart } from "@/lib/achievements/combine";
+import { combineBases, combinedItems, streakNumbersFromBasis, type ProgramAchievementPart } from "@/lib/achievements/combine";
 import { buildStreakCards } from "@/lib/achievements/streaks";
 import { useMyAchievements, type AchievementPartState } from "@/lib/achievements/use-achievements";
 import { usePageAccess } from "@/lib/page-access/store";
@@ -18,8 +18,9 @@ const label = (id: ProgramId) => PROGRAMS[id].brand.label;
 
 /**
  * Your achievements, with progress. Open to everyone and needs no team: with none, every achievement shows at zero and the page says what unlocks them.
- * T-380: one page for every program. It opens on the program you are in (no extra reads); "All" or another program loads that program's achievements, and from then on
- * an achievement both programs have counts your work in both (the owner's choice, 2026-12-13). Best Scout ranks inside one team and game, so it stays with its program.
+ * T-380: one page for every program; an achievement both programs have counts your work in both (the owner's choice, 2026-12-13).
+ * T-392: merged completely, with no All / program filter (the owner, 2026-12-14: tabs overcomplicate it): every program's achievements load at once and show as one set.
+ * Only an achievement that belongs to some programs and not others (a team's custom one) is tagged. Best Scout ranks inside one team and game, so it stays with its program.
  */
 export default function AchievementsPage() {
   const { user, profile } = useAuth();
@@ -31,16 +32,8 @@ export default function AchievementsPage() {
   // The programs on the page: the ones whose Achievements page is connected, in program order.
   const programs = useMemo(() => PROGRAM_IDS.filter((id) => PROGRAMS[id].pagesConnected && isPathConnected(id, "/achievements")), []);
   const others = useMemo(() => programs.filter((id) => id !== current), [programs, current]);
-  const [filter, setFilter] = useState<ProgramId | null>(current);
-  const [requested, setRequested] = useState<ProgramId[]>([]);
   const [otherParts, setOtherParts] = useState<Partial<Record<ProgramId, AchievementPartState>>>({});
   const [now] = useState(() => new Date());
-
-  const choose = (next: ProgramId | null) => {
-    setFilter(next);
-    const wanted = next === null ? others : others.filter((id) => id === next);
-    setRequested((prev) => [...prev, ...wanted.filter((id) => !prev.includes(id))]);
-  };
   const onPart = useCallback((id: ProgramId, part: AchievementPartState) => setOtherParts((prev) => (prev[id] === part ? prev : { ...prev, [id]: part })), []);
 
   const loadedOthers = useMemo(
@@ -62,21 +55,17 @@ export default function AchievementsPage() {
     return { all, streaks, noTeam: state.noTeam && loadedOthers.every((o) => o.part.noTeam) };
   }, [state, current, loadedOthers, programs, now]);
   // T-322: the popup for achievements earned since this browser last looked (the combined ids are the popup's keys).
-  const earned = useMemo(() => (combined ? combined.all.filter((i) => i.progress.earned).map((i) => ({ key: i.id, name: i.def.name })) : null), [combined]);
+  // Only once every program has answered, so work still loading never looks like a new achievement.
+  const allAnswered = others.every((id) => otherParts[id] && otherParts[id]?.status !== "loading");
+  const earned = useMemo(() => (combined && allAnswered ? combined.all.filter((i) => i.progress.earned).map((i) => ({ key: i.id, name: i.def.name })) : null), [combined, allAnswered]);
 
   const view = useMemo(() => {
     if (!combined) return null;
-    const shown = itemsForProgram(combined.all, filter).map((i) => ({ ...i, tag: programs.length > 1 ? i.programs.map(label).join(" + ") : undefined }));
-    // Shown cards that another program shares but whose work there is not loaded yet.
-    const unloaded = others.filter((id) => !loadedOthers.some((o) => o.id === id));
-    const pendingShared = unloaded.filter((id) => shown.some((i) => i.builtin && i.programs.length > 1 && i.programs.includes(id)));
-    return { shown, streaks: combined.streaks, pendingShared, noTeam: combined.noTeam };
-  }, [combined, filter, programs, others, loadedOthers]);
+    const shown = combined.all.map((i) => ({ ...i, tag: programs.length > 1 && i.programs.length < programs.length ? i.programs.map(label).join(" + ") : undefined }));
+    return { shown, streaks: combined.streaks, noTeam: combined.noTeam };
+  }, [combined, programs]);
 
-  const ownShown = filter === null || filter === current;
-  const otherNotes = requested
-    .filter((id) => filter === null || filter === id)
-    .flatMap((id) => {
+  const otherNotes = others.flatMap((id) => {
       const part = otherParts[id];
       if (!part || part.status === "loading") return [{ id, text: `Loading your ${label(id)} achievements…`, testid: "loading" }];
       if (part.status === "error") return [{ id, text: `Your ${label(id)} achievements couldn't be loaded. ${part.message}`, testid: "error" }];
@@ -89,7 +78,7 @@ export default function AchievementsPage() {
     <div className="flex flex-col gap-5">
       <h1 className="text-2xl font-semibold tracking-tight">Achievements</h1>
       <EarnedAchievementNotice uid={user?.uid ?? null} earned={earned} onAchievementsPage />
-      {requested.map((id) => (
+      {others.map((id) => (
         <ProgramPartLoader key={id} program={id} onChange={onPart} />
       ))}
       {state.status === "loading" && <AchievementsSkeleton />}
@@ -105,17 +94,10 @@ export default function AchievementsPage() {
             items={view.shown}
             noTeam={view.noTeam}
             streaks={view.streaks}
-            showcase={ownShown ? state.showcase : null}
-            recommend={ownShown && !pageAccess.can(SCOUT_ACCURACY_PAGE_ID) ? state.recommend : null}
-            titles={ownShown ? state.titles : []}
-            programFilter={programs.length > 1 ? <ProgramAchievementsFilter programs={programs} value={filter} onChange={choose} label={label} /> : undefined}
-            notice={
-              <ProgramNotices
-                notes={otherNotes}
-                pendingShared={view.pendingShared.map(label)}
-                bestScoutElsewhere={ownShown ? null : label(current)}
-              />
-            }
+            showcase={state.showcase}
+            recommend={!pageAccess.can(SCOUT_ACCURACY_PAGE_ID) ? state.recommend : null}
+            titles={state.titles}
+            notice={<ProgramNotices notes={otherNotes} />}
           />
         </>
       )}
@@ -123,8 +105,8 @@ export default function AchievementsPage() {
   );
 }
 
-function ProgramNotices({ notes, pendingShared, bestScoutElsewhere }: { notes: { id: string; text: string; testid: string }[]; pendingShared: string[]; bestScoutElsewhere: string | null }) {
-  if (notes.length === 0 && pendingShared.length === 0 && !bestScoutElsewhere) return null;
+function ProgramNotices({ notes }: { notes: { id: string; text: string; testid: string }[] }) {
+  if (notes.length === 0) return null;
   return (
     <div className="flex flex-col gap-1 text-xs text-[var(--muted-foreground)]" role="status" data-testid="achievements-program-notices">
       {notes.map((n) => (
@@ -132,12 +114,6 @@ function ProgramNotices({ notes, pendingShared, bestScoutElsewhere }: { notes: {
           {n.text}
         </p>
       ))}
-      {pendingShared.length > 0 && (
-        <p data-testid="achievements-shared-pending">
-          Achievements tagged with more than one program count your work in each of them. Your {pendingShared.join(" and ")} work is added when you pick All or {pendingShared.join(" or ")}.
-        </p>
-      )}
-      {bestScoutElsewhere && <p data-testid="achievements-best-scout-elsewhere">Your Best Scout standing is under {bestScoutElsewhere} or All.</p>}
     </div>
   );
 }
