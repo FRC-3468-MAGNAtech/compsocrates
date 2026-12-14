@@ -68,6 +68,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "switch-team": "Switch Team",
   "start-demo": "Start Demo Sign-in",
   "end-demo": "End Demo Sign-in",
+  "delete-unfinished-session": "Delete Unfinished Session",
   "decide-page-access-request": "Decide Page Access Request",
   "edit-sidebar": "Edit Sidebar",
   "edit-form-entry": "Edit Form Entry",

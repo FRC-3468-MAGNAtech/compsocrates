@@ -92,7 +92,9 @@ export type AuditAction =
   | "switch-team"
   // T-393: a team admin let a demo computer in as the team's Demo account, and when that demo ended (by the admin, or its hour was up)
   | "start-demo"
-  | "end-demo";
+  | "end-demo"
+  // T-178: an admin deleted a practice session left in progress or paused
+  | "delete-unfinished-session";
 
 export type AuditLogEntry = {
   id: string;

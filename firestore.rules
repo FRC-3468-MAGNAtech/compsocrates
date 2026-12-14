@@ -1824,9 +1824,12 @@ service cloud.firestore {
         // own owner (an admin yanking a session out from under someone
         // actively scouting it was never asked for, and P4's own test for
         // that stays intact below).
+        //
+        // T-178: admins may also delete a session left in progress or paused (Admin Panel > Sessions > Delete Unfinished Session, behind a
+        // confirmation that warns it may be in use), so a stuck session can be cleared. Any status is therefore deletable by an admin of the team.
         allow delete: if ftc_sameTeam(resource.data.teamId) && (
           (resource.data.uid == request.auth.uid && resource.data.status in ["in-progress", "paused"])
-          || (ftc_isAdmin() && resource.data.status == "completed")
+          || (ftc_isAdmin() && resource.data.status in ["completed", "in-progress", "paused"])
         );
       }
 
