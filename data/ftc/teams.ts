@@ -28,6 +28,7 @@ export type FtcTeamDoc = {
   fieldTeamIdList?: unknown;
   fieldTeamNumbers?: unknown;
   accountName?: unknown;
+  adminsSeeAllProfiles?: unknown;
   joinCode?: unknown;
   ownerUid?: unknown;
   pendingTransfer?: unknown;
@@ -145,6 +146,7 @@ export function ftcTeamToTeamDoc(id: string, doc: FtcTeamDoc): TeamDoc {
     ...(ownerUid ? { ownerUid } : {}),
     ...(doc.pendingTransfer !== undefined && doc.pendingTransfer !== null ? { pendingTransfer: doc.pendingTransfer } : {}),
     ...(accountName ? { accountName } : {}),
+    ...(typeof doc.adminsSeeAllProfiles === "boolean" ? { adminsSeeAllProfiles: doc.adminsSeeAllProfiles } : {}),
     ...(activeForms ? { activeForms } : {}),
     activeEventCode: primaryCode,
     activeSeasonId: finiteNumber(doc.activeSeasonId) ?? primary?.season ?? null,

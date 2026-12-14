@@ -535,11 +535,11 @@ service cloud.firestore {
     }
 
     // Session G: readable by the member; by the platform owner (any team); by a teammate when the profile is public; and by an
-    // ADMIN OF THE SAME TEAM whatever the member chose, while the owner's switch appSettings/global.adminsSeeAllProfiles is on
-    // (missing means on; only `false` turns it off, then admins are treated like members). Admins may set their own profile private.
-    function adminsSeeAllProfiles() {
-      return !exists(/databases/$(database)/documents/appSettings/global)
-        || get(/databases/$(database)/documents/appSettings/global).data.get('adminsSeeAllProfiles', true) != false;
+    // ADMIN OF THE SAME TEAM whatever the member chose, while THAT TEAM's switch teams/{teamId}.adminsSeeAllProfiles is on
+    // (T-289: a team setting its admins control; missing means on; only `false` turns it off, then admins are treated like members).
+    // Admins may set their own profile private.
+    function teamAdminsSeeAllProfiles(teamId) {
+      return get(/databases/$(database)/documents/teams/$(teamId)).data.get('adminsSeeAllProfiles', true) != false;
     }
 
     // T-050: ONE profile per person for both programs. This root document is read and written by the FRC AND the FTC pages
@@ -603,7 +603,7 @@ service cloud.firestore {
         || (resource == null
           ? profileTeammate(uid, '')
           : (profileTeammate(uid, resource.data.teamId)
-            && (resource.data.visibility == 'public' || (profileAdmin(uid, resource.data.teamId) && adminsSeeAllProfiles())))));
+            && (resource.data.visibility == 'public' || (profileAdmin(uid, resource.data.teamId) && teamAdminsSeeAllProfiles(resource.data.teamId))))));
 
       allow create: if signedIn() && request.auth.uid == uid
         && myTeamInEitherProgram(request.resource.data.teamId)
@@ -1630,7 +1630,7 @@ service cloud.firestore {
 
       // P25: profiles/{uid} — a member's public/private profile (display name, bio, pronouns, avatar, visibility).
       // Readable by (Session G): the member themself; a teammate when the profile is public; a same-team admin while
-      // appSettings/global.adminsSeeAllProfiles is on; the platform owner. Admins may set their own profile private.
+      // team's adminsSeeAllProfiles switch is on (T-289); the platform owner. Admins may set their own profile private.
       // A teammate who may not read it gets "permission denied" (the page shows the limited "This profile is private"
       // card from the account's own user doc: name, role, avatar). `resource == null` is allowed for a teammate so
       // "has no profile yet" isn't an error. Only the member writes their own profile; an admin can only CLEAR a
@@ -1663,14 +1663,14 @@ service cloud.firestore {
 
       match /profiles/{uid} {
         // Session G: same rule as the root block: a same-team admin reads any profile of their team while the owner's
-        // appSettings/global.adminsSeeAllProfiles switch is on (missing means on); the platform owner reads any; an admin may set their own private.
+        // FTC team's adminsSeeAllProfiles switch is on (T-289; missing means on); the platform owner reads any; an admin may set their own private.
         allow get: if ftc_isSignedIn() && (
           request.auth.uid == uid
           || ftc_isPlatformOwner()
           || (resource == null
             ? ftc_sameTeam(ftc_userDocOf(uid).teamId)
             : (ftc_sameTeam(resource.data.teamId)
-              && (resource.data.visibility == 'public' || (ftc_isAdmin() && adminsSeeAllProfiles())))));
+              && (resource.data.visibility == 'public' || (ftc_isAdmin() && get(/databases/$(database)/documents/programs/ftc/teams/$(resource.data.teamId)).data.get('adminsSeeAllProfiles', true) != false)))));
 
         allow create: if ftc_isSignedIn() && request.auth.uid == uid
           && ftc_hasTeam()

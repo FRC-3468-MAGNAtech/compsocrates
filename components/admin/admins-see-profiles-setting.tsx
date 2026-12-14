@@ -1,52 +1,58 @@
 "use client";
 
 import { useState } from "react";
+import { GlassPanel } from "@/components/ui/glass-panel";
 import { Switch } from "@/components/ui/switch";
-import { setAdminsSeeAllProfilesLocal, useAdminsSeeAllProfiles } from "@/lib/profile/admins-see-all";
-import { setAdminsSeeAllProfiles } from "@/lib/team-enrollment";
+import { useAdminsSeeAllProfiles } from "@/lib/profile/admins-see-all";
+import { useProgram } from "@/lib/program/context";
+import { setTeamAdminsSeeAllProfiles } from "@/lib/team";
 
-/** Platform-owner-only row (Admin Panel > Platform owner settings): may team admins see every profile on their own team? Default on. */
-export function AdminsSeeProfilesSetting() {
-  const value = useAdminsSeeAllProfiles();
+/**
+ * T-289: Team Settings, admins only: may this team's admins open every teammate's profile, private ones too? Default on. Stored on the team document
+ * (`adminsSeeAllProfiles`); each team decides for itself (owner decision 2026-12-13; the platform owner's one switch for every team is gone).
+ */
+export function AdminsSeeProfilesSetting({ teamId, canEdit }: { teamId: string; canEdit: boolean }) {
+  const program = useProgram();
+  const stored = useAdminsSeeAllProfiles();
+  const [pending, setPending] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  // Unknown (the public config could not be read) counts as ON, the default. The switch stays usable then: the owner is the one person who can set it.
-  const on = value !== false;
+  if (!canEdit) return null;
+  // Unknown (the team document has not loaded) counts as ON, the default.
+  const on = pending ?? stored !== false;
 
   const toggle = async (next: boolean) => {
     setError(null);
     setSaved(false);
     setBusy(true);
-    const previous = value;
-    setAdminsSeeAllProfilesLocal(next); // shows the new position at once, like the Allow team creation switch above it
+    setPending(next);
     try {
-      await setAdminsSeeAllProfiles(next);
+      await setTeamAdminsSeeAllProfiles(teamId, next, program);
       setSaved(true);
     } catch (err) {
-      if (previous !== null) setAdminsSeeAllProfilesLocal(previous);
-      else setAdminsSeeAllProfilesLocal(true);
       setError(err instanceof Error ? err.message : "Couldn't change this.");
     } finally {
+      setPending(null);
       setBusy(false);
     }
   };
 
   return (
-    <div className="flex flex-col gap-2" data-testid="admins-see-profiles-setting">
+    <GlassPanel className="flex flex-col gap-2" data-testid="admins-see-profiles-setting">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <div className="text-sm font-medium">Admins can see every profile on their team</div>
+          <div className="text-sm font-medium">Admins can see every profile on this team</div>
           <div className="text-xs text-[var(--muted-foreground)]">
-            On by default: a team&apos;s admins can open any teammate&apos;s profile, even a private one, but only on their own team. Turn it off and admins are treated like members.
-            Admins can still set their own profile private.
+            On by default: this team&apos;s admins can open any teammate&apos;s profile, even a private one. Turn it off and admins see profiles like any member. Admins can still
+            set their own profile private.
           </div>
         </div>
-        <Switch checked={on} onCheckedChange={toggle} disabled={busy} aria-label="Admins can see every profile on their team" />
+        <Switch checked={on} onCheckedChange={toggle} disabled={busy} aria-label="Admins can see every profile on this team" />
       </div>
       {saved && !error && (
         <p role="status" className="text-sm text-emerald-400" data-testid="admins-see-profiles-saved">
-          Saved. {on ? "Admins can see every profile on their team." : "Admins now see profiles like any member. This needs the updated security rules to be deployed to take effect."}
+          Saved. {on ? "Admins can see every profile on this team." : "Admins now see profiles like any member."}
         </p>
       )}
       {error && (
@@ -54,6 +60,6 @@ export function AdminsSeeProfilesSetting() {
           {error}
         </p>
       )}
-    </div>
+    </GlassPanel>
   );
 }

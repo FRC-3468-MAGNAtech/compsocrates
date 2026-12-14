@@ -26,6 +26,8 @@ export type TeamDoc = {
   pendingTransfer?: unknown;
   /** Optional display name for the account itself (e.g. the robotics organisation), separate from the team's own name. Additive, not written by this app. */
   accountName?: string | null;
+  /** T-289: may the team's admins open every teammate's profile, private ones too? Absent means yes (the default); only `false` turns it off. The profile rules read it. */
+  adminsSeeAllProfiles?: boolean;
   joinCode: string;
   activeEventCode: string | null;
   activeSeasonId: number | null;
@@ -196,6 +198,13 @@ export async function setAccountName(teamId: string, value: string, program: Pro
   if (data) return data.team.setAccountName(teamId, value);
   const name = value.trim().slice(0, 60);
   await setDoc(doc(db, "teams", teamId), { accountName: name === "" ? deleteField() : name }, { merge: true });
+}
+
+/** T-289: the team's "Admins can see every profile" switch (admins and the owner, by the rules). Writes that field and nothing else. */
+export async function setTeamAdminsSeeAllProfiles(teamId: string, value: boolean, program: ProgramId = DEFAULT_PROGRAM) {
+  const data = programData(program);
+  if (data) return data.team.setAdminsSeeAllProfiles(teamId, value);
+  await setDoc(doc(db, "teams", teamId), { adminsSeeAllProfiles: value }, { merge: true });
 }
 
 /** Single-event convenience over setActiveEvents() — replaces the whole selection with this one event (or clears it). */

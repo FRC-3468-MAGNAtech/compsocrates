@@ -963,20 +963,18 @@ describe("profiles/{uid}", () => {
     await assertFails(getDoc(doc(as(NO_DOC), "profiles", SCOUT2)));
   });
 
-  it("Session G: the owner's switch is enforced here: off means admins read like members, on or missing means they read all", async () => {
-    await seed(async (db) => {
-      await setDoc(doc(db, "appSettings", "global"), { teamCreationEnabled: false }); // field missing: on
-    });
+  it("T-289: the team's own switch is enforced here: off means admins read like members, on or missing means they read all", async () => {
     await assertSucceeds(getDoc(doc(as(ADMIN2), "profiles", SCOUT2)));
     await seed(async (db) => {
-      await setDoc(doc(db, "appSettings", "global"), { adminsSeeAllProfiles: false });
+      await setDoc(doc(db, "teams", TEAM1), { adminsSeeAllProfiles: false }, { merge: true });
     });
     await assertFails(getDoc(doc(as(ADMIN2), "profiles", SCOUT2))); // treated like a member
     await assertSucceeds(getDoc(doc(as(ADMIN2), "profiles", SCOUT))); // a public profile still reads
     await assertSucceeds(getDoc(doc(as(SCOUT2), "profiles", SCOUT2))); // own
     await assertSucceeds(getDoc(doc(as(NO_DOC, { platformOwner: true }), "profiles", SCOUT2))); // the platform owner is not affected
     await seed(async (db) => {
-      await setDoc(doc(db, "appSettings", "global"), { adminsSeeAllProfiles: true });
+      await setDoc(doc(db, "appSettings", "global"), { adminsSeeAllProfiles: false }); // the old platform switch no longer counts
+      await setDoc(doc(db, "teams", TEAM1), { adminsSeeAllProfiles: true }, { merge: true });
     });
     await assertSucceeds(getDoc(doc(as(ADMIN2), "profiles", SCOUT2)));
   });

@@ -33,6 +33,8 @@ export type OurTeam = {
    * robot teams' names, else the team's name (`composeTeamIdentity`). Absent until the team document has loaded, and in plain test contexts.
    */
   teamLevel?: { number: string | null; name: string | null };
+  /** T-289: the team's "Admins can see every profile" switch from the team document the shell already reads (absent until it has loaded; missing on the document means on). */
+  adminsSeeAllProfiles?: boolean;
 };
 
 /** The fields of a team doc this module reads: CS's raw `teamNumber` (string) / `teamName`, or the adapter's `number` / `name`. */
@@ -127,7 +129,11 @@ export function OurTeamProvider({ children }: { children: ReactNode }) {
     return identity ? { number: identity.number || null, name: identity.name || null } : undefined;
   }, [team, accountTeams]);
   const ours = useMemo(
-    () => ({ ...(chosen.selected ? { number: chosen.selected.number, name: chosen.selected.name, loaded: loadedAll } : ourTeamFrom(team, loadedAll)), ...(teamLevel ? { teamLevel } : {}) }),
+    () => ({
+      ...(chosen.selected ? { number: chosen.selected.number, name: chosen.selected.name, loaded: loadedAll } : ourTeamFrom(team, loadedAll)),
+      ...(teamLevel ? { teamLevel } : {}),
+      ...(team ? { adminsSeeAllProfiles: team.adminsSeeAllProfiles !== false } : {}),
+    }),
     [chosen.selected, team, loadedAll, teamLevel]
   );
   const choice = useMemo(() => ({ teams: chosen.teams, selectedId: chosen.selected?.id ?? null, select }), [chosen, select]);

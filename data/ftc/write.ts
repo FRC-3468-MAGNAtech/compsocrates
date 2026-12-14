@@ -155,6 +155,16 @@ export async function setAccountName(teamId: string, value: string): Promise<voi
   }
 }
 
+/** T-289: the team's "Admins can see every profile" switch (admins and the owner, by the rules). Writes that field and nothing else. */
+export async function setAdminsSeeAllProfiles(teamId: string, value: boolean): Promise<void> {
+  try {
+    await updateDoc(programDoc(db, PROGRAM, TEAMS, teamId), { adminsSeeAllProfiles: value === true });
+  } catch (err) {
+    reportFirestoreError("Couldn't save the profile setting", err, `${programPath(PROGRAM, TEAMS)}/${teamId}`);
+    throw err;
+  }
+}
+
 /** Sets the team's form-submission switches (ADDITIVE field `formSubmissionSettings`; admins and the owner, by the rules). Writes that field and nothing else. */
 export async function setFormSubmissionSettings(teamId: string, settings: FormSubmissionSettings): Promise<void> {
   try {
