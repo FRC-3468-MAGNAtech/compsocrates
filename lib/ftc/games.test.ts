@@ -27,7 +27,7 @@ const NEW_KEYS = ["flowerOwnedCount", "flowerBottomNectarCount"];
 /** The generated form field keys for the original keys: the old toggle becomes the owned count and the Bottom Nectar count. */
 const generatedKeys = (keys: string[]): string[] => keys.flatMap((k) => (k === OLD_BOTTOM ? NEW_KEYS : [k]));
 // T-290: the per-robot fields (what THIS robot did) and the foul tags, added beside the original ones
-const T290_KEYS = ["autoVolleys", "autoHiveBalls", "teleVolleys", "teleHiveBalls", "gardenPushes", "gardenPushedBalls", "gardenCleared", "flowerPlaced", "foulG407", "foulG410", "foulG417", "foulG418", "foulG409"];
+const T290_KEYS = ["autoVolleys", "autoHiveBalls", "autoHiveMissed", "teleVolleys", "teleHiveBalls", "teleHiveMissed", "gardenPushes", "gardenPushedBalls", "gardenCleared", "flowerPlaced", "foulG407", "foulG410", "foulG417", "foulG418", "foulG409"];
 // T-350 (owner, 2026-12-12): the original "In your Garden at the end" moves from Teleop to Endgame, right after Park (it still scores in Teleop)
 const afterT350 = (keys: string[]): string[] => {
   const rest = keys.filter((k) => k !== "gardenPollenNectar");
@@ -198,7 +198,7 @@ describe("BIOBUZZ config matches the original form", () => {
     expect(BIOBUZZ_UNREALISTIC).toEqual({ autoTipHive: 3, teleTipHive: 6, flowerPollenNectar: 20, gardenPollenNectar: 40, hiveCellPollenNectar: 20 });
     const limits = Object.fromEntries(def.fields.filter((f) => f.unrealisticAbove !== undefined).map((f) => [f.key, f.unrealisticAbove]));
     // T-043: the two flower counts cannot exceed the four flowers on the field
-    expect(limits).toEqual({ ...BIOBUZZ_UNREALISTIC, flowerOwnedCount: 4, flowerBottomNectarCount: 4, autoHiveBalls: 40, teleHiveBalls: 40, gardenPushedBalls: 40, gardenCleared: 40 });
+    expect(limits).toEqual({ ...BIOBUZZ_UNREALISTIC, flowerOwnedCount: 4, flowerBottomNectarCount: 4, autoHiveBalls: 40, autoHiveMissed: 40, teleHiveBalls: 40, teleHiveMissed: 40, gardenPushedBalls: 40, gardenCleared: 40 });
     expect(def.fields.filter((f) => f.statRoles?.includes("primaryScoring")).map((f) => f.key)).toEqual(["autoTipHive", "teleTipHive"]);
     expect(def.fields.find((f) => f.key === "comments")?.statRoles).toEqual(["comments"]);
   });
@@ -242,7 +242,7 @@ describe("BIOBUZZ generated form", () => {
   it("puts teleop's fields in the Hive, Garden and Flower groups, side by side (T-290)", () => {
     const teleop = form.sections.find((s) => s.id === "teleop");
     expect(teleop?.groups?.map((g) => g.id)).toEqual(["hive", "garden", "flower"]);
-    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", teleVolleys: "hive", teleHiveBalls: "hive", gardenPushes: "garden", gardenPushedBalls: "garden", gardenCleared: "garden", flowerPlaced: "flower", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower" });
+    expect(Object.fromEntries((teleop?.fields ?? []).map((f) => [f.key, f.groupId]))).toEqual({ teleTipHive: "hive", teleVolleys: "hive", teleHiveBalls: "hive", teleHiveMissed: "hive", gardenPushes: "garden", gardenPushedBalls: "garden", gardenCleared: "garden", flowerPlaced: "flower", flowerOwnedCount: "flower", flowerBottomNectarCount: "flower", flowerPollenNectar: "flower" });
   });
 
   it("is production's form except the two end-of-match counts, which sit in Endgame and still score in Teleop (T-350)", () => {
