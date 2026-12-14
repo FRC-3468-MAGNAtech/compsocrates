@@ -268,17 +268,18 @@ export default function AssignmentsPage() {
                   Other events
                 </div>
               )}
+              {/* Owner, 2026-12-14: each group sits under its own heading (the other events used to follow the archived ones). */}
+              {otherEvents.map((e) => (
+                <SelectItem key={e.code} value={e.code}>
+                  {eventTitle(e)}
+                </SelectItem>
+              ))}
               {groups.archived.length > 0 && (
                 <div className="mx-2 my-1 border-t border-[var(--glass-border)] px-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
                   Archived events
                 </div>
               )}
               {groups.archived.map((e) => (
-                <SelectItem key={e.code} value={e.code}>
-                  {eventTitle(e)}
-                </SelectItem>
-              ))}
-              {otherEvents.map((e) => (
                 <SelectItem key={e.code} value={e.code}>
                   {eventTitle(e)}
                 </SelectItem>
