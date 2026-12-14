@@ -15,13 +15,15 @@ import { useForms } from "@/lib/forms/forms-context";
 import { getMatchesForEvent } from "@/lib/events/matches-client";
 import { importLibraryEvent, useAllLibraryMatches } from "@/lib/match-library";
 import { useAllTeamPracticeSessions } from "@/lib/practice-sessions";
-import { useTeamScoutEntries } from "@/lib/scout-entries";
+import { getEntriesForSession, useTeamScoutEntries } from "@/lib/scout-entries";
 import { logAuditEvent } from "@/lib/audit-log";
 import { applyEventRescorePlan, computeEventRescorePlan, eventRescorePatchChanges, selectEventRescoreWrites, EVENT_RESCORE_FIELDS, type EventRescorePatch } from "@/lib/analytics/recompute";
 import { RescoreApplyError } from "@/lib/admin/rescore-apply";
 import {
   applySessionRescorePlan,
   buildSessionRescorePlan,
+  parseRescoreMatch,
+  sessionGroupOf,
   sessionRescorePatchChanges,
   summarizeSessionRescore,
   RESCORE_SESSION_FIELDS,
@@ -71,6 +73,10 @@ function EventRescore({ teamId, actorUid, actorName }: { teamId: string; actorUi
   const skipNoScore = useProgramData()?.practice != null;
   const [seasonId, setSeasonId] = useState(forms.defaultSeasonId);
   const [eventCode, setEventCode] = useState("");
+  // T-317: optionally one match ("Q12") instead of the whole event.
+  const [matchText, setMatchText] = useState("");
+  const oneMatch = parseRescoreMatch(matchText);
+  const matchProblem = matchText.trim() !== "" && !oneMatch;
   const [plan, setPlan] = useState<EventRescorePatch[] | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -90,7 +96,8 @@ function EventRescore({ teamId, actorUid, actorName }: { teamId: string; actorUi
     setAppliedCount(null);
     setAppliedNote(null);
     try {
-      setPlan(await computeEventRescorePlan(teamId, eventCode.trim(), season.apiSeason, forms.currentResolver, program));
+      const all = await computeEventRescorePlan(teamId, eventCode.trim(), season.apiSeason, forms.currentResolver, program);
+      setPlan(oneMatch ? all.filter((p) => p.matchType === oneMatch.matchType && p.matchNumber === oneMatch.matchNumber) : all);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't compute a rescore plan.");
     } finally {
@@ -111,7 +118,7 @@ function EventRescore({ teamId, actorUid, actorName }: { teamId: string; actorUi
         actorUid,
         actorName,
         "rescore-event",
-        { eventCode: eventCode.trim(), season: season.apiSeason },
+        { eventCode: eventCode.trim(), season: season.apiSeason, ...(oneMatch ? { match: matchText.trim().toUpperCase() } : {}) },
         null,
         { entryCount: apply.length, changedCount: changed.length, skippedNoOfficialScore, fields: [...EVENT_RESCORE_FIELDS] },
         program
@@ -128,7 +135,7 @@ function EventRescore({ teamId, actorUid, actorName }: { teamId: string; actorUi
 
   return (
     <GlassPanel className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div>
           <Label htmlFor="rescore-season">Season</Label>
           <Select value={seasonId} onValueChange={setSeasonId}>
@@ -148,9 +155,14 @@ function EventRescore({ teamId, actorUid, actorName }: { teamId: string; actorUi
           <Label htmlFor="rescore-event-code">Event code</Label>
           <Input id="rescore-event-code" value={eventCode} onChange={(e) => setEventCode(e.target.value.toUpperCase())} placeholder="USWABON1" />
         </div>
+        <div>
+          <Label htmlFor="rescore-match">Match (optional)</Label>
+          <Input id="rescore-match" value={matchText} onChange={(e) => setMatchText(e.target.value.toUpperCase())} placeholder="Whole event, or Q12" aria-invalid={matchProblem} />
+          {matchProblem && <p className="mt-1 text-xs text-red-400">Type a match like Q12, SF5 or F14.</p>}
+        </div>
       </div>
 
-      <Button className="gap-2 self-start" disabled={!eventCode.trim() || previewing} onClick={handlePreview}>
+      <Button className="gap-2 self-start" disabled={!eventCode.trim() || matchProblem || previewing} onClick={handlePreview}>
         <RefreshCw className={previewing ? "h-4 w-4 animate-spin" : "h-4 w-4"} /> {previewing ? "Computing…" : "Preview Rescore"}
       </Button>
 
@@ -207,6 +219,8 @@ function SessionRescore({ teamId, actorUid, actorName }: { teamId: string; actor
   const [eventCode, setEventCode] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  // T-317: one session (and its lobby or live partners), its entries read fresh so an edit made a moment ago is rescored.
+  const [sessionId, setSessionId] = useState("");
   const [refreshSeasonId, setRefreshSeasonId] = useState(forms.defaultSeasonId);
   const [refreshEventCode, setRefreshEventCode] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -266,6 +280,19 @@ function SessionRescore({ teamId, actorUid, actorName }: { teamId: string; actor
         dateFrom: dateFrom || null,
         dateTo: dateTo || null,
       };
+      let planEntries = entries;
+      if (sessionId.trim()) {
+        const group = sessionGroupOf(sessions, sessionId);
+        if (group.length === 0) {
+          setPlan(null);
+          setSummary(null);
+          setError("No session has that ID. Copy it from the session's page (the code beside the match).");
+          return;
+        }
+        filter.sessionIds = new Set(group.map((s) => s.id));
+        const fresh = (await Promise.all(group.map((s) => getEntriesForSession(teamId, s.id, program)))).flat();
+        planEntries = [...entries.filter((e) => !e.sessionId || !filter.sessionIds!.has(e.sessionId)), ...fresh];
+      }
 
       const liveCandidates = sessions.filter(
         (s) => s.status === "completed" && s.kind === "live" && s.eventCode && s.matchType && s.matchNumber !== null
@@ -282,7 +309,7 @@ function SessionRescore({ teamId, actorUid, actorName }: { teamId: string; actor
         }
       }
 
-      const built = buildSessionRescorePlan(sessions, entries, libraryMatchesById, liveMatchesByKey, filter, forms.currentResolver, { preserveDismissed: ownStore });
+      const built = buildSessionRescorePlan(sessions, planEntries, libraryMatchesById, liveMatchesByKey, filter, forms.currentResolver, { preserveDismissed: ownStore });
       setSummary(summarizeSessionRescore(sessions, built, libraryMatchesById, filter));
       setPlan(built);
     } catch (err) {
@@ -303,7 +330,7 @@ function SessionRescore({ teamId, actorUid, actorName }: { teamId: string; actor
         actorUid,
         actorName,
         "rescore-sessions",
-        { seasonId, eventCode, dateFrom, dateTo },
+        { seasonId, eventCode, dateFrom, dateTo, ...(sessionId.trim() ? { sessionId: sessionId.trim() } : {}) },
         null,
         {
           groupCount: plan.length,
@@ -390,6 +417,11 @@ function SessionRescore({ teamId, actorUid, actorName }: { teamId: string; actor
           <div>
             <Label>To</Label>
             <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          </div>
+          <div className="sm:col-span-4">
+            <Label htmlFor="rescore-session-id">Session ID (optional)</Label>
+            <Input id="rescore-session-id" value={sessionId} onChange={(e) => setSessionId(e.target.value)} placeholder="Every session, or one session's ID" className="font-mono" />
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">One session (with its lobby or live partners), its entries read again first, so an edit made a moment ago is rescored.</p>
           </div>
         </div>
 

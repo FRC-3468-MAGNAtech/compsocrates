@@ -5,7 +5,7 @@ import type { PracticeSession } from "@/lib/practice-sessions";
 import type { ScoutEntry } from "@/lib/scout-entries";
 import type { FormValues } from "@/lib/forms/types";
 import { SAMPLE_FORM } from "@/lib/forms/test-fixtures";
-import { buildSessionRescorePlan as buildPlan, sessionRescorePatchChanges } from "./rescore-sessions";
+import { buildSessionRescorePlan as buildPlan, parseRescoreMatch, sessionGroupOf, sessionRescorePatchChanges } from "./rescore-sessions";
 
 // the sample form is not a built-in, so rescoring resolves it explicitly
 const buildSessionRescorePlan = (...args: [Parameters<typeof buildPlan>[0], Parameters<typeof buildPlan>[1], Parameters<typeof buildPlan>[2], Parameters<typeof buildPlan>[3], Parameters<typeof buildPlan>[4]]) => buildPlan(...args, () => SAMPLE_FORM);
@@ -231,5 +231,33 @@ describe("buildSessionRescorePlan — 3-robot alliances", () => {
     expect(plan[0].sessionIds).toEqual(["s1", "s2", "s3"]);
     expect(plan[0].scoutNames).toHaveLength(3);
     expect(buildSessionRescorePlan(group.slice(0, 2), entries, lib3, new Map(), {})).toEqual([]);
+  });
+});
+
+describe("one session or one match (T-317)", () => {
+  const s = (id: string, over: Partial<PracticeSession>) => ({ id, kind: "solo", lobbyId: null, pairId: null, eventCode: null, matchType: null, matchNumber: null, alliance: null, ...over }) as unknown as PracticeSession;
+
+  it("a session's group is itself, its lobby pair, or its live alliance", () => {
+    const sessions = [
+      s("solo1", {}),
+      s("l1", { kind: "lobby", lobbyId: "L", pairId: "p1" }),
+      s("l2", { kind: "lobby", lobbyId: "L", pairId: "p1" }),
+      s("l3", { kind: "lobby", lobbyId: "L", pairId: "p2" }),
+      s("v1", { kind: "live", eventCode: "E", matchType: "Qualification", matchNumber: 3, alliance: "red" }),
+      s("v2", { kind: "live", eventCode: "E", matchType: "Qualification", matchNumber: 3, alliance: "red" }),
+      s("v3", { kind: "live", eventCode: "E", matchType: "Qualification", matchNumber: 3, alliance: "blue" }),
+    ];
+    expect(sessionGroupOf(sessions, " solo1 ").map((x) => x.id)).toEqual(["solo1"]);
+    expect(sessionGroupOf(sessions, "l2").map((x) => x.id)).toEqual(["l1", "l2"]);
+    expect(sessionGroupOf(sessions, "v1").map((x) => x.id)).toEqual(["v1", "v2"]);
+    expect(sessionGroupOf(sessions, "nope")).toEqual([]);
+  });
+
+  it("reads a typed match", () => {
+    expect(parseRescoreMatch("q12")).toEqual({ matchType: "Qualification", matchNumber: 12 });
+    expect(parseRescoreMatch("SF 5")).toEqual({ matchType: "Playoff", matchNumber: 5 });
+    expect(parseRescoreMatch("F14")).toEqual({ matchType: "Playoff", matchNumber: 14 });
+    expect(parseRescoreMatch("P0")).toBeNull();
+    expect(parseRescoreMatch("12")).toBeNull();
   });
 });

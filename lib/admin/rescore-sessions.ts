@@ -16,6 +16,8 @@ export type SessionRescoreFilter = {
   /** ISO — compared against the session's own `startedAt`. */
   dateFrom?: string | null;
   dateTo?: string | null;
+  /** T-317: only these sessions (one session and its lobby or live partners, `sessionGroupOf`); the other filters still apply. */
+  sessionIds?: ReadonlySet<string> | null;
 };
 
 export type SessionRescoreOptions = {
@@ -45,6 +47,7 @@ export type SessionRescorePatch = {
 };
 
 function matchesFilter(session: PracticeSession, filter: SessionRescoreFilter): boolean {
+  if (filter.sessionIds && !filter.sessionIds.has(session.id)) return false;
   if (filter.seasonId && session.seasonId !== filter.seasonId) return false;
   if (filter.eventCode && session.eventCode !== filter.eventCode) return false;
   if (filter.dateFrom && session.startedAt < filter.dateFrom) return false;
@@ -53,6 +56,30 @@ function matchesFilter(session: PracticeSession, filter: SessionRescoreFilter): 
 }
 
 export type { FormResolver };
+
+/**
+ * T-317: one session and the sessions scored with it: a lobby pair shares its lobby and pair, a live alliance its match and alliance; a solo session stands
+ * alone. Empty when no session has that id. Pure.
+ */
+export function sessionGroupOf(sessions: readonly PracticeSession[], sessionId: string): PracticeSession[] {
+  const target = sessions.find((s) => s.id === sessionId.trim());
+  if (!target) return [];
+  if (target.kind === "lobby" && target.lobbyId && target.pairId) return sessions.filter((s) => s.kind === "lobby" && s.lobbyId === target.lobbyId && s.pairId === target.pairId);
+  if (target.kind === "live" && target.eventCode && target.matchType && target.matchNumber !== null && target.alliance) {
+    return sessions.filter((s) => s.kind === "live" && s.eventCode === target.eventCode && s.matchType === target.matchType && s.matchNumber === target.matchNumber && s.alliance === target.alliance);
+  }
+  return [target];
+}
+
+const MATCH_PREFIX_TYPE: Record<string, EventMatch["type"]> = { P: "Practice", Q: "Qualification", F: "Playoff", SF: "Playoff" };
+
+/** T-317: "Q12", "q 12", "SF5" or "F14" -> the match an event rescore is limited to; null when it is not one. Pure. */
+export function parseRescoreMatch(text: string): { matchType: EventMatch["type"]; matchNumber: number } | null {
+  const m = /^(SF|[PQF])\s*(\d+)$/i.exec(text.trim());
+  if (!m) return null;
+  const matchNumber = Number(m[2]);
+  return matchNumber > 0 ? { matchType: MATCH_PREFIX_TYPE[m[1].toUpperCase()], matchNumber } : null;
+}
 
 /** Recalculates one entry's `score` from its stored values (whichever shape they were stored in) under the resolved form's scoring: the schema-driven step every rescore starts with. An entry whose form can't be found keeps its score. */
 function rescoredEntry(entry: ScoutEntry, resolveForm: FormResolver): ScoutEntry {
